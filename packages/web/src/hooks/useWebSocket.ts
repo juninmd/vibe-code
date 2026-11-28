@@ -15,8 +15,6 @@ export function useWebSocket(onMessage: MessageHandler) {
 
   /** Active task subscriptions that must be replayed after reconnect */
   const activeSubsRef = useRef<Set<string>>(new Set());
-  /** Outbound queue for messages sent while disconnected */
-  const queueRef = useRef<WsClientMessage[]>([]);
 
   useEffect(() => {
     let reconnectTimer: ReturnType<typeof setTimeout>;
@@ -24,14 +22,6 @@ export function useWebSocket(onMessage: MessageHandler) {
     let destroyed = false;
     let pingTimer: ReturnType<typeof setInterval> | null = null;
     let missedPongs = 0;
-
-    /** Drain the outbound queue once the socket is open */
-    function drainQueue(ws: WebSocket) {
-      while (queueRef.current.length > 0) {
-        const msg = queueRef.current.shift();
-        if (msg) ws.send(JSON.stringify(msg));
-      }
-    }
 
     /** Replay all active subscriptions after reconnect */
     function replaySubscriptions(ws: WebSocket) {
@@ -64,7 +54,6 @@ export function useWebSocket(onMessage: MessageHandler) {
         attempts = 0;
         missedPongs = 0;
         replaySubscriptions(ws);
-        drainQueue(ws);
         pingTimer = setInterval(() => {
           if (ws.readyState !== WebSocket.OPEN) return;
           missedPongs++;
@@ -92,7 +81,7 @@ export function useWebSocket(onMessage: MessageHandler) {
 
       ws.onclose = (_evt) => {
         // A stale socket (e.g. React StrictMode's discarded first connection) must not
-        // clobber the live one, or every later send() would be queued forever.
+        // clobber the live one, or later sends would be lost.
         if (wsRef.current === ws) {
           setConnected(false);
           wsRef.current = null;
@@ -124,9 +113,8 @@ export function useWebSocket(onMessage: MessageHandler) {
 
   const sendIfConnected = useCallback((msg: WsClientMessage) => {
     const ws = wsRef.current;
-    if (ws?.readyState !== WebSocket.OPEN) return false;
+    if (ws?.readyState !== WebSocket.OPEN) return;
     ws.send(JSON.stringify(msg));
-    return true;
   }, []);
 
   const send = useCallback(
@@ -143,7 +131,8 @@ export function useWebSocket(onMessage: MessageHandler) {
         if (activeSubsRef.current.delete(msg.taskId)) sendIfConnected(msg);
         return;
       }
-      if (!sendIfConnected(msg) && queueRef.current.length < 50) queueRef.current.push(msg);
+      // Terminal actions belong to the active connection. The view reattaches on reconnect.
+      sendIfConnected(msg);
     },
     [sendIfConnected]
   );
