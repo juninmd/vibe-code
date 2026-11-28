@@ -804,6 +804,7 @@ export default function RemoteWorkspace({ onLogout }: { onLogout?: () => void })
                     onCompose={focusComposer}
                   />
                   <Composer
+                    key={draftId}
                     workspace={workspace}
                     draft={draft}
                     setDraft={setDraft}
