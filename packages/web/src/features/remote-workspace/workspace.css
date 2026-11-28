@@ -654,6 +654,10 @@
 .rw-source-form label, .rw-settings-form > label, .rw-terminal-selectors label { display: grid; gap: 7px; min-width: 0; color: var(--rw-secondary); font-size: 12px; }
 .rw-source-form label small { display: inline; color: var(--rw-muted); }
 .rw-settings-form { display: grid; gap: 18px; max-width: 720px; }
+.rw-project-repos { display: grid; gap: 8px; margin: 0; padding: 12px 14px; border: 1px solid var(--rw-border); border-radius: 10px; }
+.rw-project-repos legend { padding: 0 6px; color: var(--rw-muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+.rw-check { display: flex; align-items: center; gap: 8px; color: var(--rw-secondary); font-size: 13px; cursor: pointer; }
+.rw-check input { width: 15px; height: 15px; accent-color: var(--rw-accent); }
 .rw-settings-form > button { justify-self: start; }
 .rw-field-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .rw-credential-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--rw-green) 35%, var(--rw-border)); background: color-mix(in srgb, var(--rw-green) 10%, transparent); color: var(--rw-green); font-size: 11px; font-weight: 500; }
