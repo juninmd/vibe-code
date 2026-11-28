@@ -20,6 +20,7 @@ const paths = {
   check: "m5 12 4 4L20 5",
   refresh: "M20 8a8 8 0 1 0 1 8M20 3v5h-5",
   external: "M14 3h7v7m0-7L10 14M10 3H3v18h18v-7",
+  archive: "M3 4h18v4H3ZM5 8v12h14V8M10 12h4",
   download: "M12 4v11m-5-4 5 5 5-5M5 20h14",
   file: "M5 2h9l5 5v15H5ZM14 2v6h5M9 13h6m-6 4h6",
   copy: "M8 8h13v13H8ZM16 4V2H2v14h2",
