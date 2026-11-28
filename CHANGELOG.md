@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Fixed
+- **Combinações de teclado do workspace**: atalhos com Ctrl ou ⌘ exigem apenas o modificador da plataforma. Pressionar os dois juntos deixa a combinação disponível para o sistema.
 - **Atalhos do workspace**: a paleta e os demais atalhos globais ignoram teclas já tratadas por outro controle, eventos durante a composição de texto e repetições ao manter uma tecla pressionada.
 - **Ações no terminal durante quedas**: teclas e ações do terminal pendentes de envio são descartadas quando o WebSocket está desconectado, evitando que atinjam uma sessão depois da reconexão.
 - **Linhas repetidas na execução ao vivo**: o terminal preserva ocorrências repetidas no mesmo instante e elimina apenas a sobreposição entre o histórico e o fluxo ao vivo.
