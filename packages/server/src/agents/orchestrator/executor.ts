@@ -783,8 +783,9 @@ export async function executeAgent(
       // Run setup scripts if available
       await runWorkspaceScripts("setup", wtPath, repo.name, sysLog);
 
-      // M4: Baseline verification — detect pre-existing breakage before the agent starts
-      {
+      // M4: Baseline verification — detect pre-existing breakage before autonomous runs.
+      // Skip on interactive remote sessions so the first turn starts immediately.
+      if (!isRemoteSession) {
         const baseline = await runBaselineCheck(wtPath);
         if (baseline.skipped) {
           sysLog(`Baseline check: ${baseline.details}`);

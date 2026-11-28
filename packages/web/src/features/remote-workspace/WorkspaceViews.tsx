@@ -84,6 +84,60 @@ function useSessionDiff(workspace: Workspace) {
   });
 }
 
+function ElapsedTimer({ active }: { active: boolean }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!active) {
+      setSeconds(0);
+      return;
+    }
+    const started = Date.now();
+    const id = setInterval(() => {
+      setSeconds(Math.floor((Date.now() - started) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [active]);
+  if (!active) return null;
+  const mins = Math.floor(seconds / 60);
+  const secs = String(seconds % 60).padStart(2, "0");
+  return <span className="rw-thinking-timer">{`${mins}:${secs}`}</span>;
+}
+
+/** T3 Code–style compact diff summary card right above the composer. */
+function DiffSummaryStrip({
+  workspace,
+  onChanges,
+}: {
+  workspace: Workspace;
+  onChanges?: () => void;
+}) {
+  const diff = useSessionDiff(workspace);
+  const files = diff.data?.files ?? [];
+  if (!workspace.server || !workspace.selected?.conversational || files.length === 0) return null;
+  const additions = diff.data?.totalAdditions ?? 0;
+  const deletions = diff.data?.totalDeletions ?? 0;
+  return (
+    <button
+      type="button"
+      className="rw-diff-strip"
+      onClick={onChanges}
+      title="Abrir aba Alterações para revisar o diff completo"
+    >
+      <Icon name="code" size={13} />
+      <span className="rw-diff-strip-count">
+        {files.length} {files.length === 1 ? "arquivo alterado" : "arquivos alterados"}
+      </span>
+      <span className="rw-diff-strip-stats">
+        <span className="is-add">+{additions}</span>
+        <span className="is-del">-{deletions}</span>
+      </span>
+      <span className="rw-diff-strip-cta">
+        Revisar <Icon name="chevron" size={11} />
+      </span>
+    </button>
+  );
+}
+
 export function Conversation({
   workspace,
   onSuggest,
@@ -246,9 +300,35 @@ export function Conversation({
                     {STATUS[selected.status]}
                   </span>
                   <span>·</span>
-                  {server ? "Histórico do servidor" : "Conversa de demonstração"}
-                  <span>·</span>
                   {engineLabel(selected.engine)}
+                  {selected.model && selected.model !== "Modelo padrão" && (
+                    <>
+                      <span>·</span>
+                      <span className="rw-session-chip">{selected.model}</span>
+                    </>
+                  )}
+                  {selected.branch && selected.branch !== "—" && (
+                    <>
+                      <span>·</span>
+                      <span className="rw-session-chip" title={selected.branch}>
+                        <Icon name="branch" size={11} />
+                        {selected.branch}
+                      </span>
+                    </>
+                  )}
+                  {selected.prUrl && (
+                    <>
+                      <span>·</span>
+                      <a
+                        className="rw-session-chip is-pr"
+                        href={selected.prUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        PR aberto ↗
+                      </a>
+                    </>
+                  )}
                 </p>
               </div>
             </div>
@@ -387,11 +467,14 @@ export function Conversation({
             {working && (
               <div className="rw-thinking" role="status">
                 <Spinner />
-                {workspace.approvals.awaiting.has(selected.id)
-                  ? "Aguardando sua aprovação"
-                  : server
-                    ? "Sessão em execução no servidor"
-                    : "Preparando uma resposta de demonstração…"}
+                <span>
+                  {workspace.approvals.awaiting.has(selected.id)
+                    ? "Aguardando sua aprovação"
+                    : server
+                      ? "Sessão em execução no servidor"
+                      : "Preparando uma resposta de demonstração…"}
+                </span>
+                <ElapsedTimer active={working} />
               </div>
             )}
           </div>
@@ -477,6 +560,7 @@ export function Composer({
   onRepository,
   onContext,
   onTerminal,
+  onChanges,
 }: {
   workspace: Workspace;
   draft: string;
@@ -484,6 +568,7 @@ export function Composer({
   onRepository: () => void;
   onContext: () => void;
   onTerminal: () => void;
+  onChanges?: () => void;
 }) {
   const { selected, project, server } = workspace;
   const working = selected?.status === "working";
@@ -563,6 +648,7 @@ export function Composer({
   return (
     <div className="rw-composer-dock">
       <div className="rw-composer-wrap">
+        {selected && <DiffSummaryStrip workspace={workspace} onChanges={onChanges} />}
         {selected && <ArtifactsStrip taskId={selected.id} />}
         <ErrorNotice
           error={

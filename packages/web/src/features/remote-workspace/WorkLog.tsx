@@ -27,7 +27,7 @@ function WorkRow({ entry, pending }: { entry: WorkEntry; pending: boolean }) {
   const expandable = !!(entry.detail || entry.result);
   const head = (
     <>
-      <span className="rw-worklog-icon" aria-hidden="true">
+      <span className={`rw-worklog-icon is-${entry.kind}`} aria-hidden="true">
         <Icon name={ICONS[entry.kind]} size={12} />
       </span>
       <span className="rw-worklog-label">{entry.label}</span>
