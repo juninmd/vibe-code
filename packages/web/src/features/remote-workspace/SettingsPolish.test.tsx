@@ -196,6 +196,34 @@ describe("Settings & header UX polish", () => {
     expect(screen.queryByText(/O GitHub MCP usa o token da aba/i)).toBeNull();
   });
 
+  it("ignores consumed, composing and repeated palette shortcuts", () => {
+    window.history.replaceState(null, "", "/?demo=1");
+    render(
+      <QueryClientProvider client={makeClient()}>
+        <ThemeProvider>
+          <RemoteWorkspace />
+        </ThemeProvider>
+      </QueryClientProvider>
+    );
+    const apple = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+    const shortcut = { key: "k", ctrlKey: !apple, metaKey: apple, cancelable: true };
+    const palette = "Buscar comandos e sessões.";
+    const consumed = new KeyboardEvent("keydown", shortcut);
+    consumed.preventDefault();
+    act(() => window.dispatchEvent(consumed));
+    expect(screen.queryByPlaceholderText(palette)).toBeNull();
+
+    act(() =>
+      window.dispatchEvent(new KeyboardEvent("keydown", { ...shortcut, isComposing: true }))
+    );
+    expect(screen.queryByPlaceholderText(palette)).toBeNull();
+
+    act(() => window.dispatchEvent(new KeyboardEvent("keydown", shortcut)));
+    expect(screen.getByPlaceholderText(palette)).toBeInTheDocument();
+    act(() => window.dispatchEvent(new KeyboardEvent("keydown", { ...shortcut, repeat: true })));
+    expect(screen.getByPlaceholderText(palette)).toBeInTheDocument();
+  });
+
   it("hides the context panel toggle button on Settings and management views", async () => {
     window.history.replaceState(null, "", "/?demo=1");
     api.settings.get.mockResolvedValue({
