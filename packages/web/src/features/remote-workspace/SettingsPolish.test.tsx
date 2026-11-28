@@ -44,6 +44,8 @@ const { api } = vi.hoisted(() => ({
     },
     tasks: {
       list: vi.fn(),
+      create: vi.fn(),
+      launch: vi.fn(),
       runs: vi.fn(),
       pullRequest: vi.fn(),
       approvals: vi.fn(),
@@ -295,6 +297,51 @@ describe("Settings & header UX polish", () => {
     await userEvent.click(screen.getByRole("button", { name: "Configurações" }));
 
     expect(screen.queryByRole("button", { name: "Alternar painel de contexto" })).toBeNull();
+  });
+
+  it.each([
+    true,
+    false,
+  ])("keeps the selected session when background creation succeeds=%s", async (succeeds) => {
+    api.repos.list.mockResolvedValue([
+      { id: "repo-1", name: "vibe-code", defaultBranch: "main", status: "ready" },
+    ]);
+    api.tasks.list.mockResolvedValue([
+      { id: "existing", repoId: "repo-1", title: "Existing", status: "review", tags: [] },
+    ]);
+    api.engines.list.mockResolvedValue([{ name: "opencode", supportsResume: true }]);
+    let resolveCreation: (task: { id: string }) => void = () => {};
+    api.tasks.create.mockReturnValue(
+      new Promise((resolve, reject) => {
+        resolveCreation = (task) => {
+          if (succeeds) resolve(task);
+          else reject(new Error("Creation failed"));
+        };
+      })
+    );
+    api.tasks.launch.mockResolvedValue({});
+    const client = makeClient();
+    const { result } = renderHook(() => useRemoteWorkspace(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.engines.data).toBeDefined());
+    await waitFor(() => expect(result.current.project?.id).toBe("repo-1"));
+    act(() => result.current.newSession("repo-1"));
+    let pending: Promise<boolean> | undefined;
+    act(() => {
+      pending = result.current.send("Create another session");
+    });
+    expect(api.tasks.create).toHaveBeenCalledOnce();
+    act(() => result.current.selectSession("existing"));
+    await act(async () => {
+      resolveCreation({ id: "created" });
+      expect(await pending).toBe(succeeds);
+    });
+    expect(result.current.selected?.id).toBe("existing");
+    expect(result.current.sendError).toBeNull();
+    expect(new URL(window.location.href).searchParams.get("session")).toBe("existing");
   });
 
   it("scopes PR publishing state to the originating session so switching sessions does not leak it", async () => {

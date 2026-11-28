@@ -64,6 +64,7 @@ export function useRemoteWorkspace() {
   const [selectedId, setSelectedId] = useState<string | null>(
     () => new URLSearchParams(window.location.search).get("session") ?? "unified"
   );
+  const navigationVersion = useRef(0);
   const [projectId, setProjectId] = useState("control");
   const [engine, setEngine] = useState(() => preferences().engine);
   const [model, setModel] = useState(() => preferences().model);
@@ -191,6 +192,7 @@ export function useRemoteWorkspace() {
     []
   );
   const selectSession = (id: string) => {
+    navigationVersion.current++;
     setSelectedId(id);
     const url = new URL(window.location.href);
     url.searchParams.set("session", id);
@@ -199,6 +201,7 @@ export function useRemoteWorkspace() {
     if (session) setProjectId(session.projectId);
   };
   const newSession = (repoId?: string) => {
+    navigationVersion.current++;
     setSelectedId(null);
     const url = new URL(window.location.href);
     url.searchParams.delete("session");
@@ -210,6 +213,7 @@ export function useRemoteWorkspace() {
     setPrTargetBranch(nextBranch);
   };
   const changeSource = (next: "demo" | "server") => {
+    navigationVersion.current++;
     const url = new URL(window.location.href);
     if (next === "demo") url.searchParams.set("demo", "1");
     else url.searchParams.delete("demo");
@@ -224,6 +228,7 @@ export function useRemoteWorkspace() {
     const prompt = text.trim();
     if (!prompt || !project || selected?.status === "working" || sending) return false;
     if (server) {
+      let sendVersion = navigationVersion.current;
       setSending(true);
       setSendError(null);
       try {
@@ -260,17 +265,19 @@ export function useRemoteWorkspace() {
             ...(conversational && supervised && engine === "opencode" ? [SUPERVISED_TAG] : []),
           ],
         });
-        // Keep the created session selected even if launching fails, so retry cannot duplicate it.
-        setSelectedId(task.id);
-        const url = new URL(window.location.href);
-        url.searchParams.set("session", task.id);
-        window.history.replaceState(null, "", url);
+        // Open the created session before launch only if the user stayed on its draft.
+        if (navigationVersion.current === sendVersion) {
+          selectSession(task.id);
+          sendVersion = navigationVersion.current;
+        }
         await data.refetch();
         if (conversational) await api.tasks.launch(task.id);
         await data.refetch();
         return true;
       } catch (error) {
-        setSendError(error instanceof Error ? error.message : String(error));
+        if (navigationVersion.current === sendVersion) {
+          setSendError(error instanceof Error ? error.message : String(error));
+        }
         return false;
       } finally {
         setSending(false);
