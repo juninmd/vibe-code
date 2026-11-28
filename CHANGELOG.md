@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### Tests
+- **Histórico de prompts**: teste de integração verifica que dois envios em conversas diferentes persistem no navegador quando as respostas chegam fora da ordem de envio.
+
 ### Fixed
 - **Envios em conversas diferentes**: um envio ou cancelamento em andamento bloqueia apenas o composer da sessão correspondente. O histórico mantém os prompts enviados mesmo quando duas conversas concluem envios em paralelo.
 - **Modelo e engine do próximo turno**: um envio concluído em outra sessão deixa intactas as escolhas feitas na conversa atual.
