@@ -348,6 +348,51 @@ describe("Settings & header UX polish", () => {
     expect(new URL(window.location.href).searchParams.get("session")).toBe("existing");
   });
 
+  it("keeps a different project's draft active when creation completes", async () => {
+    api.repos.list.mockResolvedValue([
+      { id: "repo-1", name: "vibe-code", defaultBranch: "main", status: "ready" },
+    ]);
+    api.projects.list.mockResolvedValue(
+      ["default", "other"].map((id) => ({ id, name: id, repoIds: ["repo-1"] }))
+    );
+    api.engines.list.mockResolvedValue([{ name: "opencode", supportsResume: true }]);
+    api.tasks.launch.mockResolvedValue({});
+    let complete = (_value: { id: string }) => {};
+    api.tasks.create.mockReturnValue(
+      new Promise((resolve) => {
+        complete = resolve;
+      })
+    );
+    const client = makeClient();
+    const { result } = renderHook(() => useRemoteWorkspace(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.activeProject?.id).toBe("default"));
+    await waitFor(() => expect(result.current.engines.data).toBeDefined());
+    act(() => result.current.newSession("repo-1"));
+    const originalKey = result.current.draftId;
+    expect(result.current.legacyDraftId).toBe("new-repo-1");
+    let pending: Promise<boolean> | undefined;
+    act(() => {
+      pending = result.current.send("Create in default");
+    });
+    expect(api.tasks.create).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: "default" })
+    );
+    act(() => result.current.setActiveProjectId("other"));
+    expect(result.current.sending).toBe(false);
+    expect(result.current.draftId).not.toBe(originalKey);
+    expect(result.current.legacyDraftId).toBeUndefined();
+    await act(async () => {
+      complete({ id: "created" });
+      expect(await pending).toBe(true);
+    });
+    expect(result.current.activeProject?.id).toBe("other");
+    expect(new URL(window.location.href).searchParams.has("session")).toBe(false);
+  });
+
   it("preserves the next model and engine chosen in another session while a send completes", async () => {
     api.repos.list.mockResolvedValue([
       { id: "repo-1", name: "vibe-code", defaultBranch: "main", status: "ready" },
