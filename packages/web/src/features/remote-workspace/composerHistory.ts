@@ -4,12 +4,12 @@ const DRAFTS_KEY = "rw-drafts";
 export const HISTORY_LIMIT = 50;
 const DRAFT_LIMIT = 30;
 
-function read<T>(key: string, fallback: T): T {
+function read(key: string): unknown {
   try {
     const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
+    return raw ? JSON.parse(raw) : undefined;
   } catch {
-    return fallback;
+    return undefined;
   }
 }
 
@@ -57,7 +57,10 @@ export function caretAtEdge(
 }
 
 export const promptHistory = {
-  load: () => read<string[]>(HISTORY_KEY, []).filter((item) => typeof item === "string"),
+  load: (): string[] => {
+    const stored = read(HISTORY_KEY);
+    return Array.isArray(stored) ? stored.filter((item) => typeof item === "string") : [];
+  },
   save: (history: string[]) => write(HISTORY_KEY, history),
 };
 
@@ -68,6 +71,12 @@ export function pruneDrafts(drafts: Record<string, string>, limit = DRAFT_LIMIT)
 }
 
 export const draftStore = {
-  load: () => read<Record<string, string>>(DRAFTS_KEY, {}),
+  load: (): Record<string, string> => {
+    const stored = read(DRAFTS_KEY);
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) return {};
+    return Object.fromEntries(
+      Object.entries(stored).filter(([, text]) => typeof text === "string")
+    );
+  },
   save: (drafts: Record<string, string>) => write(DRAFTS_KEY, pruneDrafts(drafts)),
 };

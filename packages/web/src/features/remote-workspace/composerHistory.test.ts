@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { caretAtEdge, pruneDrafts, recordPrompt, stepHistory } from "./composerHistory";
+import {
+  caretAtEdge,
+  draftStore,
+  promptHistory,
+  pruneDrafts,
+  recordPrompt,
+  stepHistory,
+} from "./composerHistory";
 
 describe("recordPrompt", () => {
   it("keeps newest first, trims and drops duplicates and blanks", () => {
@@ -50,5 +57,19 @@ describe("caretAtEdge", () => {
 describe("pruneDrafts", () => {
   it("drops empty drafts and keeps only the most recent ones", () => {
     expect(pruneDrafts({ a: "1", b: " ", c: "3", d: "4" }, 2)).toEqual({ c: "3", d: "4" });
+  });
+});
+
+describe("composer storage recovery", () => {
+  it("keeps valid drafts when stored entries have the wrong type", () => {
+    localStorage.setItem("rw-drafts", '{"session":"keep this","broken":null}');
+    expect(draftStore.load()).toEqual({ session: "keep this" });
+  });
+
+  it("recovers from valid JSON with the wrong top-level shape", () => {
+    localStorage.setItem("rw-drafts", "null");
+    localStorage.setItem("rw-prompt-history", "{}");
+    expect(draftStore.load()).toEqual({});
+    expect(promptHistory.load()).toEqual([]);
   });
 });
