@@ -15,8 +15,13 @@
   .rw-setup-list li .rw-button { grid-column: 2; justify-self: start; }
   .rw-settings-tabs::-webkit-scrollbar { display: none; }
   .rw-settings-tabs button { flex-shrink: 0; white-space: nowrap; }
+  .rw-terminal-mode-toggle { width: 100%; }
+  .rw-terminal-mode-toggle button { flex: 1; justify-content: center; }
+  .rw-live-stream-controls { width: 100%; margin-left: 0; justify-content: flex-end; }
+  .rw-live-stream-output { padding: 10px 12px; }
+  .rw-live-stream-tag { display: none; }
 }
 @media (pointer: coarse) {
-  .rw-root :is(.rw-management-nav button, .rw-settings-tabs button, .rw-inline-button, .rw-composer-model select, .rw-default-toggle, .rw-branch select, .rw-sidebar-search, .rw-text-button, .rw-board select) { min-height: 44px; }
+  .rw-root :is(.rw-management-nav button, .rw-settings-tabs button, .rw-inline-button, .rw-composer-model select, .rw-default-toggle, .rw-branch select, .rw-sidebar-search, .rw-text-button, .rw-board select, .rw-terminal-mode-toggle button, .rw-live-follow-btn, .rw-live-copy-btn) { min-height: 44px; }
   .rw-root :is(input[type="checkbox"], input[type="radio"]) { width: 22px; height: 22px; }
 }
