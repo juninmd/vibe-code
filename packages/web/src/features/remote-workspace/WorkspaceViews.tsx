@@ -1456,7 +1456,10 @@ export function SessionOverview({
   onOpen: (id: string) => void;
 }) {
   const [groupBy, setGroupBy] = useState<GroupBy>("none");
-  const sessions = workspace.sessions.filter(
+  const [scope, setScope] = useState<"active" | "archived">("active");
+  const showArchived = !activity && scope === "archived";
+  const pool = showArchived ? workspace.archivedSessions : workspace.sessions;
+  const sessions = pool.filter(
     (s) =>
       `${s.title} ${workspace.projects.find((p) => p.id === s.projectId)?.name}`
         .toLowerCase()
@@ -1472,9 +1475,33 @@ export function SessionOverview({
           <p>
             {activity
               ? "Execuções, revisões e pontos que precisam de atenção."
-              : "Encontre uma conversa e continue de onde parou."}
+              : showArchived
+                ? "Sessões arquivadas podem ser restauradas a qualquer momento."
+                : "Encontre uma conversa e continue de onde parou."}
           </p>
         </div>
+        {!activity && (
+          <div className="rw-overview-filter" role="tablist" aria-label="Filtro de sessões">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!showArchived}
+              className={!showArchived ? "selected" : ""}
+              onClick={() => setScope("active")}
+            >
+              Ativas ({workspace.sessions.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={showArchived}
+              className={showArchived ? "selected" : ""}
+              onClick={() => setScope("archived")}
+            >
+              Arquivadas ({workspace.archivedSessions.length})
+            </button>
+          </div>
+        )}
         <label className="rw-group-by">
           Agrupar por
           <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)}>
@@ -1492,16 +1519,25 @@ export function SessionOverview({
           <span>Sessão</span>
           <span>Projeto</span>
           <span>Estado</span>
+          <span className="rw-sr-only">Ação</span>
         </div>
         {sessions.length === 0 ? (
           <EmptyState
             className="rw-empty-slot"
-            icon={<Icon name="activity" size={26} />}
-            title={query ? "Nenhuma sessão encontrada" : "Tudo em dia por aqui"}
+            icon={<Icon name={showArchived ? "archive" : "activity"} size={26} />}
+            title={
+              query
+                ? "Nenhuma sessão encontrada"
+                : showArchived
+                  ? "Nenhuma sessão arquivada"
+                  : "Tudo em dia por aqui"
+            }
             description={
               query
                 ? "Experimente buscar outro nome ou projeto."
-                : "Novas execuções e revisões aparecerão neste espaço."
+                : showArchived
+                  ? "Quando você arquivar uma sessão, ela aparecerá aqui para restauração."
+                  : "Novas execuções e revisões aparecerão neste espaço."
             }
           />
         ) : (
@@ -1515,21 +1551,40 @@ export function SessionOverview({
                 ]
               : []),
             ...group.sessions.map((session) => (
-              <button type="button" key={session.id} onClick={() => onOpen(session.id)}>
-                <span>
-                  <strong>{session.title}</strong>
-                  <small>
-                    {session.engine} <span>·</span> {session.branch}
-                  </small>
-                </span>
-                <span className="rw-table-project">
-                  {workspace.projects.find((p) => p.id === session.projectId)?.name}
-                </span>
-                <span className="rw-state">
-                  <i className={`rw-status-dot ${session.status}`} />
-                  {STATUS[session.status]}
-                </span>
-              </button>
+              <div className="rw-session-table-row" key={session.id}>
+                <button
+                  type="button"
+                  className="rw-session-table-main"
+                  onClick={() => {
+                    if (!showArchived) onOpen(session.id);
+                  }}
+                >
+                  <span>
+                    <strong>{session.title}</strong>
+                    <small>
+                      {session.engine} <span>·</span> {session.branch}
+                    </small>
+                  </span>
+                  <span className="rw-table-project">
+                    {workspace.projects.find((p) => p.id === session.projectId)?.name}
+                  </span>
+                  <span className="rw-state">
+                    <i className={`rw-status-dot ${session.status}`} />
+                    {showArchived ? "Arquivada" : STATUS[session.status]}
+                  </span>
+                </button>
+                <Button
+                  variant="subtle"
+                  disabled={workspace.archivingId === session.id}
+                  onClick={() =>
+                    void (showArchived
+                      ? workspace.restoreSession(session.id)
+                      : workspace.archiveSession(session.id))
+                  }
+                >
+                  {showArchived ? "Restaurar" : "Arquivar"}
+                </Button>
+              </div>
             )),
           ])
         )}

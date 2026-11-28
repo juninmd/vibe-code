@@ -39,6 +39,7 @@ export default function App() {
         }
       >
         <RemoteWorkspace
+          user={auth.user}
           onLogout={async () => {
             await api.auth.logout();
             setApiKey(null);

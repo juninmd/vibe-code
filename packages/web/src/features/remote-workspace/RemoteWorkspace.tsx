@@ -1,3 +1,4 @@
+import type { AuthUser } from "@vibe-code/shared";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useTheme } from "../../theme/ThemeProvider";
@@ -76,8 +77,16 @@ function Modal({
   );
 }
 
-export default function RemoteWorkspace({ onLogout }: { onLogout?: () => void }) {
+export default function RemoteWorkspace({
+  user,
+  onLogout,
+}: {
+  user?: AuthUser | null;
+  onLogout?: () => void;
+}) {
   const workspace = useRemoteWorkspace();
+  const userLabel = user?.displayName || user?.username || "Operador";
+  const userInitial = userLabel.trim().charAt(0).toUpperCase() || "O";
   const refetchWorkspace = workspace.data.refetch;
   // Returning from an OAuth connect lands on Settings → MCP with the outcome.
   const [connectResult] = useState(takeConnectResult);
@@ -300,6 +309,20 @@ export default function RemoteWorkspace({ onLogout }: { onLogout?: () => void })
       shortcut: SHORTCUTS.help,
       run: () => setDialog("shortcuts"),
     },
+    ...(selected
+      ? [
+          {
+            id: "archive-current-session",
+            section: "Ações" as const,
+            title: "Arquivar sessão atual",
+            keywords: "arquivar ocultar fechar",
+            run: () => {
+              void workspace.archiveSession(selected.id);
+              setDialog(null);
+            },
+          },
+        ]
+      : []),
     ...(onLogout
       ? [{ id: "logout", section: "Ações" as const, title: "Sair", run: onLogout }]
       : []),
@@ -496,24 +519,36 @@ export default function RemoteWorkspace({ onLogout }: { onLogout?: () => void })
                 </summary>
                 <div className="rw-project-sessions">
                   {sessions.map((session) => (
-                    <button
-                      type="button"
+                    <div
                       key={session.id}
-                      onClick={() => openSession(session.id)}
-                      className={
-                        view === "session" && selected?.id === session.id ? "selected" : ""
-                      }
-                      aria-current={
-                        view === "session" && selected?.id === session.id ? "page" : undefined
-                      }
+                      className={`rw-session-row ${view === "session" && selected?.id === session.id ? "selected" : ""}`}
                     >
-                      <span className={`rw-status-dot ${session.status}`} />
-                      <span title={session.title}>{session.title}</span>
-                      {attention.unseen.has(session.id) && (
-                        <span className="rw-unseen" role="img" aria-label="Novidade não vista" />
-                      )}
-                      {session.status === "review" && <Icon name="code" size={12} />}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => openSession(session.id)}
+                        className="rw-session-row-main"
+                        aria-current={
+                          view === "session" && selected?.id === session.id ? "page" : undefined
+                        }
+                      >
+                        <span className={`rw-status-dot ${session.status}`} />
+                        <span title={session.title}>{session.title}</span>
+                        {attention.unseen.has(session.id) && (
+                          <span className="rw-unseen" role="img" aria-label="Novidade não vista" />
+                        )}
+                        {session.status === "review" && <Icon name="code" size={12} />}
+                      </button>
+                      <button
+                        type="button"
+                        className="rw-session-row-action"
+                        aria-label={`Arquivar ${session.title}`}
+                        title="Arquivar sessão"
+                        disabled={workspace.archivingId === session.id}
+                        onClick={() => void workspace.archiveSession(session.id)}
+                      >
+                        <Icon name="archive" size={12} />
+                      </button>
+                    </div>
                   ))}
                   {sessions.length === 0 && (
                     <p className="rw-project-empty">
@@ -544,37 +579,6 @@ export default function RemoteWorkspace({ onLogout }: { onLogout?: () => void })
           )}
         </nav>
         <div className="rw-sidebar-footer">
-          {(
-            [
-              ["skills", "Skills", "file"],
-              ["plugins", "Plugins remotos", "cloud"],
-              ["agents", "Agentes", "activity"],
-            ] as const
-          ).map(([page, label, icon]) => (
-            <button
-              type="button"
-              key={page}
-              className={`rw-nav-item ${view === page ? "selected" : ""}`}
-              onClick={() => openManagement(page)}
-            >
-              <Icon name={icon} />
-              {label}
-            </button>
-          ))}
-          <button
-            type="button"
-            className={`rw-nav-item ${view === "settings" ? "selected" : ""}`}
-            onClick={() => openManagement("settings")}
-          >
-            <Icon name="settings" />
-            Configurações
-          </button>
-          {onLogout && (
-            <button type="button" className="rw-nav-item" onClick={onLogout}>
-              <Icon name="external" />
-              Sair
-            </button>
-          )}
           <div className="rw-source-status">
             <span
               className={`rw-status-dot ${workspace.server && workspace.data.isError ? "failed" : "waiting"}`}
@@ -636,6 +640,16 @@ export default function RemoteWorkspace({ onLogout }: { onLogout?: () => void })
                   : "Demonstração"}
             </span>
           </button>
+          <div className="rw-topbar-user" title={user?.username ?? userLabel}>
+            {user?.avatarUrl ? (
+              <img className="rw-topbar-avatar" src={user.avatarUrl} alt="" />
+            ) : (
+              <span className="rw-topbar-avatar" aria-hidden="true">
+                {userInitial}
+              </span>
+            )}
+            <span className="rw-topbar-username">{userLabel}</span>
+          </div>
           <button
             type="button"
             className="rw-icon-button"
@@ -645,6 +659,26 @@ export default function RemoteWorkspace({ onLogout }: { onLogout?: () => void })
           >
             <Icon name={light ? "moon" : "sun"} />
           </button>
+          <button
+            type="button"
+            className={`rw-icon-button ${management ? "is-active" : ""}`}
+            aria-label="Configurações"
+            title="Configurações"
+            onClick={() => openManagement("settings")}
+          >
+            <Icon name="settings" />
+          </button>
+          {onLogout && (
+            <button
+              type="button"
+              className="rw-icon-button"
+              aria-label="Sair"
+              title="Sair"
+              onClick={onLogout}
+            >
+              <Icon name="external" />
+            </button>
+          )}
           <button
             type="button"
             className="rw-icon-button rw-top-search"
@@ -783,6 +817,16 @@ export default function RemoteWorkspace({ onLogout }: { onLogout?: () => void })
                         <VsCodeButton taskId={selected.id} />
                       )}
                       <PullRequestActions workspace={workspace} />
+                      <button
+                        type="button"
+                        className="rw-icon-button"
+                        aria-label="Arquivar sessão"
+                        title="Arquivar sessão"
+                        disabled={workspace.archivingId === selected.id}
+                        onClick={() => void workspace.archiveSession(selected.id)}
+                      >
+                        <Icon name="archive" size={14} />
+                      </button>
                     </span>
                   )}
                 </div>

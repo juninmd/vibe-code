@@ -95,10 +95,15 @@ export function useRemoteWorkspace() {
     refetchInterval: server ? 3_000 : false,
     retry: false,
   });
+  const [demoArchivedIds, setDemoArchivedIds] = useState<string[]>([]);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
   const projects = server ? (data.data?.repos ?? []).map(projectFromRepo) : DEMO_PROJECTS;
   const sessions = server
     ? (data.data?.tasks ?? []).filter((t) => t.status !== "archived").map(sessionFromTask)
-    : demoSessions;
+    : demoSessions.filter((s) => !demoArchivedIds.includes(s.id));
+  const archivedSessions = server
+    ? (data.data?.tasks ?? []).filter((t) => t.status === "archived").map(sessionFromTask)
+    : demoSessions.filter((s) => demoArchivedIds.includes(s.id));
   const selected = sessions.find((s) => s.id === selectedId) ?? null;
   const approvals = useApprovals(sessions, server);
   const project = projects.find((p) => p.id === (selected?.projectId ?? projectId)) ?? projects[0];
@@ -449,6 +454,49 @@ export function useRemoteWorkspace() {
       return null;
     }
   };
+  /** Archive a session (removes from active sidebar; can be restored from Todas as sessões). */
+  const archiveSession = async (id: string) => {
+    if (archivingId) return;
+    setSendError(null);
+    if (!server) {
+      setDemoArchivedIds((current) => (current.includes(id) ? current : [...current, id]));
+      if (selectedId === id) setSelectedId(null);
+      return;
+    }
+    setArchivingId(id);
+    try {
+      await api.tasks.update(id, { status: "archived" });
+      if (selectedId === id) {
+        setSelectedId(null);
+        const url = new URL(window.location.href);
+        url.searchParams.delete("session");
+        window.history.replaceState(null, "", url);
+      }
+      await data.refetch();
+    } catch (error) {
+      setSendError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setArchivingId(null);
+    }
+  };
+  /** Restore a previously archived session back to active. */
+  const restoreSession = async (id: string) => {
+    if (archivingId) return;
+    setSendError(null);
+    if (!server) {
+      setDemoArchivedIds((current) => current.filter((item) => item !== id));
+      return;
+    }
+    setArchivingId(id);
+    try {
+      await api.tasks.update(id, { status: "backlog" });
+      await data.refetch();
+    } catch (error) {
+      setSendError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setArchivingId(null);
+    }
+  };
   return {
     source,
     server,
@@ -459,6 +507,10 @@ export function useRemoteWorkspace() {
     approvals,
     projects,
     sessions,
+    archivedSessions,
+    archivingId,
+    archiveSession,
+    restoreSession,
     selected,
     project,
     projectId,
