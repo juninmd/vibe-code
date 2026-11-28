@@ -69,7 +69,8 @@ export function useRemoteWorkspace() {
   const [engine, setEngine] = useState(() => preferences().engine);
   const [model, setModel] = useState(() => preferences().model);
   const [effort, setEffort] = useState(() => preferences().effort);
-  const [sending, setSending] = useState(false);
+  const pendingActions = useRef(new Set<string>());
+  const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [sendError, setSendError] = useState<string | null>(null);
   const [branch, setBranch] = useState("main");
   /** Project (1 project : n repositories) of the next session and the branch its PR targets. */
@@ -103,6 +104,13 @@ export function useRemoteWorkspace() {
   const selected = sessions.find((s) => s.id === selectedId) ?? null;
   const approvals = useApprovals(sessions, server);
   const project = projects.find((p) => p.id === (selected?.projectId ?? projectId)) ?? projects[0];
+  const pendingKey = selected ? `session:${selected.id}` : `draft:${project?.id ?? ""}`;
+  const sending = pendingKeys.has(pendingKey);
+  const updatePending = (key: string, pending: boolean) => {
+    if (pending) pendingActions.current.add(key);
+    else pendingActions.current.delete(key);
+    setPendingKeys(new Set(pendingActions.current));
+  };
   const engines = useQuery({
     queryKey: ["prototype-engines"],
     queryFn: api.engines.list,
@@ -226,10 +234,17 @@ export function useRemoteWorkspace() {
   };
   const send = async (text: string) => {
     const prompt = text.trim();
-    if (!prompt || !project || selected?.status === "working" || sending) return false;
+    if (
+      !prompt ||
+      !project ||
+      selected?.status === "working" ||
+      pendingActions.current.has(pendingKey)
+    )
+      return false;
     if (server) {
       let sendVersion = navigationVersion.current;
-      setSending(true);
+      let createdKey: string | undefined;
+      updatePending(pendingKey, true);
       setSendError(null);
       try {
         if (selected) {
@@ -267,6 +282,8 @@ export function useRemoteWorkspace() {
             ...(conversational && supervised && engine === "opencode" ? [SUPERVISED_TAG] : []),
           ],
         });
+        createdKey = `session:${task.id}`;
+        updatePending(createdKey, true);
         // Open the created session before launch only if the user stayed on its draft.
         if (navigationVersion.current === sendVersion) {
           selectSession(task.id);
@@ -282,7 +299,8 @@ export function useRemoteWorkspace() {
         }
         return false;
       } finally {
-        setSending(false);
+        updatePending(pendingKey, false);
+        if (createdKey) updatePending(createdKey, false);
       }
     }
     const id = selected?.id ?? `demo-${crypto.randomUUID()}`;
@@ -345,17 +363,20 @@ export function useRemoteWorkspace() {
     return true;
   };
   const stop = async () => {
-    if (!selected) return;
+    if (!selected || pendingActions.current.has(pendingKey)) return;
     if (server) {
-      setSending(true);
+      const stopVersion = navigationVersion.current;
+      updatePending(pendingKey, true);
       setSendError(null);
       try {
         await api.tasks.cancel(selected.id);
         await data.refetch();
       } catch (error) {
-        setSendError(error instanceof Error ? error.message : String(error));
+        if (navigationVersion.current === stopVersion) {
+          setSendError(error instanceof Error ? error.message : String(error));
+        }
       } finally {
-        setSending(false);
+        updatePending(pendingKey, false);
       }
       return;
     }
