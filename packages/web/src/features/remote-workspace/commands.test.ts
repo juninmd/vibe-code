@@ -24,6 +24,12 @@ describe("matchShortcut", () => {
     );
   });
 
+  it("rejects an extra platform modifier on shortcuts using mod", () => {
+    const both = key({ key: "k", ctrlKey: true, metaKey: true });
+    expect(matchShortcut(both, "mod+k", true)).toBe(false);
+    expect(matchShortcut(both, "mod+k", false)).toBe(false);
+  });
+
   it("matches alt+digit on the physical key, since macOS rewrites the character", () => {
     expect(matchShortcut(key({ key: "¡", code: "Digit1", altKey: true }), "alt+1", true)).toBe(
       true

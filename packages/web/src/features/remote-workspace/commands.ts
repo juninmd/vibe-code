@@ -39,7 +39,7 @@ export function matchShortcut(
   if (wants.has("alt") !== event.altKey) return false;
   if (wants.has("shift") !== event.shiftKey) return false;
   // Ctrl on Apple / Meta elsewhere are never part of our shortcuts.
-  if ((apple ? event.ctrlKey : event.metaKey) && !wants.has("mod")) return false;
+  if (apple ? event.ctrlKey : event.metaKey) return false;
   // Alt changes `key` on macOS (alt+1 → "¡"), so digits match on the physical code.
   if (/^\d$/.test(key)) return event.code === `Digit${key}`;
   return event.key.toLowerCase() === key;
