@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { TaskArtifact } from "@vibe-code/shared";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { api, getApiKey } from "../../api/client";
 import { Badge } from "../../ui/Badge";
@@ -498,8 +499,170 @@ export function Conversation({
   );
 }
 
-/** Inline evidence for the open session: images render, other files download. */
-function ArtifactsStrip({ taskId }: { taskId: string }) {
+const TEXT_ARTIFACT_EXT = /\.(?:md|markdown|json|log|txt)$/i;
+
+function isImageArtifact(artifact: TaskArtifact): boolean {
+  return !!artifact.mimeType?.startsWith("image/");
+}
+
+function isTextArtifact(artifact: TaskArtifact): boolean {
+  if (artifact.mimeType?.startsWith("text/")) return true;
+  if (artifact.mimeType === "application/json") return true;
+  return TEXT_ARTIFACT_EXT.test(artifact.fileName ?? artifact.title);
+}
+
+function formatArtifactSize(sizeBytes?: number): string | null {
+  if (sizeBytes == null || !Number.isFinite(sizeBytes)) return null;
+  if (sizeBytes === 0) return "0 KB";
+  return `${Math.max(1, Math.round(sizeBytes / 1024))} KB`;
+}
+
+// <img>/<a>/fetch on file endpoints pass the access key in the query string
+// (the server accepts it there when Authorization headers cannot be attached).
+function withApiKey(url: string): string {
+  const key = getApiKey();
+  if (!key) return url;
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}api_key=${encodeURIComponent(key)}`;
+}
+
+function ArtifactPreviewModal({
+  artifact,
+  onClose,
+}: {
+  artifact: TaskArtifact;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const href = withApiKey(artifact.downloadUrl as string);
+  const isImage = isImageArtifact(artifact);
+  const isText = !isImage && isTextArtifact(artifact);
+  const displayName = artifact.fileName ?? artifact.title;
+  const sizeLabel = formatArtifactSize(artifact.sizeBytes);
+  const metaParts = [
+    artifact.fileName && artifact.title && artifact.fileName !== artifact.title
+      ? artifact.title
+      : null,
+    sizeLabel,
+  ].filter(Boolean);
+
+  useEffect(() => {
+    const element = dialogRef.current;
+    if (!element) return;
+    if (typeof element.showModal === "function") {
+      if (!element.open) element.showModal();
+    } else {
+      element.setAttribute("open", "");
+    }
+    element.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    return () => {
+      if (typeof element.close === "function") {
+        if (element.open) element.close();
+      } else {
+        element.removeAttribute("open");
+      }
+    };
+  }, []);
+
+  const textPreview = useQuery({
+    queryKey: ["task-artifact-text", artifact.id, href],
+    queryFn: async ({ signal }) => {
+      const response = await fetch(href, { signal });
+      if (!response.ok) {
+        throw new Error(`Não foi possível carregar o arquivo (HTTP ${response.status}).`);
+      }
+      return response.text();
+    },
+    enabled: isText,
+    retry: false,
+  });
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="rw-dialog rw-artifact-dialog"
+      aria-labelledby="rw-artifact-dialog-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div className="rw-artifact-dialog-surface">
+        <div className="rw-dialog-heading rw-artifact-dialog-head">
+          <div className="rw-artifact-dialog-title">
+            <h2 id="rw-artifact-dialog-title" title={displayName}>
+              {displayName}
+            </h2>
+            {metaParts.length > 0 && <p>{metaParts.join(" · ")}</p>}
+          </div>
+          <div className="rw-artifact-dialog-actions">
+            <a className="rw-artifact-download" href={href} download={displayName}>
+              <Icon name="download" size={13} />
+              <span>Baixar</span>
+            </a>
+            <button
+              type="button"
+              className="rw-icon-button"
+              data-autofocus
+              onClick={onClose}
+              aria-label="Fechar visualização"
+            >
+              <Icon name="close" />
+            </button>
+          </div>
+        </div>
+        <div className="rw-artifact-dialog-body">
+          {isImage ? (
+            <div className="rw-artifact-image-wrap">
+              <img className="rw-artifact-image" src={href} alt={artifact.title} />
+            </div>
+          ) : isText ? (
+            textPreview.isLoading ? (
+              <div className="rw-artifact-state" role="status">
+                <Spinner size={14} />
+                <span>Carregando conteúdo…</span>
+              </div>
+            ) : textPreview.isError ? (
+              <div className="rw-artifact-state is-error" role="alert">
+                <span>
+                  {textPreview.error instanceof Error
+                    ? textPreview.error.message
+                    : "Não foi possível carregar a visualização deste arquivo."}
+                </span>
+              </div>
+            ) : (
+              <pre className="rw-artifact-pre">{textPreview.data}</pre>
+            )
+          ) : (
+            <div className="rw-artifact-binary">
+              <Icon name="file" size={28} />
+              <p>Pré-visualização indisponível para este tipo de arquivo.</p>
+              <a className="rw-artifact-download is-primary" href={href} download={displayName}>
+                <Icon name="download" size={14} />
+                <span>Baixar arquivo</span>
+              </a>
+            </div>
+          )}
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+/** Inline evidence for the open session: clicking opens an in-app preview modal. */
+export function ArtifactsStrip({ taskId }: { taskId: string }) {
+  const [preview, setPreview] = useState<TaskArtifact | null>(null);
   const artifacts = useQuery({
     queryKey: ["task-artifacts", taskId],
     queryFn: () => api.tasks.artifacts(taskId),
@@ -507,13 +670,11 @@ function ArtifactsStrip({ taskId }: { taskId: string }) {
     refetchInterval: 30_000,
   });
   const items = (artifacts.data ?? []).filter((artifact) => artifact.downloadUrl);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: close open preview when switching sessions.
+  useEffect(() => {
+    setPreview(null);
+  }, [taskId]);
   if (items.length === 0) return null;
-  // <img>/<a> cannot send the Authorization header: the access key travels in
-  // the query string for these file URLs (the server accepts it there).
-  const withKey = (url: string) => {
-    const key = getApiKey();
-    return key ? `${url}?api_key=${encodeURIComponent(key)}` : url;
-  };
   return (
     <section className="rw-artifacts" aria-label="Evidências da sessão">
       <header>
@@ -523,19 +684,19 @@ function ArtifactsStrip({ taskId }: { taskId: string }) {
       </header>
       <div className="rw-artifacts-row">
         {items.map((artifact) => {
-          const inline = artifact.mimeType?.startsWith("image/");
+          const inline = isImageArtifact(artifact);
+          const sizeLabel = formatArtifactSize(artifact.sizeBytes);
           return (
-            <a
+            <button
               key={artifact.id}
+              type="button"
               className={inline ? "rw-artifact-thumb" : "rw-artifact-file"}
-              href={withKey(artifact.downloadUrl as string)}
-              target="_blank"
-              rel="noreferrer"
-              title={`${artifact.title}${artifact.sizeBytes ? ` · ${Math.round(artifact.sizeBytes / 1024)} KB` : ""}`}
+              onClick={() => setPreview(artifact)}
+              title={`${artifact.title}${sizeLabel ? ` · ${sizeLabel}` : ""}`}
             >
               {inline ? (
                 <img
-                  src={withKey(artifact.downloadUrl as string)}
+                  src={withApiKey(artifact.downloadUrl as string)}
                   alt={artifact.title}
                   loading="lazy"
                 />
@@ -545,10 +706,11 @@ function ArtifactsStrip({ taskId }: { taskId: string }) {
                   <span>{artifact.fileName ?? artifact.title}</span>
                 </>
               )}
-            </a>
+            </button>
           );
         })}
       </div>
+      {preview && <ArtifactPreviewModal artifact={preview} onClose={() => setPreview(null)} />}
     </section>
   );
 }
