@@ -109,6 +109,8 @@ export async function checkLiteLLMHealth(baseUrl: string): Promise<boolean> {
  *
  * Returns an empty array if the proxy is unreachable or the list is empty.
  */
+const NON_CHAT_MODEL = /(^|[/:_-])(embed|embedding|tts|whisper|rerank|moderation)($|[/:_-])/i;
+
 export async function listLiteLLMModels(baseUrl?: string, apiKey?: string): Promise<string[]> {
   const url = (baseUrl ?? getLiteLLMBaseUrl()).replace(/\/+$/, "").replace(/\/v1$/, "");
   try {
@@ -119,7 +121,9 @@ export async function listLiteLLMModels(baseUrl?: string, apiKey?: string): Prom
     });
     if (!res.ok) return [];
     const json = (await res.json()) as { data?: { id: string }[] };
-    return (json.data ?? []).map((m) => m.id).filter(Boolean);
+    return (json.data ?? [])
+      .map((m) => m.id)
+      .filter((id) => Boolean(id) && !NON_CHAT_MODEL.test(id));
   } catch {
     return [];
   }

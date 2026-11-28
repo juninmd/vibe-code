@@ -63,6 +63,7 @@ const BASE = "/api";
 const apiBase = () => (isNativeApp() ? `${getServerUrl() ?? ""}${BASE}` : BASE);
 
 const REQUEST_TIMEOUT_MS = 30_000;
+const PR_PUBLISH_TIMEOUT_MS = 300_000;
 
 /** Storage key for the optional access key used by key-protected deployments. */
 const API_KEY_STORAGE = "harness-remote-api-key";
@@ -121,9 +122,13 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+async function request<T>(
+  path: string,
+  options?: RequestInit & { timeoutMs?: number }
+): Promise<T> {
+  const timeoutMs = options?.timeoutMs ?? REQUEST_TIMEOUT_MS;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const method = options?.method ?? "GET";
 
   const headers = new Headers(options?.headers);
@@ -173,7 +178,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   } catch (err) {
     if ((err as Error).name === "AbortError") {
       throw new ApiError(
-        `Timeout de ${REQUEST_TIMEOUT_MS / 1000}s em ${method} ${path}`,
+        `Timeout de ${Math.round(timeoutMs / 1000)}s em ${method} ${path}`,
         408,
         path,
         method
@@ -401,12 +406,16 @@ export const api = {
         body: JSON.stringify(data ?? {}),
       }),
     retryPR: (id: string) =>
-      request<{ prUrl: string }>(`/tasks/${id}/retry-pr`, { method: "POST" }),
+      request<{ prUrl: string }>(`/tasks/${id}/retry-pr`, {
+        method: "POST",
+        timeoutMs: PR_PUBLISH_TIMEOUT_MS,
+      }),
     /** Commit, push and open (or update) the PR of a conversational session. */
     pullRequest: (id: string, data: { title?: string; body?: string } = {}) =>
       request<{ prUrl: string; branch: string; created: boolean }>(`/tasks/${id}/pull-request`, {
         method: "POST",
         body: JSON.stringify(data),
+        timeoutMs: PR_PUBLISH_TIMEOUT_MS,
       }),
     clone: (id: string) => request<Task>(`/tasks/${id}/clone`, { method: "POST" }),
     runs: (id: string) => request<AgentRun[]>(`/tasks/${id}/runs`),
