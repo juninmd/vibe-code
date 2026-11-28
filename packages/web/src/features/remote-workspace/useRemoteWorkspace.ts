@@ -109,8 +109,6 @@ export function useRemoteWorkspace() {
   const selected = sessions.find((s) => s.id === selectedId) ?? null;
   const approvals = useApprovals(sessions, server);
   const project = projects.find((p) => p.id === (selected?.projectId ?? projectId)) ?? projects[0];
-  const pendingKey = selected ? `session:${selected.id}` : `draft:${project?.id ?? ""}`;
-  const sending = pendingKeys.has(pendingKey);
   const updatePending = (key: string, pending: boolean) => {
     if (pending) pendingActions.current.add(key);
     else pendingActions.current.delete(key);
@@ -141,6 +139,24 @@ export function useRemoteWorkspace() {
   );
   const activeProject =
     repoProjects.find((item) => item.id === activeProjectId) ?? repoProjects[0] ?? null;
+  const repositoryDraftId = `new-${project?.id}`;
+  const newDraftId = activeProject
+    ? `new-project:${JSON.stringify([project?.id, activeProject.id])}`
+    : repositoryDraftId;
+  const draftId = selected?.id ?? newDraftId;
+  // Recover drafts stored before project-specific keys from the default destination.
+  const legacyDraftId =
+    !selected && activeProject && activeProject.id === repoProjects[0]?.id
+      ? repositoryDraftId
+      : undefined;
+  const pendingKey = selected ? `session:${selected.id}` : `draft:${newDraftId}`;
+  const sending = pendingKeys.has(pendingKey);
+  const selectDraftProject = (id: string) => {
+    if (id === activeProject?.id) return;
+    navigationVersion.current++;
+    setSendError(null);
+    setActiveProjectId(id);
+  };
   const history = useQuery({
     queryKey: ["unified-prototype", "logs", selectedId],
     queryFn: async () => {
@@ -559,7 +575,9 @@ export function useRemoteWorkspace() {
     setBranch,
     repoProjects,
     activeProject,
-    setActiveProjectId,
+    setActiveProjectId: selectDraftProject,
+    draftId,
+    legacyDraftId,
     prTargetBranch,
     setPrTargetBranch,
     messages,

@@ -110,11 +110,14 @@ export default function RemoteWorkspace({
   const [compact, setCompact] = useState(false);
   const narrow = useMediaQuery("(max-width: 1199px)");
   const activeEngine = workspace.selected?.engine ?? workspace.engine;
-  const draftId = workspace.selected?.id ?? `new-${workspace.project?.id}`;
-  const draft = drafts[draftId] ?? "";
+  const { draftId, legacyDraftId } = workspace;
+  const draft = drafts[draftId] ?? (legacyDraftId ? drafts[legacyDraftId] : undefined) ?? "";
   // Re-inserting the key keeps the most recently edited drafts when storage is pruned.
   const setDraft = (text: string) =>
-    setDrafts(({ [draftId]: _previous, ...rest }) => ({ ...rest, [draftId]: text }));
+    setDrafts(({ [draftId]: _previous, ...rest }) => {
+      if (legacyDraftId) delete rest[legacyDraftId];
+      return { ...rest, [draftId]: text };
+    });
   const focusComposer = () =>
     document.querySelector<HTMLTextAreaElement>(".rw-composer textarea")?.focus();
   const active = workspace.sessions.filter((s) => s.status === "working");

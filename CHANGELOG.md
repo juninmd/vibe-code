@@ -5,6 +5,7 @@
 - **Histórico de prompts**: teste de integração verifica que dois envios em conversas diferentes persistem no navegador quando as respostas chegam fora da ordem de envio.
 
 ### Fixed
+- **Projetos do mesmo repositório**: trocar de projeto mantém o rascunho e o envio de cada destino separados, sem abrir automaticamente uma sessão criada no destino anterior. O projeto padrão continua usando o rascunho salvo por repositório.
 - **Envios em conversas diferentes**: um envio ou cancelamento em andamento bloqueia apenas o composer da sessão correspondente. O histórico mantém os prompts enviados mesmo quando duas conversas concluem envios em paralelo.
 - **Modelo e engine do próximo turno**: um envio concluído em outra sessão deixa intactas as escolhas feitas na conversa atual.
 - **Navegação durante a criação de sessões**: abrir outra conversa enquanto uma sessão é criada mantém a seleção e evita que um erro da criação apareça na conversa escolhida.
