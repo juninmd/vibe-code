@@ -1,11 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
-import { HARNESS_ENGINES, type HarnessEngine } from "@vibe-code/shared";
-import { useEffect, useRef, useState } from "react";
+import { HARNESS_ENGINES, type HarnessEngine, type WsServerMessage } from "@vibe-code/shared";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { TaskTerminal, type TaskTerminalHandle } from "../../components/TaskTerminal";
 import { useTerminalSocket } from "../../hooks/useTerminalSocket";
 import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
+import { LiveSessionTerminal } from "./LiveSessionTerminal";
+import {
+  buildLiveLogLines,
+  MAX_LIVE_LOG_LINES,
+  mergeRawLogEntries,
+  type RawLogEntry,
+  rawEntriesFromWsMessage,
+  resolveDefaultTerminalMode,
+} from "./liveLogStream";
 import { ErrorNotice } from "./ManagementViews";
 import type { useRemoteWorkspace } from "./useRemoteWorkspace";
 
@@ -31,6 +40,11 @@ export function HarnessTerminal({
   const [showSkills, setShowSkills] = useState(false);
   const [manualSkills, setManualSkills] = useState<string[] | undefined>();
   const [autoSkills, setAutoSkills] = useState(false);
+  const [mode, setMode] = useState<"live" | "pty">(() =>
+    resolveDefaultTerminalMode({ ptyLive: false })
+  );
+  const userPickedMode = useRef(false);
+  const [streamedEntries, setStreamedEntries] = useState<RawLogEntry[]>([]);
   const skills = useQuery({
     queryKey: ["prototype-skills", "terminal"],
     queryFn: api.skills.index,
@@ -55,9 +69,60 @@ export function HarnessTerminal({
   });
   const selectedModel = models.data?.find((entry) => entry.id === model);
   const selectedEffort = selectedModel?.efforts.includes(effort) ? effort : "";
-  const socket = useTerminalSocket(taskId);
+  const handleWsMessage = useCallback(
+    (message: WsServerMessage) => {
+      const incoming = rawEntriesFromWsMessage(message, taskId);
+      if (incoming.length === 0) return;
+      setStreamedEntries((previous) => {
+        const next = [...previous, ...incoming];
+        return next.length > MAX_LIVE_LOG_LINES
+          ? next.slice(next.length - MAX_LIVE_LOG_LINES)
+          : next;
+      });
+    },
+    [taskId]
+  );
+  const socket = useTerminalSocket(taskId, handleWsMessage);
   const live = state.data?.live ?? false;
-  const anotherRun = !live && session?.status === "working";
+  const working = session?.status === "working";
+  const anotherRun = !live && working;
+
+  useEffect(() => {
+    if (live && !userPickedMode.current) {
+      setMode("pty");
+    }
+  }, [live]);
+
+  const refreshHistory = workspace.refreshHistory;
+  const wasConnected = useRef(socket.connected);
+  // Fallback polling when WebSocket disconnects, and backfill once it reconnects.
+  useEffect(() => {
+    if (!taskId) return;
+    if (socket.connected) {
+      if (!wasConnected.current) void refreshHistory();
+      wasConnected.current = true;
+      return;
+    }
+    wasConnected.current = false;
+    const interval = setInterval(
+      () => {
+        void refreshHistory();
+      },
+      working ? 2_000 : 5_000
+    );
+    return () => clearInterval(interval);
+  }, [taskId, socket.connected, working, refreshHistory]);
+
+  const liveLines = useMemo(
+    () => buildLiveLogLines(mergeRawLogEntries(workspace.logs, streamedEntries)),
+    [workspace.logs, streamedEntries]
+  );
+
+  const selectMode = (next: "live" | "pty") => {
+    userPickedMode.current = true;
+    setMode(next);
+  };
+
   const start = async () => {
     if (busy || !supported || !socket.connected) return;
     setBusy(true);
@@ -74,6 +139,8 @@ export function HarnessTerminal({
             : {}),
         ...ref.current?.size(),
       });
+      userPickedMode.current = true;
+      setMode("pty");
       await Promise.all([state.refetch(), workspace.data.refetch()]);
     } catch (error) {
       setError(error);
@@ -94,13 +161,50 @@ export function HarnessTerminal({
           </strong>
           <small>{state.data?.cwd ?? "Workspace preparado ao iniciar"}</small>
         </div>
-        <span className={`rw-status-dot ${live && socket.connected ? "working" : "waiting"}`} />
-        <span>
-          {!socket.connected ? "Reconectando…" : live ? "Terminal conectado" : "Terminal inativo"}
-        </span>
+        <fieldset className="rw-terminal-mode-toggle" aria-label="Modo do terminal">
+          <button
+            type="button"
+            className={mode === "live" ? "is-active" : ""}
+            aria-pressed={mode === "live"}
+            onClick={() => selectMode("live")}
+          >
+            {working && <span className="rw-status-dot working" />}
+            Execução ao vivo
+          </button>
+          <button
+            type="button"
+            className={mode === "pty" ? "is-active" : ""}
+            aria-pressed={mode === "pty"}
+            onClick={() => selectMode("pty")}
+          >
+            {live && <span className="rw-status-dot working" />}
+            Terminal interativo
+          </button>
+        </fieldset>
+        {mode === "pty" && (
+          <span className="rw-terminal-conn-status">
+            <span className={`rw-status-dot ${live && socket.connected ? "working" : "waiting"}`} />
+            <span>
+              {!socket.connected
+                ? "Reconectando…"
+                : live
+                  ? "Terminal conectado"
+                  : "Terminal inativo"}
+            </span>
+          </span>
+        )}
       </div>
       <ErrorNotice error={error || state.error} />
-      {live ? (
+      {mode === "live" ? (
+        <LiveSessionTerminal
+          lines={liveLines}
+          working={working}
+          wsConnected={socket.connected}
+          loading={workspace.historyLoading}
+          projectName={workspace.project?.name}
+          branch={session?.branch}
+        />
+      ) : live ? (
         <>
           <section className="rw-live-terminal" aria-label="Terminal do harness atual">
             <TaskTerminal
