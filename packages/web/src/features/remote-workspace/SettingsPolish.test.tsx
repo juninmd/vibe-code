@@ -1,0 +1,318 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { McpConnection } from "@vibe-code/shared";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ThemeProvider } from "../../theme/ThemeProvider";
+
+const { api } = vi.hoisted(() => ({
+  api: {
+    settings: {
+      get: vi.fn(),
+      update: vi.fn(),
+      testConnection: vi.fn(),
+      litellmHealth: vi.fn(),
+    },
+    customProviders: {
+      list: vi.fn(),
+      save: vi.fn(),
+      remove: vi.fn(),
+      test: vi.fn(),
+    },
+    integrations: {
+      mcp: vi.fn(),
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      setEnabled: vi.fn(),
+      saveGitLabToken: vi.fn(),
+      saveGitLabApp: vi.fn(),
+    },
+    repos: {
+      list: vi.fn(),
+      branches: vi.fn(),
+    },
+    projects: {
+      list: vi.fn(),
+    },
+    tasks: {
+      list: vi.fn(),
+      runs: vi.fn(),
+      pullRequest: vi.fn(),
+      approvals: vi.fn(),
+      diff: vi.fn(),
+      artifacts: vi.fn(),
+    },
+    runs: {
+      logs: vi.fn(),
+    },
+    engines: {
+      list: vi.fn(),
+      harnessModels: vi.fn(),
+    },
+  },
+}));
+vi.mock("../../api/client", () => ({ api, getApiKey: () => null }));
+
+import { ManagementViews } from "./ManagementViews";
+import { McpConnections } from "./McpConnections";
+import RemoteWorkspace from "./RemoteWorkspace";
+import { useRemoteWorkspace } from "./useRemoteWorkspace";
+
+function makeClient() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false } } });
+}
+
+const baseMcp: McpConnection[] = [
+  {
+    id: "github",
+    enabled: true,
+    connected: false,
+    method: null,
+    authless: false,
+    oauthAvailable: true,
+    overridden: false,
+  },
+  {
+    id: "gitlab",
+    enabled: true,
+    connected: false,
+    method: null,
+    authless: false,
+    oauthAvailable: false,
+    overridden: false,
+  },
+  {
+    id: "playwright",
+    enabled: true,
+    connected: true,
+    method: null,
+    authless: true,
+    oauthAvailable: false,
+    overridden: false,
+  },
+  {
+    id: "context7",
+    enabled: true,
+    connected: true,
+    method: null,
+    authless: true,
+    oauthAvailable: false,
+    overridden: false,
+  },
+];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.history.replaceState(null, "", "/");
+  api.customProviders.list.mockResolvedValue([]);
+  api.repos.list.mockResolvedValue([]);
+  api.projects.list.mockResolvedValue([]);
+  api.tasks.list.mockResolvedValue([]);
+  api.tasks.runs.mockResolvedValue([]);
+  api.tasks.approvals.mockResolvedValue([]);
+  api.tasks.diff.mockResolvedValue({ files: [], totalAdditions: 0, totalDeletions: 0 });
+  api.tasks.artifacts.mockResolvedValue([]);
+  api.runs.logs.mockResolvedValue([]);
+  api.engines.list.mockResolvedValue([]);
+  api.engines.harnessModels.mockResolvedValue([]);
+  api.repos.branches.mockResolvedValue(["main"]);
+});
+
+describe("Settings & header UX polish", () => {
+  it("shows Configurada badges only for saved LLM credentials", async () => {
+    api.settings.get.mockResolvedValue({
+      github: { tokenSet: true, username: "octocat" },
+      apiKeys: {
+        anthropic: { tokenSet: true },
+        openai: { tokenSet: false },
+        gemini: { tokenSet: true },
+      },
+      opencodeGo: { tokenSet: true },
+      litellm: { baseUrl: "http://localhost:4000", enabled: true, apiKeySet: true, models: [] },
+      maxAgents: 2,
+      mcpServers: {},
+    });
+
+    const client = makeClient();
+    render(
+      <QueryClientProvider client={client}>
+        <ManagementViews
+          page="settings"
+          settingsSection="providers"
+          workspace={{ server: true } as ReturnType<typeof useRemoteWorkspace>}
+          compact={false}
+          setCompact={vi.fn()}
+          inspector={true}
+          setInspector={vi.fn()}
+          onPage={vi.fn()}
+          onSource={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+
+    const badges = await screen.findAllByText("Configurada");
+    // anthropic, gemini, opencodeGo, litellm = 4 configured; openai = not configured
+    expect(badges).toHaveLength(4);
+    const openaiLabel = screen.getByLabelText("Chave openai").closest("label");
+    expect(openaiLabel).not.toBeNull();
+    expect(within(openaiLabel as HTMLElement).queryByText("Configurada")).toBeNull();
+  });
+
+  it("shows GitHub MCP note only when GitHub is disconnected and nests GitLab form under GitLab MCP", async () => {
+    api.integrations.mcp.mockResolvedValue(baseMcp);
+    const client = makeClient();
+    const { container, unmount } = render(
+      <QueryClientProvider client={client}>
+        <McpConnections onOpenGitHub={vi.fn()} />
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByText(/O GitHub MCP usa o token da aba/i)).toBeInTheDocument();
+
+    const gitlabSection = container.querySelector('[data-mcp="gitlab"]');
+    const context7Section = container.querySelector('[data-mcp="context7"]');
+    expect(gitlabSection).not.toBeNull();
+    expect(context7Section).not.toBeNull();
+    expect(
+      within(gitlabSection as HTMLElement).getByRole("form", { name: "Token do GitLab" })
+    ).toBeInTheDocument();
+    expect(
+      (gitlabSection as HTMLElement).compareDocumentPosition(context7Section as HTMLElement) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    unmount();
+
+    api.integrations.mcp.mockResolvedValue(
+      baseMcp.map((item) => (item.id === "github" ? { ...item, connected: true } : item))
+    );
+    const client2 = makeClient();
+    render(
+      <QueryClientProvider client={client2}>
+        <McpConnections onOpenGitHub={vi.fn()} />
+      </QueryClientProvider>
+    );
+    await screen.findByText("GitHub MCP");
+    expect(screen.queryByText(/O GitHub MCP usa o token da aba/i)).toBeNull();
+  });
+
+  it("hides the context panel toggle button on Settings and management views", async () => {
+    window.history.replaceState(null, "", "/?demo=1");
+    api.settings.get.mockResolvedValue({
+      github: { tokenSet: false },
+      apiKeys: {
+        anthropic: { tokenSet: false },
+        openai: { tokenSet: false },
+        gemini: { tokenSet: false },
+      },
+      opencodeGo: { tokenSet: false },
+      litellm: { baseUrl: "", enabled: false, apiKeySet: false, models: [] },
+      maxAgents: 1,
+      mcpServers: {},
+    });
+
+    const client = makeClient();
+    render(
+      <QueryClientProvider client={client}>
+        <ThemeProvider>
+          <RemoteWorkspace />
+        </ThemeProvider>
+      </QueryClientProvider>
+    );
+
+    expect(screen.getByRole("button", { name: "Alternar painel de contexto" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Configurações" }));
+
+    expect(screen.queryByRole("button", { name: "Alternar painel de contexto" })).toBeNull();
+  });
+
+  it("scopes PR publishing state to the originating session so switching sessions does not leak it", async () => {
+    let resolvePr: ((value: unknown) => void) | undefined;
+    api.tasks.pullRequest.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePr = resolve;
+        })
+    );
+    api.repos.list.mockResolvedValue([
+      {
+        id: "repo-1",
+        name: "vibe-code",
+        owner: "juninmd",
+        url: "https://github.com/juninmd/vibe-code",
+        defaultBranch: "main",
+        provider: "github",
+        status: "ready",
+      },
+    ]);
+    api.tasks.list.mockResolvedValue([
+      {
+        id: "task-a",
+        repoId: "repo-1",
+        title: "Sessão A",
+        description: "A",
+        status: "review",
+        engine: "opencode",
+        branchName: "vibe/a",
+        tags: ["remote-session"],
+        updatedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: "task-b",
+        repoId: "repo-1",
+        title: "Sessão B",
+        description: "B",
+        status: "review",
+        engine: "opencode",
+        branchName: "vibe/b",
+        tags: ["remote-session"],
+        updatedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+
+    window.history.replaceState(null, "", "/?session=task-a");
+    const client = makeClient();
+    const { result } = renderHook(() => useRemoteWorkspace(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+
+    await waitFor(() => expect(result.current.selected?.id).toBe("task-a"));
+
+    let pending: Promise<unknown> | undefined;
+    act(() => {
+      pending = result.current.createPullRequest();
+    });
+    expect(result.current.publishing).toBe(true);
+
+    // Switching to session B must not leak publishing state.
+    act(() => {
+      result.current.selectSession("task-b");
+    });
+    expect(result.current.selected?.id).toBe("task-b");
+    expect(result.current.publishing).toBe(false);
+
+    // Creating a new session must not leak publishing state either.
+    act(() => {
+      result.current.newSession("repo-1");
+    });
+    expect(result.current.selected).toBeNull();
+    expect(result.current.publishing).toBe(false);
+
+    // Switching back to session A still reflects its in-flight publish until resolved.
+    act(() => {
+      result.current.selectSession("task-a");
+    });
+    expect(result.current.publishing).toBe(true);
+
+    await act(async () => {
+      resolvePr?.({ prUrl: "https://github.com/juninmd/vibe-code/pull/1" });
+      await pending;
+    });
+    expect(result.current.publishing).toBe(false);
+  });
+});
