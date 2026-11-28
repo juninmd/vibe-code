@@ -19,7 +19,7 @@ import {
   isAtBottom,
   relativeTime,
 } from "./chatView";
-import { caretAtEdge, promptHistory, recordPrompt, stepHistory } from "./composerHistory";
+import { caretAtEdge, stepHistory } from "./composerHistory";
 import { resolvePublishAction } from "./gitActions";
 import { Icon } from "./Icon";
 import { ErrorNotice } from "./ManagementViews";
@@ -718,6 +718,8 @@ export function ArtifactsStrip({ taskId }: { taskId: string }) {
 export function Composer({
   workspace,
   draft,
+  history,
+  onPromptSent,
   setDraft,
   onRepository,
   onContext,
@@ -726,6 +728,8 @@ export function Composer({
 }: {
   workspace: Workspace;
   draft: string;
+  history: string[];
+  onPromptSent: (prompt: string) => void;
   setDraft: (text: string) => void;
   onRepository: () => void;
   onContext: () => void;
@@ -771,16 +775,13 @@ export function Composer({
   const selectedEngine = selected ? workspace.nextEngine || selected.engine : workspace.engine;
   const engineName = (name: string) =>
     workspace.engines.data?.find((engine) => engine.name === name)?.displayName ?? name;
-  const [history, setHistory] = useState(promptHistory.load);
-  const [recall, setRecall] = useState<{ position: number; draft: string } | null>(null);
-  const position = recall?.draft === draft ? recall.position : -1;
+  const [recall, setRecall] = useState<{ text: string; draft: string } | null>(null);
+  const position = recall?.draft === draft ? history.indexOf(recall.text) : -1;
   const composedText = history[position] ?? draft;
   const send = async () => {
     if (!composedText.trim() || working || workspace.sending) return;
     if (await workspace.send(composedText)) {
-      const next = recordPrompt(history, composedText);
-      setHistory(next);
-      promptHistory.save(next);
+      onPromptSent(composedText);
       setRecall(null);
       if (position === -1) setDraft("");
     }
@@ -790,7 +791,7 @@ export function Composer({
       return false;
     const step = stepHistory(history, position, direction, draft);
     if (!step) return false;
-    setRecall(step.position === -1 ? null : { position: step.position, draft });
+    setRecall(step.position === -1 ? null : { text: step.text, draft });
     return true;
   };
   const field = useRef<HTMLTextAreaElement>(null);

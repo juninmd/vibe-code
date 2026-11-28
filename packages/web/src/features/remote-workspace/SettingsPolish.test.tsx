@@ -378,17 +378,38 @@ describe("Settings & header UX polish", () => {
       pending = result.current.send("Continue session A");
     });
     expect(api.tasks.message).toHaveBeenCalledOnce();
+    expect(result.current.sending).toBe(true);
+    await expect(result.current.send("Duplicate send")).resolves.toBe(false);
     act(() => result.current.selectSession("task-b"));
+    expect(result.current.sending).toBe(false);
     act(() => {
       result.current.setNextModel("model-b");
       result.current.setNextEngine("claude-code");
     });
+    let completeSecondMessage = () => {};
+    api.tasks.message.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        completeSecondMessage = resolve;
+      })
+    );
+    let secondPending: Promise<boolean> | undefined;
+    act(() => {
+      secondPending = result.current.send("Continue session B");
+    });
+    expect(api.tasks.message).toHaveBeenCalledTimes(2);
+    expect(result.current.sending).toBe(true);
     await act(async () => {
       completeMessage();
       expect(await pending).toBe(true);
     });
     expect(result.current.nextModel).toBe("model-b");
     expect(result.current.nextEngine).toBe("claude-code");
+    expect(result.current.sending).toBe(true);
+    await act(async () => {
+      completeSecondMessage();
+      expect(await secondPending).toBe(true);
+    });
+    expect(result.current.sending).toBe(false);
   });
 
   it("scopes PR publishing state to the originating session so switching sessions does not leak it", async () => {

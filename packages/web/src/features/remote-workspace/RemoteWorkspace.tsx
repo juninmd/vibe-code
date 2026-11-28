@@ -6,7 +6,7 @@ import { Skeleton } from "../../ui/Skeleton";
 import { AddProjectPanel } from "./AddProjectDialog";
 import { CommandPalette, ShortcutList } from "./CommandPalette";
 import { type Command, isTypingTarget, matchShortcut, SHORTCUTS } from "./commands";
-import { draftStore } from "./composerHistory";
+import { draftStore, promptHistory, recordPrompt } from "./composerHistory";
 import { HarnessTerminal } from "./HarnessTerminal";
 import { Icon } from "./Icon";
 import { type ManagementPage, ManagementViews } from "./ManagementViews";
@@ -93,6 +93,8 @@ export default function RemoteWorkspace({ onLogout }: { onLogout?: () => void })
   const [pickerSearch, setPickerSearch] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>(draftStore.load);
   useEffect(() => draftStore.save(drafts), [drafts]);
+  const [history, setHistory] = useState(promptHistory.load);
+  useEffect(() => promptHistory.save(history), [history]);
   const [mobileNav, setMobileNav] = useState(false);
   const [inspector, setInspector] = useState(true);
   const [mobileContext, setMobileContext] = useState(false);
@@ -807,6 +809,10 @@ export default function RemoteWorkspace({ onLogout }: { onLogout?: () => void })
                     key={draftId}
                     workspace={workspace}
                     draft={draft}
+                    history={history}
+                    onPromptSent={(prompt) =>
+                      setHistory((previous) => recordPrompt(previous, prompt))
+                    }
                     setDraft={setDraft}
                     onRepository={() => {
                       setPickerSearch("");
