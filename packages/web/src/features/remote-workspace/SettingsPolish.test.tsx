@@ -1,5 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { McpConnection } from "@vibe-code/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -222,6 +230,38 @@ describe("Settings & header UX polish", () => {
     expect(screen.getByPlaceholderText(palette)).toBeInTheDocument();
     act(() => window.dispatchEvent(new KeyboardEvent("keydown", { ...shortcut, repeat: true })));
     expect(screen.getByPlaceholderText(palette)).toBeInTheDocument();
+  });
+
+  it("keeps the saved draft while browsing previous prompts", () => {
+    window.history.replaceState(null, "", "/?demo=1");
+    localStorage.setItem("rw-drafts", '{"unified":"unsent draft"}');
+    localStorage.setItem("rw-prompt-history", '["previous prompt"]');
+    try {
+      render(
+        <QueryClientProvider client={makeClient()}>
+          <ThemeProvider>
+            <RemoteWorkspace />
+          </ThemeProvider>
+        </QueryClientProvider>
+      );
+      const composer = screen.getByRole("textbox", { name: "Mensagem para o agente" });
+      expect(composer).toHaveValue("unsent draft");
+      fireEvent.keyDown(composer, { key: "ArrowUp" });
+      expect(composer).toHaveValue("previous prompt");
+      expect(JSON.parse(localStorage.getItem("rw-drafts") ?? "{}")).toEqual({
+        unified: "unsent draft",
+      });
+      fireEvent.keyDown(composer, { key: "ArrowDown" });
+      expect(composer).toHaveValue("unsent draft");
+      fireEvent.keyDown(composer, { key: "ArrowUp" });
+      fireEvent.click(screen.getByRole("button", { name: "Nova sessão" }));
+      const newComposer = screen.getByRole("textbox", { name: "Mensagem para o agente" });
+      fireEvent.keyDown(newComposer, { key: "ArrowDown" });
+      expect(newComposer).toHaveValue("");
+    } finally {
+      localStorage.removeItem("rw-drafts");
+      localStorage.removeItem("rw-prompt-history");
+    }
   });
 
   it("hides the context panel toggle button on Settings and management views", async () => {

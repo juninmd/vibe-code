@@ -772,26 +772,25 @@ export function Composer({
   const engineName = (name: string) =>
     workspace.engines.data?.find((engine) => engine.name === name)?.displayName ?? name;
   const [history, setHistory] = useState(promptHistory.load);
-  const recall = useRef({ position: -1, live: "" });
+  const [recall, setRecall] = useState<{ position: number; draft: string } | null>(null);
+  const position = recall?.draft === draft ? recall.position : -1;
+  const composedText = history[position] ?? draft;
   const send = async () => {
-    if (!draft.trim() || working || workspace.sending) return;
-    if (await workspace.send(draft)) {
-      const next = recordPrompt(history, draft);
+    if (!composedText.trim() || working || workspace.sending) return;
+    if (await workspace.send(composedText)) {
+      const next = recordPrompt(history, composedText);
       setHistory(next);
       promptHistory.save(next);
-      recall.current = { position: -1, live: "" };
-      setDraft("");
+      setRecall(null);
+      if (position === -1) setDraft("");
     }
   };
   const recallPrompt = (direction: "older" | "newer", field: HTMLTextAreaElement) => {
     if (!caretAtEdge(field.value, field.selectionStart, field.selectionEnd, direction))
       return false;
-    const state = recall.current;
-    const live = state.position === -1 ? draft : state.live;
-    const step = stepHistory(history, state.position, direction, live);
+    const step = stepHistory(history, position, direction, draft);
     if (!step) return false;
-    recall.current = { position: step.position, live };
-    setDraft(step.text);
+    setRecall(step.position === -1 ? null : { position: step.position, draft });
     return true;
   };
   const field = useRef<HTMLTextAreaElement>(null);
@@ -806,7 +805,7 @@ export function Composer({
   // biome-ignore lint/correctness/useExhaustiveDependencies: the draft also changes from recall and suggestions.
   useEffect(() => {
     fitComposer();
-  }, [draft]);
+  }, [composedText]);
   return (
     <div className="rw-composer-dock">
       <div className="rw-composer-wrap">
@@ -850,11 +849,11 @@ export function Composer({
                       : "Descreva o que você quer construir…"
                 }
                 rows={2}
-                value={draft}
+                value={composedText}
                 disabled={working || workspace.sending}
                 title="Shift+Enter quebra a linha · ↑/↓ recupera prompts anteriores"
                 onChange={(e) => {
-                  recall.current.position = -1;
+                  setRecall(null);
                   setDraft(e.target.value);
                 }}
                 onKeyDown={(e) => {
@@ -915,7 +914,7 @@ export function Composer({
                     type="submit"
                     className="rw-send"
                     disabled={
-                      !draft.trim() ||
+                      !composedText.trim() ||
                       workspace.sending ||
                       !project ||
                       (server && !selected && !workspace.engines.data)
