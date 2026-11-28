@@ -237,8 +237,10 @@ export function useRemoteWorkspace() {
             model: nextModel || undefined,
             engine: nextEngine || undefined,
           });
-          setNextModel("");
-          setNextEngine("");
+          if (navigationVersion.current === sendVersion) {
+            setNextModel((current) => (current === nextModel ? "" : current));
+            setNextEngine((current) => (current === nextEngine ? "" : current));
+          }
           await Promise.all([data.refetch(), history.refetch()]);
           return true;
         }

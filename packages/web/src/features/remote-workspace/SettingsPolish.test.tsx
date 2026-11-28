@@ -45,6 +45,7 @@ const { api } = vi.hoisted(() => ({
     tasks: {
       list: vi.fn(),
       create: vi.fn(),
+      message: vi.fn(),
       launch: vi.fn(),
       runs: vi.fn(),
       pullRequest: vi.fn(),
@@ -342,6 +343,52 @@ describe("Settings & header UX polish", () => {
     expect(result.current.selected?.id).toBe("existing");
     expect(result.current.sendError).toBeNull();
     expect(new URL(window.location.href).searchParams.get("session")).toBe("existing");
+  });
+
+  it("preserves the next model and engine chosen in another session while a send completes", async () => {
+    api.repos.list.mockResolvedValue([
+      { id: "repo-1", name: "vibe-code", defaultBranch: "main", status: "ready" },
+    ]);
+    api.tasks.list.mockResolvedValue(
+      ["task-a", "task-b"].map((id) => ({
+        id,
+        repoId: "repo-1",
+        title: id,
+        engine: "opencode",
+        status: "review",
+        tags: ["remote-session"],
+      }))
+    );
+    let completeMessage = () => {};
+    api.tasks.message.mockReturnValue(
+      new Promise<void>((resolve) => {
+        completeMessage = resolve;
+      })
+    );
+    window.history.replaceState(null, "", "/?session=task-a");
+    const client = makeClient();
+    const { result } = renderHook(() => useRemoteWorkspace(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.selected?.id).toBe("task-a"));
+    let pending: Promise<boolean> | undefined;
+    act(() => {
+      pending = result.current.send("Continue session A");
+    });
+    expect(api.tasks.message).toHaveBeenCalledOnce();
+    act(() => result.current.selectSession("task-b"));
+    act(() => {
+      result.current.setNextModel("model-b");
+      result.current.setNextEngine("claude-code");
+    });
+    await act(async () => {
+      completeMessage();
+      expect(await pending).toBe(true);
+    });
+    expect(result.current.nextModel).toBe("model-b");
+    expect(result.current.nextEngine).toBe("claude-code");
   });
 
   it("scopes PR publishing state to the originating session so switching sessions does not leak it", async () => {

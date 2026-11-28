@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Fixed
+- **Modelo e engine do próximo turno**: um envio concluído em outra sessão deixa intactas as escolhas feitas na conversa atual.
 - **Navegação durante a criação de sessões**: abrir outra conversa enquanto uma sessão é criada mantém a seleção e evita que um erro da criação apareça na conversa escolhida.
 - **Composição de texto na conversa**: as setas do teclado ficam disponíveis para escolher candidatos do método de entrada (IME) enquanto há composição em andamento.
 - **Histórico de prompts**: navegar por mensagens anteriores preserva o rascunho da sessão. Trocar de sessão encerra a navegação e mostra o rascunho da sessão selecionada.
