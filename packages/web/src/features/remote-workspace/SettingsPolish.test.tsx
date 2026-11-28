@@ -15,6 +15,9 @@ import { ThemeProvider } from "../../theme/ThemeProvider";
 
 const { api } = vi.hoisted(() => ({
   api: {
+    skills: { index: vi.fn().mockResolvedValue([]) },
+    terminal: { state: vi.fn().mockResolvedValue({ live: false, applied: [] }) },
+    vscode: { status: vi.fn().mockResolvedValue({ enabled: false }) },
     settings: {
       get: vi.fn(),
       update: vi.fn(),
@@ -410,6 +413,57 @@ describe("Settings & header UX polish", () => {
       expect(await secondPending).toBe(true);
     });
     expect(result.current.sending).toBe(false);
+  });
+
+  it("persists prompts independently when two conversations send in parallel", async () => {
+    api.integrations.mcp.mockResolvedValue([]);
+    api.repos.list.mockResolvedValue([
+      { id: "repo-1", name: "vibe-code", defaultBranch: "main", status: "ready" },
+    ]);
+    api.tasks.list.mockResolvedValue(
+      ["task-a", "task-b"].map((id) => ({
+        id,
+        repoId: "repo-1",
+        title: id,
+        engine: "opencode",
+        status: "review",
+        tags: ["remote-session"],
+        updatedAt: new Date().toISOString(),
+      }))
+    );
+    const complete = new Map<string, () => void>();
+    api.tasks.message.mockImplementation(
+      (id: string) => new Promise<void>((resolve) => complete.set(id, resolve))
+    );
+    window.history.replaceState(null, "", "/?session=task-a");
+    localStorage.removeItem("rw-prompt-history");
+    try {
+      render(
+        <QueryClientProvider client={makeClient()}>
+          <ThemeProvider>
+            <RemoteWorkspace />
+          </ThemeProvider>
+        </QueryClientProvider>
+      );
+      const messageField = () => screen.getByRole("textbox", { name: "Mensagem para o agente" });
+      await screen.findByText("task-b");
+      fireEvent.change(messageField(), { target: { value: "Prompt A" } });
+      fireEvent.keyDown(messageField(), { key: "Enter" });
+      expect(complete.has("task-a")).toBe(true);
+      fireEvent.click(screen.getByText("task-b"));
+      fireEvent.change(messageField(), { target: { value: "Prompt B" } });
+      fireEvent.keyDown(messageField(), { key: "Enter" });
+      expect(complete.has("task-b")).toBe(true);
+      await act(async () => complete.get("task-b")?.());
+      await act(async () => complete.get("task-a")?.());
+      expect(JSON.parse(localStorage.getItem("rw-prompt-history") ?? "[]")).toEqual([
+        "Prompt A",
+        "Prompt B",
+      ]);
+    } finally {
+      localStorage.removeItem("rw-prompt-history");
+      localStorage.removeItem("rw-drafts");
+    }
   });
 
   it("scopes PR publishing state to the originating session so switching sessions does not leak it", async () => {
