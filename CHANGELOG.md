@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Fixed
+- **Reconexão do terminal**: o WebSocket reinscreve apenas as sessões ainda ativas, uma vez por conexão. Trocar de sessão enquanto a conexão cai evita reabrir a inscrição anterior.
 - **Importação remota de skills/plugins públicos (`juninmd/skills`)**: `GitHubPluginCatalog` baixa arquivos de repositórios públicos diretamente de `raw.githubusercontent.com/<repo>/<commit>/<path>` sem consumir a cota de 60 req/h da API REST `/contents` (evitando erro 403 ao importar catálogos com centenas de arquivos), faz fallback anônimo em 401 para repositórios públicos quando o token salvo está expirado e aceita URLs `http(s)://(www.)github.com/...`.
 - **Polimento de UX em Configurações, MCP, cabeçalho e botão de PR**: badge "Configurada" exibido ao lado de cada credencial de LLM salva (`anthropic`, `openai`, `gemini`, `opencodeGo`, `litellm`); aviso de token do GitHub MCP exibido apenas quando o GitHub ainda não está conectado; bloco de token/OAuth2 do GitLab posicionado dentro da seção `GitLab MCP`; botão `Alternar painel de contexto` ocultado nas telas de gestão/Configurações sem painel de contexto; estado `publishing` do botão de PR isolado por sessão para não vazar ao trocar ou criar sessão.
 - **Publicação de PR, erros por sessão e catálogo LiteLLM**: timeout de `POST /api/tasks/:id/pull-request` e `retry-pr` ampliado para 300s (evitando aborto aos 30s durante `pre-push`), erros de envio/publicação limpos ao trocar de sessão e modelos não-chat (`embed`, `tts`, `whisper`, `rerank`) filtrados da lista do LiteLLM.

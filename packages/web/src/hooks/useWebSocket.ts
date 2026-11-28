@@ -122,29 +122,36 @@ export function useWebSocket(onMessage: MessageHandler) {
     };
   }, [workspaceId]);
 
-  const send = useCallback((msg: WsClientMessage) => {
+  const sendIfConnected = useCallback((msg: WsClientMessage) => {
     const ws = wsRef.current;
-    if (ws?.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify(msg));
-    } else {
-      // Queue until reconnected (cap at 50 to avoid unbounded growth)
-      if (queueRef.current.length < 50) queueRef.current.push(msg);
-    }
+    if (ws?.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify(msg));
+    return true;
   }, []);
 
-  const subscribe = useCallback(
-    (taskId: string) => {
-      activeSubsRef.current.add(taskId);
-      send({ type: "subscribe", taskId });
+  const send = useCallback(
+    (msg: WsClientMessage) => {
+      // Reconnect restores subscriptions from the active set.
+      if (msg.type === "subscribe") {
+        if (!activeSubsRef.current.has(msg.taskId)) {
+          activeSubsRef.current.add(msg.taskId);
+          sendIfConnected(msg);
+        }
+        return;
+      }
+      if (msg.type === "unsubscribe") {
+        if (activeSubsRef.current.delete(msg.taskId)) sendIfConnected(msg);
+        return;
+      }
+      if (!sendIfConnected(msg) && queueRef.current.length < 50) queueRef.current.push(msg);
     },
-    [send]
+    [sendIfConnected]
   );
 
+  const subscribe = useCallback((taskId: string) => send({ type: "subscribe", taskId }), [send]);
+
   const unsubscribe = useCallback(
-    (taskId: string) => {
-      activeSubsRef.current.delete(taskId);
-      send({ type: "unsubscribe", taskId });
-    },
+    (taskId: string) => send({ type: "unsubscribe", taskId }),
     [send]
   );
 
