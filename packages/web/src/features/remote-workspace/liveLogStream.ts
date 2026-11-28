@@ -121,17 +121,16 @@ export function mergeRawLogEntries(
   streamed: ReadonlyArray<RawLogEntry>,
   maxEntries = MAX_LIVE_LOG_LINES
 ): RawLogEntry[] {
-  const seen = new Set<string>();
+  const persistedCounts = new Map<string, number>();
   const combined: Array<{ entry: RawLogEntry; index: number; ts: number }> = [];
 
   const add = (entry: RawLogEntry) => {
-    const fp = entryFingerprint(entry);
-    if (seen.has(fp)) return;
-    seen.add(fp);
     combined.push({ entry, index: combined.length, ts: toTimestampMs(entry.timestamp) });
   };
 
   for (const item of persisted) {
+    const fingerprint = entryFingerprint(item);
+    persistedCounts.set(fingerprint, (persistedCounts.get(fingerprint) ?? 0) + 1);
     add({
       runId: item.runId,
       stream: item.stream,
@@ -139,7 +138,15 @@ export function mergeRawLogEntries(
       timestamp: item.timestamp,
     });
   }
-  for (const item of streamed) add(item);
+  for (const item of streamed) {
+    const fingerprint = entryFingerprint(item);
+    const remaining = persistedCounts.get(fingerprint) ?? 0;
+    if (remaining > 0) {
+      persistedCounts.set(fingerprint, remaining - 1);
+    } else {
+      add(item);
+    }
+  }
 
   combined.sort((a, b) => a.ts - b.ts || a.index - b.index);
   const sliced =
