@@ -120,6 +120,17 @@ describe("liveLogStream", () => {
     ]);
   });
 
+  it("preserves repeated log entries while removing overlap between sources", () => {
+    const entry = {
+      runId: "r1",
+      stream: "stdout" as const,
+      content: "retry",
+      timestamp: "2026-11-28T12:00:01.000Z",
+    };
+    expect(mergeRawLogEntries([entry, entry], [entry])).toEqual([entry, entry]);
+    expect(mergeRawLogEntries([entry], [entry, entry])).toEqual([entry, entry]);
+  });
+
   it("strips ANSI codes, splits multiline entries, and formats lines for clipboard copy", () => {
     const esc = String.fromCharCode(27);
     const lines = buildLiveLogLines([
