@@ -163,10 +163,12 @@ export function useRemoteWorkspace() {
       setEffort(variant ?? "");
     }
   }, [projectDefaultKey]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a model switch belongs to one session.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: session-scoped state resets when switching sessions.
   useEffect(() => {
     setNextModel("");
     setNextEngine("");
+    setSendError(null);
+    setPublishError(null);
   }, [selectedId]);
   useEffect(() => {
     try {
