@@ -317,6 +317,7 @@ export default function RemoteWorkspace({ onLogout }: { onLogout?: () => void })
   keymap.current = commands;
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat) return;
       if (matchShortcut(event, SHORTCUTS.palette)) {
         event.preventDefault();
         setDialog((open) => (open === "commands" ? null : "commands"));
