@@ -92,3 +92,13 @@ as PRs #259, #263 e #264).
 | Coluna no banco | `PRAGMA table_info(task_schedules)` no pod | `open_pr INTEGER` presente |
 | Executor | grant `routine_toggle` antes do push; sem grant/toggle, não há push nem PR | coberto pelo fluxo e por `pr-grants.test.ts` |
 | Teste de integração | `bun test src/api/tasks.integration.test.ts` | 62 passando |
+
+## Iteração 7 — projetos e branches no navegador (PRs #277/#289)
+
+| Verificação | Como | Resultado |
+| --- | --- | --- |
+| Login pela tela | Chromium (Playwright) em `/`, chave de operador, botão Entrar | sessão autenticada, `loggedIn=true`, sem erros de página |
+| Projeto + branches no composer | "Nova sessão" | projeto `Vibe Code`, branch inicial `main`, branch alvo trocada para outra branch da lista |
+| Criar projeto com repo | Configurações → Projetos → nome + checkbox `vibe-code` → Criar projeto | `Projeto criado.` e lista com `Vibe Code` e `Plataforma`, ambos com o repo `vibe-code` |
+| Mesmo repo em dois projetos | lista de projetos | 2 projetos com o mesmo repositório |
+| Prints | `login-1440.png`, `workspace-1440.png`, `new-session-projects-1440.png`, `settings-projects-before.png`, `settings-projects-after.png` | em `homologacao/2026-11-28/` |
