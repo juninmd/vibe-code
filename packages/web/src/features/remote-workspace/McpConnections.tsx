@@ -103,7 +103,13 @@ function describe(item: McpConnection): string {
 }
 
 /** Settings → MCP: the default MCPs every run gets, and the GitHub/GitLab sign-in. */
-export function McpConnections({ connectResult }: { connectResult?: ConnectResult | null }) {
+export function McpConnections({
+  connectResult,
+  onOpenGitHub,
+}: {
+  connectResult?: ConnectResult | null;
+  onOpenGitHub?: () => void;
+}) {
   const query = useMcpConnections();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(() => {
@@ -117,6 +123,7 @@ export function McpConnections({ connectResult }: { connectResult?: ConnectResul
   const [baseUrl, setBaseUrl] = useState<string | null>(null);
   const [app, setApp] = useState({ clientId: "", clientSecret: "" });
   const [showApp, setShowApp] = useState(false);
+  const github = query.data?.find((item) => item.id === "github");
   const gitlab = query.data?.find((item) => item.id === "gitlab");
   const gitlabUrl = baseUrl ?? gitlab?.baseUrl ?? "https://gitlab.com";
 
@@ -149,6 +156,19 @@ export function McpConnections({ connectResult }: { connectResult?: ConnectResul
           (inclusive on-prem) ou OAuth2 quando a instância tem um aplicativo configurado.
         </p>
       </div>
+      {query.data && !github?.connected && (
+        <p className="rw-section-note">
+          O GitHub MCP usa o token da aba{" "}
+          {onOpenGitHub ? (
+            <button type="button" className="rw-text-button" onClick={onOpenGitHub}>
+              Acesso ao GitHub
+            </button>
+          ) : (
+            "Acesso ao GitHub"
+          )}
+          . Conecte lá primeiro.
+        </p>
+      )}
       {message && (
         <p
           role={message.ok ? "status" : "alert"}
@@ -158,151 +178,167 @@ export function McpConnections({ connectResult }: { connectResult?: ConnectResul
         </p>
       )}
       {query.data?.map((item) => (
-        <div key={item.id} className="rw-plugin-row" data-mcp={item.id}>
-          <span className={`rw-status-dot ${item.connected ? "waiting" : "failed"}`} />
-          <div>
-            <strong>{LABELS[item.id]} MCP</strong>
-            <small>{describe(item)}</small>
+        <div key={item.id} className="rw-mcp-item" data-mcp={item.id}>
+          <div className="rw-plugin-row">
+            <span className={`rw-status-dot ${item.connected ? "waiting" : "failed"}`} />
+            <div>
+              <strong>{LABELS[item.id]} MCP</strong>
+              <small>{describe(item)}</small>
+            </div>
+            <span className="rw-pr-actions">
+              {item.id === "github" && item.oauthAvailable && (
+                <Button
+                  variant={item.connected ? "default" : "primary"}
+                  disabled={busy}
+                  onClick={() => connect("github")}
+                >
+                  {item.connected ? "Reconectar GitHub" : "Autenticar com GitHub"}
+                </Button>
+              )}
+              {item.id === "gitlab" && item.oauthAvailable && (
+                <Button
+                  variant={item.connected ? "default" : "primary"}
+                  disabled={busy}
+                  onClick={() => connect("gitlab")}
+                >
+                  Entrar com GitLab (OAuth2)
+                </Button>
+              )}
+              {item.connected && !item.authless && (
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      await api.integrations.disconnect(item.id);
+                      return `${LABELS[item.id]} desconectado.`;
+                    })
+                  }
+                >
+                  Desconectar
+                </Button>
+              )}
+              <label className="rw-setting-toggle">
+                <span className="rw-sr-only">Usar {LABELS[item.id]} MCP</span>
+                <input
+                  type="checkbox"
+                  aria-label={`Usar ${LABELS[item.id]} MCP`}
+                  checked={item.enabled}
+                  disabled={busy}
+                  onChange={(event) =>
+                    run(async () => {
+                      await api.integrations.setEnabled(item.id, event.target.checked);
+                      return undefined;
+                    })
+                  }
+                />
+              </label>
+            </span>
           </div>
-          <span className="rw-pr-actions">
-            {item.id === "github" && item.oauthAvailable && (
-              <Button
-                variant={item.connected ? "default" : "primary"}
-                disabled={busy}
-                onClick={() => connect("github")}
+          {item.id === "gitlab" && (
+            <div className="rw-mcp-config">
+              <form
+                className="rw-settings-form"
+                aria-label="Token do GitLab"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void run(async () => {
+                    const result = await api.integrations.saveGitLabToken(
+                      token.trim(),
+                      gitlabUrl.trim()
+                    );
+                    setToken("");
+                    const account = result.find((entry) => entry.id === "gitlab")?.account;
+                    return `GitLab autenticado${account ? ` como @${account}` : ""}.`;
+                  });
+                }}
               >
-                {item.connected ? "Reconectar GitHub" : "Autenticar com GitHub"}
-              </Button>
-            )}
-            {item.id === "gitlab" && item.oauthAvailable && (
-              <Button
-                variant={item.connected ? "default" : "primary"}
-                disabled={busy}
-                onClick={() => connect("gitlab")}
-              >
-                Entrar com GitLab (OAuth2)
-              </Button>
-            )}
-            {item.connected && !item.authless && (
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    await api.integrations.disconnect(item.id);
-                    return `${LABELS[item.id]} desconectado.`;
-                  })
-                }
-              >
-                Desconectar
-              </Button>
-            )}
-            <label className="rw-setting-toggle">
-              <span className="rw-sr-only">Usar {LABELS[item.id]} MCP</span>
-              <input
-                type="checkbox"
-                aria-label={`Usar ${LABELS[item.id]} MCP`}
-                checked={item.enabled}
-                disabled={busy}
-                onChange={(event) =>
-                  run(async () => {
-                    await api.integrations.setEnabled(item.id, event.target.checked);
-                    return undefined;
-                  })
-                }
-              />
-            </label>
-          </span>
+                <label>
+                  URL do GitLab (on-prem ou gitlab.com)
+                  <input
+                    type="url"
+                    required
+                    value={gitlabUrl}
+                    onChange={(event) => setBaseUrl(event.target.value)}
+                  />
+                </label>
+                <label>
+                  Personal access token (escopo api)
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={token}
+                    onChange={(event) => setToken(event.target.value)}
+                    placeholder={
+                      gitlab?.connected ? "Configurado · cole para substituir" : "glpat-…"
+                    }
+                  />
+                </label>
+                <span className="rw-pr-actions">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    loading={busy}
+                    disabled={busy || token.trim().length < 8}
+                  >
+                    Salvar token do GitLab
+                  </Button>
+                  <Button onClick={() => setShowApp(!showApp)}>
+                    {showApp ? "Ocultar OAuth2" : "Configurar OAuth2 do GitLab"}
+                  </Button>
+                </span>
+              </form>
+              {showApp && (
+                <form
+                  className="rw-settings-form"
+                  aria-label="Aplicativo OAuth do GitLab"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void run(async () => {
+                      await api.integrations.saveGitLabApp({
+                        clientId: app.clientId.trim(),
+                        clientSecret: app.clientSecret.trim() || undefined,
+                        baseUrl: gitlabUrl.trim(),
+                      });
+                      setApp({ clientId: "", clientSecret: "" });
+                      return "Aplicativo OAuth salvo. Use “Entrar com GitLab”.";
+                    });
+                  }}
+                >
+                  <p className="rw-section-note">
+                    No GitLab: Preferências → Aplicações, escopos <code>api read_user</code>,
+                    callback <code>{`${window.location.origin}/api/auth/gitlab/callback`}</code>.
+                  </p>
+                  <label>
+                    Application ID
+                    <input
+                      required
+                      value={app.clientId}
+                      onChange={(event) => setApp({ ...app, clientId: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Secret
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={app.clientSecret}
+                      onChange={(event) => setApp({ ...app, clientSecret: event.target.value })}
+                    />
+                  </label>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    loading={busy}
+                    disabled={busy || !app.clientId}
+                  >
+                    Salvar aplicativo OAuth
+                  </Button>
+                </form>
+              )}
+            </div>
+          )}
         </div>
       ))}
-      <form
-        className="rw-settings-form"
-        aria-label="Token do GitLab"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void run(async () => {
-            const result = await api.integrations.saveGitLabToken(token.trim(), gitlabUrl.trim());
-            setToken("");
-            const account = result.find((item) => item.id === "gitlab")?.account;
-            return `GitLab autenticado${account ? ` como @${account}` : ""}.`;
-          });
-        }}
-      >
-        <label>
-          URL do GitLab (on-prem ou gitlab.com)
-          <input
-            type="url"
-            required
-            value={gitlabUrl}
-            onChange={(event) => setBaseUrl(event.target.value)}
-          />
-        </label>
-        <label>
-          Personal access token (escopo api)
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={token}
-            onChange={(event) => setToken(event.target.value)}
-            placeholder={gitlab?.connected ? "Configurado · cole para substituir" : "glpat-…"}
-          />
-        </label>
-        <span className="rw-pr-actions">
-          <Button
-            type="submit"
-            variant="primary"
-            loading={busy}
-            disabled={busy || token.trim().length < 8}
-          >
-            Salvar token do GitLab
-          </Button>
-          <Button onClick={() => setShowApp(!showApp)}>
-            {showApp ? "Ocultar OAuth2" : "Configurar OAuth2 do GitLab"}
-          </Button>
-        </span>
-      </form>
-      {showApp && (
-        <form
-          className="rw-settings-form"
-          aria-label="Aplicativo OAuth do GitLab"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run(async () => {
-              await api.integrations.saveGitLabApp({
-                clientId: app.clientId.trim(),
-                clientSecret: app.clientSecret.trim() || undefined,
-                baseUrl: gitlabUrl.trim(),
-              });
-              setApp({ clientId: "", clientSecret: "" });
-              return "Aplicativo OAuth salvo. Use “Entrar com GitLab”.";
-            });
-          }}
-        >
-          <p className="rw-section-note">
-            No GitLab: Preferências → Aplicações, escopos <code>api read_user</code>, callback{" "}
-            <code>{`${window.location.origin}/api/auth/gitlab/callback`}</code>.
-          </p>
-          <label>
-            Application ID
-            <input
-              required
-              value={app.clientId}
-              onChange={(event) => setApp({ ...app, clientId: event.target.value })}
-            />
-          </label>
-          <label>
-            Secret
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={app.clientSecret}
-              onChange={(event) => setApp({ ...app, clientSecret: event.target.value })}
-            />
-          </label>
-          <Button type="submit" variant="primary" loading={busy} disabled={busy || !app.clientId}>
-            Salvar aplicativo OAuth
-          </Button>
-        </form>
-      )}
     </section>
   );
 }

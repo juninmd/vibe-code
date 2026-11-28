@@ -1,14 +1,20 @@
 import type { RemotePluginCatalog } from "@vibe-code/shared";
 
 type TreeFile = { path: string; type: string; mode: string; size?: number };
-type PinnedTree = { repo: string; ref: string; commit: string; files: TreeFile[] };
+type PinnedTree = {
+  repo: string;
+  ref: string;
+  commit: string;
+  isPrivate?: boolean;
+  files: TreeFile[];
+};
 const MAX_FILE = 1024 * 1024;
 const MAX_BUNDLE = 8 * MAX_FILE;
 
 export function githubRepo(value: string): string {
   const repo = value
     .trim()
-    .replace(/^https:\/\/github\.com\//i, "")
+    .replace(/^https?:\/\/(?:www\.)?github\.com\//i, "")
     .replace(/\.git\/?$/, "")
     .replace(/\/$/, "");
   if (
@@ -44,18 +50,45 @@ export class GitHubPluginCatalog {
   private readonly trees = new Map<string, { expires: number; tree: PinnedTree }>();
   constructor(private readonly token?: string) {}
 
-  private async get(path: string, raw = false): Promise<Response> {
-    const response = await fetch(`https://api.github.com/repos/${path}`, {
+  private fetchApi(path: string, raw: boolean, useToken: boolean): Promise<Response> {
+    return fetch(`https://api.github.com/repos/${path}`, {
       headers: {
         Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json",
         "User-Agent": "vibe-code",
-        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+        ...(useToken && this.token ? { Authorization: `Bearer ${this.token}` } : {}),
       },
       signal: AbortSignal.timeout(20_000),
       redirect: "error",
     });
+  }
+
+  private async get(path: string, raw = false): Promise<Response> {
+    let response = await this.fetchApi(path, raw, true);
+    if (response.status === 401 && this.token) {
+      const anonymous = await this.fetchApi(path, raw, false);
+      if (anonymous.ok) response = anonymous;
+    }
     if (!response.ok) {
       if (response.status === 429 || response.headers.get("x-ratelimit-remaining") === "0")
+        throw new Error(
+          "Limite de consultas do GitHub atingido. Configure o acesso GitHub ou aguarde a renovação da cota e tente novamente."
+        );
+      throw new Error(
+        `GitHub respondeu ${response.status}. Verifique o repositório e o acesso configurado.`
+      );
+    }
+    return response;
+  }
+
+  private async getRaw(repo: string, commit: string, filePath: string): Promise<Response> {
+    const encoded = filePath.split("/").map(encodeURIComponent).join("/");
+    const response = await fetch(`https://raw.githubusercontent.com/${repo}/${commit}/${encoded}`, {
+      headers: { "User-Agent": "vibe-code" },
+      signal: AbortSignal.timeout(20_000),
+      redirect: "error",
+    });
+    if (!response.ok) {
+      if (response.status === 429)
         throw new Error(
           "Limite de consultas do GitHub atingido. Configure o acesso GitHub ou aguarde a renovação da cota e tente novamente."
         );
@@ -72,9 +105,14 @@ export class GitHubPluginCatalog {
     const pinned = selected && /^[a-f0-9]{40}$/i.test(selected);
     const cached = pinned ? this.trees.get(`${repo}@${selected}`) : undefined;
     if (cached && cached.expires > Date.now()) return cached.tree;
+    let isPrivate: boolean | undefined;
     if (!selected) {
-      const metadata = (await (await this.get(repo)).json()) as { default_branch: string };
+      const metadata = (await (await this.get(repo)).json()) as {
+        default_branch: string;
+        private?: boolean;
+      };
       selected = metadata.default_branch;
+      if (typeof metadata.private === "boolean") isPrivate = metadata.private;
     }
     if (
       !selected ||
@@ -95,7 +133,7 @@ export class GitHubPluginCatalog {
     const files = tree.tree.filter(
       (file) => file.type === "blob" && file.mode !== "120000" && safeAssetPath(file.path)
     );
-    const result = { repo, ref: selected, commit: revision.sha, files };
+    const result = { repo, ref: selected, commit: revision.sha, isPrivate, files };
     // Bound retained metadata; branch discovery always resolves a fresh revision.
     if (this.trees.size >= 8) this.trees.delete(this.trees.keys().next().value as string);
     this.trees.set(`${repo}@${revision.sha}`, { expires: Date.now() + 300_000, tree: result });
@@ -151,16 +189,19 @@ export class GitHubPluginCatalog {
     }
     const downloaded: { path: string; content: Uint8Array }[] = [];
     let total = 0;
+    const useRawPublic = !this.token || tree.isPrivate === false;
     // Four workers limit GitHub concurrency without mutating the registry on failure.
     let next = 0;
     await Promise.all(
       Array.from({ length: Math.min(4, files.length) }, async () => {
         while (next < files.length) {
           const file = files[next++];
-          const response = await this.get(
-            `${tree.repo}/contents/${file.path.split("/").map(encodeURIComponent).join("/")}?ref=${commit}`,
-            true
-          );
+          const response = useRawPublic
+            ? await this.getRaw(tree.repo, commit, file.path)
+            : await this.get(
+                `${tree.repo}/contents/${file.path.split("/").map(encodeURIComponent).join("/")}?ref=${commit}`,
+                true
+              );
           const reader = response.body?.getReader();
           if (!reader) throw new Error("Arquivo vazio na resposta do GitHub.");
           const chunks: Uint8Array[] = [];

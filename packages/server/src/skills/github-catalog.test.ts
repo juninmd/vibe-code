@@ -183,4 +183,123 @@ describe("GitHub plugin bundles", () => {
       fixture({ failure: true }).bundle("team/catalog", commit, ".agents/skills/ui/SKILL.md")
     ).rejects.toThrow("GitHub respondeu 403");
   });
+
+  test("downloads public juninmd/skills bundles from raw.githubusercontent.com without consuming API contents quota", async () => {
+    const requestedUrls: string[] = [];
+    const fetchSpy = spyOn(global, "fetch").mockImplementation((async (
+      input: string | URL | Request
+    ) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url === "https://api.github.com/repos/juninmd/skills") {
+        return Response.json({ default_branch: "master", private: false });
+      }
+      if (url === "https://api.github.com/repos/juninmd/skills/commits/master") {
+        return Response.json({ sha: commit });
+      }
+      if (url === `https://api.github.com/repos/juninmd/skills/git/trees/${commit}?recursive=1`) {
+        return Response.json({
+          truncated: false,
+          tree: [
+            {
+              path: ".agents/skills/motion-video/SKILL.md",
+              type: "blob",
+              mode: "100644",
+              size: 60,
+            },
+            {
+              path: ".agents/skills/motion-video/references/beats.md",
+              type: "blob",
+              mode: "100644",
+              size: 24,
+            },
+            {
+              path: "plugins/web/skills/motion-video/SKILL.md",
+              type: "blob",
+              mode: "100644",
+              size: 60,
+            },
+          ],
+        });
+      }
+      if (url.startsWith("https://api.github.com/repos/juninmd/skills/contents/")) {
+        return new Response("rate limit", {
+          status: 403,
+          headers: { "x-ratelimit-remaining": "0" },
+        });
+      }
+      if (
+        url ===
+        `https://raw.githubusercontent.com/juninmd/skills/${commit}/.agents/skills/motion-video/SKILL.md`
+      ) {
+        return new Response("---\nname: motion-video\n---\nInstructions");
+      }
+      if (
+        url ===
+        `https://raw.githubusercontent.com/juninmd/skills/${commit}/.agents/skills/motion-video/references/beats.md`
+      ) {
+        return new Response("Beat reference.");
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch);
+    cleanups.push(() => {
+      fetchSpy.mockRestore();
+      return undefined;
+    });
+
+    const catalog = new GitHubPluginCatalog();
+    const source = await catalog.discover("https://github.com/juninmd/skills");
+    expect(source.ref).toBe("master");
+    expect(source.assets).toHaveLength(2);
+
+    const bundle = await catalog.bundle(
+      source.repo,
+      source.commit,
+      ".agents/skills/motion-video/SKILL.md"
+    );
+    expect(bundle.files.map((file) => file.path).sort()).toEqual([
+      "SKILL.md",
+      "references/beats.md",
+    ]);
+    expect(requestedUrls.some((url) => url.includes("/contents/"))).toBe(false);
+    expect(
+      requestedUrls.filter((url) => url.startsWith("https://raw.githubusercontent.com/"))
+    ).toHaveLength(2);
+  });
+
+  test("falls back to unauthenticated discovery for public repos when the stored token is rejected with 401", async () => {
+    const fetchSpy = spyOn(global, "fetch").mockImplementation((async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      const url = String(input);
+      const auth = new Headers(init?.headers).get("Authorization");
+      if (auth) return new Response("Bad credentials", { status: 401 });
+      if (url === "https://api.github.com/repos/juninmd/skills") {
+        return Response.json({ default_branch: "master", private: false });
+      }
+      if (url === "https://api.github.com/repos/juninmd/skills/commits/master") {
+        return Response.json({ sha: commit });
+      }
+      if (url === `https://api.github.com/repos/juninmd/skills/git/trees/${commit}?recursive=1`) {
+        return Response.json({
+          truncated: false,
+          tree: [{ path: ".agents/skills/rea/SKILL.md", type: "blob", mode: "100644", size: 40 }],
+        });
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch);
+    cleanups.push(() => {
+      fetchSpy.mockRestore();
+      return undefined;
+    });
+
+    const catalog = new GitHubPluginCatalog("expired-token");
+    const source = await catalog.discover("https://www.github.com/juninmd/skills/");
+    expect(source.repo).toBe("juninmd/skills");
+    expect(source.ref).toBe("master");
+    expect(source.assets).toEqual([
+      { name: "rea", path: ".agents/skills/rea/SKILL.md", category: "skill", files: 1 },
+    ]);
+  });
 });

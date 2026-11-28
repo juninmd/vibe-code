@@ -237,16 +237,20 @@ export default function RemoteWorkspace({ onLogout }: { onLogout?: () => void })
         setDialog(null);
       },
     },
-    {
-      id: "context",
-      section: "Navegação",
-      title: "Alternar painel de contexto",
-      shortcut: SHORTCUTS.context,
-      run: () => {
-        setInspector((open) => !open);
-        setDialog(null);
-      },
-    },
+    ...(!fullWidth
+      ? [
+          {
+            id: "context",
+            section: "Navegação" as const,
+            title: "Alternar painel de contexto",
+            shortcut: SHORTCUTS.context,
+            run: () => {
+              setInspector((open) => !open);
+              setDialog(null);
+            },
+          },
+        ]
+      : []),
     {
       id: "overview",
       section: "Navegação",
@@ -652,23 +656,25 @@ export default function RemoteWorkspace({ onLogout }: { onLogout?: () => void })
           >
             <Icon name="search" />
           </button>
-          <button
-            type="button"
-            className={`rw-icon-button ${inspector ? "is-active" : ""}`}
-            aria-label="Alternar painel de contexto"
-            aria-expanded={narrow ? mobileContext && inspector : inspector}
-            onClick={() => {
-              if (narrow) {
-                setInspector(true);
-                setMobileContext(!mobileContext);
-              } else {
-                setInspector(!inspector);
-                setMobileContext(false);
-              }
-            }}
-          >
-            <Icon name="panel" />
-          </button>
+          {!fullWidth && (
+            <button
+              type="button"
+              className={`rw-icon-button ${inspector ? "is-active" : ""}`}
+              aria-label="Alternar painel de contexto"
+              aria-expanded={narrow ? mobileContext && inspector : inspector}
+              onClick={() => {
+                if (narrow) {
+                  setInspector(true);
+                  setMobileContext(!mobileContext);
+                } else {
+                  setInspector(!inspector);
+                  setMobileContext(false);
+                }
+              }}
+            >
+              <Icon name="panel" />
+            </button>
+          )}
         </header>
         <div className="rw-work-area">
           <main ref={mainRef} className="rw-main" aria-label="Área de desenvolvimento">

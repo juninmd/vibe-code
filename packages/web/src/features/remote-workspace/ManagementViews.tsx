@@ -845,6 +845,16 @@ const PROVIDER_LABELS = {
   gemini: "Google Gemini",
 } as const;
 
+function CredentialStatus({ configured }: { configured?: boolean }) {
+  if (!configured) return null;
+  return (
+    <span className="rw-credential-badge">
+      <span className="rw-status-dot waiting" aria-hidden="true" />
+      Configurada
+    </span>
+  );
+}
+
 const SETTINGS_GROUPS: { label: string; tabs: [string, string][] }[] = [
   { label: "Primeiros passos", tabs: [["setup", "Começar"]] },
   {
@@ -1342,7 +1352,10 @@ function SettingsPage({
             >
               {(["anthropic", "openai", "gemini"] as const).map((provider) => (
                 <label key={provider}>
-                  {PROVIDER_LABELS[provider]}
+                  <span className="rw-field-label">
+                    <span>{PROVIDER_LABELS[provider]}</span>
+                    <CredentialStatus configured={query.data?.apiKeys[provider].tokenSet} />
+                  </span>
                   <input
                     aria-label={`Chave ${provider}`}
                     type="password"
@@ -1383,7 +1396,10 @@ function SettingsPage({
               }}
             >
               <label>
-                Chave OpenCode Go
+                <span className="rw-field-label">
+                  <span>Chave OpenCode Go</span>
+                  <CredentialStatus configured={query.data?.opencodeGo?.tokenSet} />
+                </span>
                 <input
                   aria-label="Chave OpenCode Go"
                   type="password"
@@ -1453,7 +1469,10 @@ function SettingsPage({
                 />
               </label>
               <label>
-                Chave da API
+                <span className="rw-field-label">
+                  <span>Chave da API</span>
+                  <CredentialStatus configured={query.data?.litellm?.apiKeySet} />
+                </span>
                 <input
                   type="password"
                   aria-label="Chave LiteLLM"
@@ -1520,15 +1539,8 @@ function SettingsPage({
       )}
       {section === "providers" && <CustomProvidersSettings />}
       {section === "mcp" && (
-        <p className="rw-section-note">
-          O GitHub MCP usa o token da aba{" "}
-          <button type="button" className="rw-text-button" onClick={() => setSection("github")}>
-            Acesso ao GitHub
-          </button>
-          . Conecte lá primeiro.
-        </p>
+        <McpConnections connectResult={connectResult} onOpenGitHub={() => setSection("github")} />
       )}
-      {section === "mcp" && <McpConnections connectResult={connectResult} />}
       {section === "mcp" && (
         <section className="rw-settings-card">
           <div className="rw-card-heading">
