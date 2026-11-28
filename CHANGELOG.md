@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Fixed
+- **Ações no terminal durante quedas**: teclas e ações do terminal pendentes de envio são descartadas quando o WebSocket está desconectado, evitando que atinjam uma sessão depois da reconexão.
 - **Rascunhos da conversa**: o workspace recupera rascunhos válidos mesmo quando o armazenamento local contém entradas em formato inválido. Histórico de prompts em formato inválido começa vazio.
 - **Reconexão do terminal**: o WebSocket reinscreve apenas as sessões ainda ativas, uma vez por conexão. Trocar de sessão enquanto a conexão cai evita reabrir a inscrição anterior.
 - **Importação remota de skills/plugins públicos (`juninmd/skills`)**: `GitHubPluginCatalog` baixa arquivos de repositórios públicos diretamente de `raw.githubusercontent.com/<repo>/<commit>/<path>` sem consumir a cota de 60 req/h da API REST `/contents` (evitando erro 403 ao importar catálogos com centenas de arquivos), faz fallback anônimo em 401 para repositórios públicos quando o token salvo está expirado e aceita URLs `http(s)://(www.)github.com/...`.

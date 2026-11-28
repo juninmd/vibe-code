@@ -59,6 +59,8 @@ describe("terminal WebSocket subscriptions", () => {
       TestSocket.latest.open();
       result.current.subscribe("old");
       TestSocket.latest.close();
+      result.current.send({ type: "terminal_input", taskId: "old", input: "typed offline" });
+      result.current.send({ type: "terminal_close", taskId: "old" });
       result.current.send({ type: "unsubscribe", taskId: "old" });
       result.current.subscribe("current");
       vi.advanceTimersToNextTimer();
