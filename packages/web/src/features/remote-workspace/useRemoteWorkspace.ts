@@ -163,10 +163,12 @@ export function useRemoteWorkspace() {
       setEffort(variant ?? "");
     }
   }, [projectDefaultKey]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a model switch belongs to one session.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: session-scoped state resets when switching sessions.
   useEffect(() => {
     setNextModel("");
     setNextEngine("");
+    setSendError(null);
+    setPublishErrorState(null);
   }, [selectedId]);
   useEffect(() => {
     try {
@@ -377,22 +379,42 @@ export function useRemoteWorkspace() {
       setSavingDefault(false);
     }
   };
-  const [publishing, setPublishing] = useState(false);
-  const [publishError, setPublishError] = useState<string | null>(null);
+  const [publishingIds, setPublishingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [publishErrorState, setPublishErrorState] = useState<{
+    sessionId: string;
+    message: string;
+  } | null>(null);
+  const publishing = !!selected && publishingIds.has(selected.id);
+  const publishError =
+    selected && publishErrorState?.sessionId === selected.id ? publishErrorState.message : null;
   /** "Create PR": commit the session's work, push its branch and open/update the PR. */
   const createPullRequest = async () => {
-    if (!server || !selected || selected.status === "working" || publishing) return null;
-    setPublishing(true);
-    setPublishError(null);
+    if (!server || !selected || selected.status === "working" || publishingIds.has(selected.id))
+      return null;
+    const targetId = selected.id;
+    setPublishingIds((prev) => {
+      const next = new Set(prev);
+      next.add(targetId);
+      return next;
+    });
+    setPublishErrorState((current) => (current?.sessionId === targetId ? null : current));
     try {
-      const result = await api.tasks.pullRequest(selected.id);
+      const result = await api.tasks.pullRequest(targetId);
       await Promise.all([data.refetch(), history.refetch()]);
       return result;
     } catch (error) {
-      setPublishError(error instanceof Error ? error.message : String(error));
+      setPublishErrorState({
+        sessionId: targetId,
+        message: error instanceof Error ? error.message : String(error),
+      });
       return null;
     } finally {
-      setPublishing(false);
+      setPublishingIds((prev) => {
+        if (!prev.has(targetId)) return prev;
+        const next = new Set(prev);
+        next.delete(targetId);
+        return next;
+      });
     }
   };
   const setSupervised = (on: boolean) => {
