@@ -246,6 +246,8 @@ describe("Settings & header UX polish", () => {
       );
       const composer = screen.getByRole("textbox", { name: "Mensagem para o agente" });
       expect(composer).toHaveValue("unsent draft");
+      fireEvent.keyDown(composer, { key: "ArrowUp", isComposing: true });
+      expect(composer).toHaveValue("unsent draft");
       fireEvent.keyDown(composer, { key: "ArrowUp" });
       expect(composer).toHaveValue("previous prompt");
       expect(JSON.parse(localStorage.getItem("rw-drafts") ?? "{}")).toEqual({
