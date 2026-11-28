@@ -806,6 +806,7 @@ export default function RemoteWorkspace({ onLogout }: { onLogout?: () => void })
                     }}
                     onContext={openContext}
                     onTerminal={() => selectTab("terminal")}
+                    onChanges={() => selectTab("changes")}
                   />
                 </div>
                 {selected && (

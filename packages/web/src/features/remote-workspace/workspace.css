@@ -162,6 +162,9 @@
 .rw-session-intro p { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 5px 0 0; color: var(--rw-muted); font-size: 10px; }
 .rw-session-intro p > span { margin: 0; }
 .rw-intro-state { display: inline-flex; align-items: center; gap: 5px; color: var(--rw-secondary); }
+.rw-session-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border: 1px solid var(--rw-border); border-radius: 4px; background: var(--rw-sunken); color: var(--rw-secondary); font: 10px ui-monospace, monospace; text-decoration: none; }
+.rw-session-chip.is-pr { border-color: var(--rw-accent-line); background: var(--rw-accent-soft); color: var(--rw-accent); font-family: inherit; }
+.rw-session-chip.is-pr:hover { border-color: var(--rw-accent); }
 .rw-message { margin-bottom: 26px; font-size: 13px; line-height: 1.8; }
 .rw-message-user { width: fit-content; max-width: min(88%, 560px); margin-left: auto; padding: 11px 14px 8px; border-radius: 12px 12px 3px 12px; background: var(--rw-raised); border: 1px solid var(--rw-border); }
 .rw-message-user .rw-message-text { color: var(--rw-text); }
@@ -237,7 +240,7 @@
 .rw-worklog-mark { display: grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: 50%; color: var(--rw-green); background: color-mix(in srgb, var(--rw-green) 14%, transparent); }
 .rw-worklog-mark.live { color: var(--rw-accent); background: color-mix(in srgb, var(--rw-accent) 14%, transparent); }
 .rw-worklog-mark.failed { color: var(--rw-red); background: color-mix(in srgb, var(--rw-red) 14%, transparent); }
-.rw-worklog ol { display: grid; gap: 1px; margin: 0; padding: 5px 6px 7px; list-style: none; }
+.rw-worklog ol { display: grid; gap: 2px; margin: 0 0 0 18px; padding: 6px 8px 8px 10px; border-left: 1px solid var(--rw-border); list-style: none; }
 .rw-worklog-row { min-width: 0; border-radius: 6px; }
 .rw-worklog-row:hover { background: var(--rw-panel); }
 .rw-worklog-row > details > summary, .rw-worklog-line { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 26px; padding: 2px 7px; list-style: none; }
@@ -245,6 +248,9 @@
 .rw-worklog-row > details > summary::-webkit-details-marker { display: none; }
 .rw-worklog-row > details > summary:focus-visible { outline: 2px solid var(--rw-accent); outline-offset: -2px; border-radius: 6px; }
 .rw-worklog-icon { display: inline-flex; flex: none; color: var(--rw-muted); }
+.rw-worklog-icon.is-edit { color: var(--rw-green); }
+.rw-worklog-icon.is-command { color: var(--rw-accent); }
+.rw-worklog-icon.is-search { color: var(--rw-violet); }
 .rw-worklog-label { flex: none; color: var(--rw-text); }
 .rw-worklog-row code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10.5px ui-monospace, monospace; color: var(--rw-secondary); }
 .rw-worklog-state { display: inline-flex; align-items: center; gap: 7px; flex: none; margin-left: auto; }
@@ -288,7 +294,15 @@
 .rw-approval-actions .rw-approval-reject { color: var(--rw-red); }
 .rw-approval-error { margin: 0; color: var(--rw-red); font-size: 11px; }
 @media (max-width: 640px) { .rw-approval-actions button { flex: 1 1 auto; justify-content: center; } }
-.rw-thinking { display: flex; align-items: center; gap: 9px; margin: 2px 0 8px; color: var(--rw-secondary); font-size: 11px; }
+.rw-thinking { display: flex; align-items: center; gap: 9px; margin: 2px 0 8px; padding: 8px 12px; border: 1px solid var(--rw-border); border-radius: 8px; background: var(--rw-sunken); color: var(--rw-secondary); font-size: 11px; }
+.rw-thinking-timer { margin-left: auto; color: var(--rw-muted); font: 10.5px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.rw-diff-strip { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0 0 8px; padding: 7px 11px; border: 1px solid var(--rw-border); border-radius: 8px; background: var(--rw-panel); color: var(--rw-secondary); font-size: 11px; text-align: left; }
+.rw-diff-strip:hover { border-color: var(--rw-accent-line); background: var(--rw-raised); color: var(--rw-text); }
+.rw-diff-strip-count { font-weight: 500; color: var(--rw-text); }
+.rw-diff-strip-stats { display: inline-flex; gap: 6px; font: 10.5px ui-monospace, monospace; }
+.rw-diff-strip-stats .is-add { color: var(--rw-green); }
+.rw-diff-strip-stats .is-del { color: var(--rw-red); }
+.rw-diff-strip-cta { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; color: var(--rw-accent); font-size: 10.5px; }
 .rw-welcome { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100%; padding: 50px 25px; text-align: center; }
 .rw-welcome-symbol { display: grid; place-items: center; width: 56px; height: 56px; color: var(--rw-accent); margin-bottom: 20px; }
 .rw-eyebrow { color: var(--rw-muted); font-size: 10px; letter-spacing: 1.4px; }
