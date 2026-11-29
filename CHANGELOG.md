@@ -1,11 +1,26 @@
 # Changelog
 
 ## [Unreleased]
+
+### Excluir projetos e fim da demonstração
+
+- Configurações → Projetos exclui agrupamentos (repositórios e sessões ficam) e repositórios
+  (sessões e histórico daqui são apagados; nada muda no provedor Git), sempre com confirmação.
+- **Segurança:** `DELETE /api/repos/:id` agora exige acesso ao workspace do repositório.
+- Removida a demonstração interativa (`?demo=1`, seleção de origem das sessões, terminal e
+  escritório 3D simulados).
+
+### Added
+- **Chamadas de ferramenta tipadas e persistidas**: cada chamada de uma run vira uma linha em `run_tool_items` (tipo, status, entrada, saída limitada a 8 000 caracteres com segredos mascarados, exit code), atualizada do início ao resultado e fechada como interrompida se a run termina antes. `GET /api/runs/:id/tool-items?after=&limit=` lista por cursor. O work log da conversa usa o status real (comando com exit≠0, chamada interrompida) em vez de depender do texto do log; runs antigas seguem o parser de texto.
 ### Added
 - **Seletor de modelos com busca**: o dropdown de modelo do composer, do terminal e das configurações abre um campo de pesquisa, filtra por provedor, nome ou id (aceita mais de um termo, como `go glm`), agrupa por provedor e navega por teclado (↑/↓/Enter/Esc), com ação para atualizar o catálogo do harness. Modelos do OpenCode Go aparecem no topo, com o custo de cada opção visível: `opencode-go` é assinatura, `opencode` sem `-free` gasta créditos Zen e `litellm` é o gateway.
 - **PR pedido na conversa**: escrever "abra um PR" em uma sessão conversacional autoriza e publica o PR automaticamente ao fim do turno (commit, push e abertura/atualização), sem exigir um segundo clique. O botão Criar PR continua disponível e as duas chamadas são serializadas para não empurrar a mesma branch duas vezes.
 
 ### Fixed
+- **CORS fechado por padrão**: o servidor não reflete mais qualquer `Origin`. Só a `VIBE_CODE_PUBLIC_URL`, origens explícitas em `VIBE_CODE_CORS_ORIGINS` e as portas locais de dev recebem `Access-Control-Allow-Origin`; um site desconhecido não lê resposta autenticada.
+- **Chave de credenciais fora do agente**: `VIBE_CODE_CREDENTIAL_KEY`/`_KEYS` não são mais herdadas pelo processo do agente, que poderia decifrar as credenciais por conta gravadas no banco.
+- **Transportes do git**: `GIT_ALLOW_PROTOCOL` fixa https/http/ssh/git/file nos comandos do servidor; URLs de repositório fornecidas pelo usuário não alcançam `ext::` (execução de comando).
+- **Deploy controlado pelo ArgoCD**: a produção do namespace `vibe-code` agora é uma Application do root-app (`juninmd/app-charts`, path `vibe-code`), com `prune` e `selfHeal`; um `ImageUpdater` acompanha o digest de `:latest` e o merge no `main` vira rollout sem `kubectl rollout restart`. O `infrastructure/k8s/vibe-code.yaml` do repo passa a ser cópia de referência.
 - **Modelos que não podem rodar**: o catálogo deixa de oferecer `litellm/*` quando o gateway não tem chave. Antes a opção aparecia e o turno morria com "LiteLLM model selected but the gateway has no API key"; com a chave configurada, a lista continua igual.
 - **Runner do deploy**: o manifesto roda o OpenCode no próprio pod (`VIBE_AGENT_RUNNER=local`). O cluster não tem namespace de runner, PVC de runner nem RBAC, e o padrão in-cluster fazia todo turno falhar com "Runner Kubernetes indisponível" antes de chegar ao agente.
 - **Catálogo de modelos do OpenCode**: `/api/model` pode responder vazio enquanto o servidor do OpenCode carrega os provedores, o que deixava o seletor sem modelos (inclusive `opencode-go/…`). O catálogo agora tenta novamente e cai para `opencode models`, aceita `modelID` do payload V2 e remove duplicatas.

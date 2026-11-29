@@ -8,7 +8,7 @@ const record = (name: string): RegistryAssetRecord => ({ id: `skill:${name}`, na
 async function openCatalog(page: Page, assets: ReturnType<typeof asset>[], installed: RegistryAssetRecord[]) {
   await page.route("**/api/skills/registry", (route) => route.fulfill({ json: { data: installed } }));
   await page.route("**/api/skills/remote/catalog?**", (route) => route.fulfill({ json: { data: { repo: "team/catalog", ref: "master", commit, assets } } }));
-  await page.goto("/prototype?demo=1");
+  await page.goto("/prototype");
   await page.locator(".rw-sidebar").getByRole("button", { name: "Plugins remotos", exact: true }).click();
   await page.getByLabel("Repositório GitHub do plugin").fill("team/catalog");
   await page.getByRole("button", { name: "Consultar repositório", exact: true }).click();

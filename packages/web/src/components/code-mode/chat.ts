@@ -2,8 +2,8 @@ import type { AgentLog, TaskWithRun } from "@vibe-code/shared";
 
 export type ChatItem =
   | { kind: "prompt"; id: string; text: string; timestamp: string; runId?: string }
-  | { kind: "assistant"; id: string; text: string; timestamp: string }
-  | { kind: "error"; id: string; text: string; timestamp: string }
+  | { kind: "assistant"; id: string; text: string; timestamp: string; runId?: string }
+  | { kind: "error"; id: string; text: string; timestamp: string; runId?: string }
   | { kind: "system"; id: string; text: string; timestamp: string };
 
 // ANSI CSI escape sequences, built from a string so no literal control
@@ -50,7 +50,12 @@ export function buildChatItems(
     .map((log, index) => ({ log, index, sort: toSort(log.timestamp) }))
     .sort((a, b) => a.sort - b.sort || a.index - b.index);
 
-  let buffer: { kind: "assistant" | "error"; lines: string[]; timestamp: string } | null = null;
+  let buffer: {
+    kind: "assistant" | "error";
+    lines: string[];
+    timestamp: string;
+    runId?: string;
+  } | null = null;
   let counter = 0;
 
   const flush = () => {
@@ -62,6 +67,7 @@ export function buildChatItems(
         id: `item-${counter++}`,
         text,
         timestamp: buffer.timestamp,
+        ...(buffer.runId ? { runId: buffer.runId } : {}),
       });
     }
     buffer = null;
@@ -78,14 +84,15 @@ export function buildChatItems(
 
     switch (log.stream) {
       case "stdout": {
-        if (buffer && buffer.kind !== "assistant") flush();
-        buffer ??= { kind: "assistant", lines: [], timestamp: log.timestamp };
+        // A bubble never spans two runs, so tool items can be matched to it by run.
+        if (buffer && (buffer.kind !== "assistant" || buffer.runId !== log.runId)) flush();
+        buffer ??= { kind: "assistant", lines: [], timestamp: log.timestamp, runId: log.runId };
         buffer.lines.push(content);
         break;
       }
       case "stderr": {
-        if (buffer && buffer.kind !== "error") flush();
-        buffer ??= { kind: "error", lines: [], timestamp: log.timestamp };
+        if (buffer && (buffer.kind !== "error" || buffer.runId !== log.runId)) flush();
+        buffer ??= { kind: "error", lines: [], timestamp: log.timestamp, runId: log.runId };
         buffer.lines.push(content);
         break;
       }

@@ -544,6 +544,26 @@ export function initDatabase(dbPath: string): Database {
     CREATE INDEX IF NOT EXISTS idx_run_metrics_repo ON run_metrics(repo_id);
   `);
 
+  // Typed tool calls, one row per call, updated as it progresses (turn-item model).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS run_tool_items (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      run_id       TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+      tool_id      TEXT NOT NULL,
+      tool_name    TEXT NOT NULL,
+      kind         TEXT NOT NULL,
+      status       TEXT NOT NULL,
+      input        TEXT NOT NULL DEFAULT '{}',
+      output       TEXT,
+      truncated    INTEGER NOT NULL DEFAULT 0,
+      exit_code    INTEGER,
+      started_at   TEXT NOT NULL DEFAULT (datetime('now')),
+      completed_at TEXT,
+      UNIQUE (run_id, tool_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_run_tool_items_run ON run_tool_items(run_id, id);
+  `);
+
   // Composite indexes for common query patterns
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_tasks_repo_status ON tasks(repo_id, status);

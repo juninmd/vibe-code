@@ -1,21 +1,36 @@
 import { useQuery } from "@tanstack/react-query";
-import { MANUAL_TASK_TAG, REMOTE_SESSION_TAG, SUPERVISED_TAG } from "@vibe-code/shared";
+import {
+  MANUAL_TASK_TAG,
+  REMOTE_SESSION_TAG,
+  type RunToolItem,
+  SUPERVISED_TAG,
+} from "@vibe-code/shared";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { withSupervised } from "./approvals";
-import {
-  DEMO_PROJECTS,
-  demoReply,
-  initialSessions,
-  messagesFromLogs,
-  projectFromRepo,
-  type Session,
-  sessionFromTask,
-} from "./model";
+import { messagesFromLogs, projectFromRepo, sessionFromTask } from "./model";
 import { useApprovals } from "./useApprovals";
 
-const STORAGE = "vibe-unified-prototype-v1";
 const SUPERVISED_KEY = "rw-supervised";
+const TOOL_ITEM_PAGE = 200;
+const MAX_TOOL_ITEM_PAGES = 10;
+
+/** Every typed tool call of a run, page by page. Older runs have none, so a failure is not an error. */
+async function allToolItems(runId: string): Promise<RunToolItem[]> {
+  const items: RunToolItem[] = [];
+  try {
+    for (let after = 0, pages = 0; pages < MAX_TOOL_ITEM_PAGES; pages++) {
+      const page = await api.runs.toolItems(runId, after, TOOL_ITEM_PAGE);
+      items.push(...page);
+      if (page.length < TOOL_ITEM_PAGE) break;
+      after = page[page.length - 1].id;
+    }
+  } catch {
+    return [];
+  }
+  return items;
+}
+
 function readSupervised(): boolean {
   try {
     return localStorage.getItem(SUPERVISED_KEY) === "1";
@@ -36,36 +51,12 @@ function preferences(): { engine: string; model: string; effort: string } {
     return { engine: "opencode", model: "", effort: "" };
   }
 }
-function readSessions(): Session[] {
-  try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE) ?? "null");
-    if (
-      Array.isArray(stored) &&
-      stored.every(
-        (s) =>
-          typeof s.id === "string" &&
-          typeof s.title === "string" &&
-          Array.isArray(s.messages) &&
-          Array.isArray(s.changes)
-      )
-    )
-      return stored.map((s) => ({ ...s, status: s.status === "working" ? "waiting" : s.status }));
-  } catch {
-    /* Start from the candidate fixtures when storage is unavailable. */
-  }
-  return initialSessions();
-}
-
 export function useRemoteWorkspace() {
-  const [source, setSource] = useState<"demo" | "server">(() =>
-    new URLSearchParams(window.location.search).get("demo") === "1" ? "demo" : "server"
-  );
-  const [demoSessions, setDemoSessions] = useState(readSessions);
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => new URLSearchParams(window.location.search).get("session") ?? "unified"
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get("session")
   );
   const navigationVersion = useRef(0);
-  const [projectId, setProjectId] = useState("control");
+  const [projectId, setProjectId] = useState("");
   const [engine, setEngine] = useState(() => preferences().engine);
   const [model, setModel] = useState(() => preferences().model);
   const [effort, setEffort] = useState(() => preferences().effort);
@@ -84,30 +75,26 @@ export function useRemoteWorkspace() {
   /** New sessions ask before edits and commands (OpenCode only). */
   const [supervised, setSupervisedState] = useState(() => readSupervised());
   const [savingDefault, setSavingDefault] = useState(false);
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  const server = source === "server";
   const data = useQuery({
     queryKey: ["unified-prototype", "server"],
     queryFn: async () => {
       const [repos, tasks] = await Promise.all([api.repos.list(), api.tasks.list()]);
       return { repos, tasks };
     },
-    enabled: server,
     staleTime: 10_000,
-    refetchInterval: server ? 3_000 : false,
+    refetchInterval: 3_000,
     retry: false,
   });
-  const [demoArchivedIds, setDemoArchivedIds] = useState<string[]>([]);
   const [archivingId, setArchivingId] = useState<string | null>(null);
-  const projects = server ? (data.data?.repos ?? []).map(projectFromRepo) : DEMO_PROJECTS;
-  const sessions = server
-    ? (data.data?.tasks ?? []).filter((t) => t.status !== "archived").map(sessionFromTask)
-    : demoSessions.filter((s) => !demoArchivedIds.includes(s.id));
-  const archivedSessions = server
-    ? (data.data?.tasks ?? []).filter((t) => t.status === "archived").map(sessionFromTask)
-    : demoSessions.filter((s) => demoArchivedIds.includes(s.id));
+  const projects = (data.data?.repos ?? []).map(projectFromRepo);
+  const sessions = (data.data?.tasks ?? [])
+    .filter((t) => t.status !== "archived")
+    .map(sessionFromTask);
+  const archivedSessions = (data.data?.tasks ?? [])
+    .filter((t) => t.status === "archived")
+    .map(sessionFromTask);
   const selected = sessions.find((s) => s.id === selectedId) ?? null;
-  const approvals = useApprovals(sessions, server);
+  const approvals = useApprovals(sessions);
   const project = projects.find((p) => p.id === (selected?.projectId ?? projectId)) ?? projects[0];
   const updatePending = (key: string, pending: boolean) => {
     if (pending) pendingActions.current.add(key);
@@ -117,20 +104,18 @@ export function useRemoteWorkspace() {
   const engines = useQuery({
     queryKey: ["prototype-engines"],
     queryFn: api.engines.list,
-    enabled: server,
     staleTime: 60_000,
   });
   const branches = useQuery({
     queryKey: ["remote-branches", project?.id],
     queryFn: () => api.repos.branches(project?.id ?? ""),
-    enabled: server && !!project && !selected,
+    enabled: !!project && !selected,
     retry: false,
   });
   // A repository may belong to several projects; the session records which one.
   const projectCatalog = useQuery({
     queryKey: ["remote-projects"],
     queryFn: api.projects.list,
-    enabled: server,
     staleTime: 30_000,
     retry: false,
   });
@@ -160,25 +145,25 @@ export function useRemoteWorkspace() {
   const history = useQuery({
     queryKey: ["unified-prototype", "logs", selectedId],
     queryFn: async () => {
-      if (!selectedId) return [];
+      if (!selectedId) return { logs: [], toolItems: [] };
       // Rewound turns were undone: they leave the conversation.
-      const runs = (await api.tasks.runs(selectedId)).filter((run) => !run.rewoundAt);
-      const logs = await Promise.all(
-        runs
-          .slice(0, 5)
-          .reverse()
-          .map((run) => api.runs.logs(run.id))
-      );
-      return logs.flat();
+      const runs = (await api.tasks.runs(selectedId))
+        .filter((run) => !run.rewoundAt)
+        .slice(0, 5)
+        .reverse();
+      const [logs, toolItems] = await Promise.all([
+        Promise.all(runs.map((run) => api.runs.logs(run.id))),
+        Promise.all(runs.map((run) => allToolItems(run.id))),
+      ]);
+      return { logs: logs.flat(), toolItems: toolItems.flat() };
     },
-    enabled: server && !!selected,
-    refetchInterval: server && selected?.status === "working" ? 1_000 : 5_000,
+    enabled: !!selected,
+    refetchInterval: selected?.status === "working" ? 1_000 : 5_000,
     retry: false,
   });
-  const messages =
-    server && selected
-      ? messagesFromLogs(selected, history.data ?? [])
-      : (selected?.messages ?? []);
+  const messages = selected
+    ? messagesFromLogs(selected, history.data?.logs ?? [], history.data?.toolItems)
+    : [];
 
   // A new session starts with the project's default engine/model, like CC's per-repo default.
   const projectDefaultKey = `${project?.id ?? ""}|${project?.defaultEngine ?? ""}|${project?.defaultModel ?? ""}`;
@@ -207,19 +192,6 @@ export function useRemoteWorkspace() {
       /* Preferences are optional. */
     }
   }, [engine, model, effort]);
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE, JSON.stringify(demoSessions));
-    } catch {
-      /* Preview remains usable without persistence. */
-    }
-  }, [demoSessions]);
-  useEffect(
-    () => () => {
-      for (const timer of timers.current.values()) clearTimeout(timer);
-    },
-    []
-  );
   const selectSession = (id: string) => {
     navigationVersion.current++;
     setSelectedId(id);
@@ -241,18 +213,6 @@ export function useRemoteWorkspace() {
     setBranch(nextBranch);
     setPrTargetBranch(nextBranch);
   };
-  const changeSource = (next: "demo" | "server") => {
-    navigationVersion.current++;
-    const url = new URL(window.location.href);
-    if (next === "demo") url.searchParams.set("demo", "1");
-    else url.searchParams.delete("demo");
-    url.searchParams.delete("session");
-    window.history.replaceState(null, "", url);
-    setSource(next);
-    setSelectedId(next === "demo" ? "unified" : null);
-    setProjectId(next === "demo" ? "control" : "");
-    setBranch(next === "demo" ? "main" : "");
-  };
   const send = async (text: string) => {
     const prompt = text.trim();
     if (
@@ -262,155 +222,85 @@ export function useRemoteWorkspace() {
       pendingActions.current.has(pendingKey)
     )
       return false;
-    if (server) {
-      let sendVersion = navigationVersion.current;
-      let createdKey: string | undefined;
-      updatePending(pendingKey, true);
-      setSendError(null);
-      try {
-        if (selected) {
-          await api.tasks.message(selected.id, prompt, {
-            model: nextModel || undefined,
-            engine: nextEngine || undefined,
-          });
-          if (navigationVersion.current === sendVersion) {
-            setNextModel((current) => (current === nextModel ? "" : current));
-            setNextEngine((current) => (current === nextEngine ? "" : current));
-          }
-          await Promise.all([data.refetch(), history.refetch()]);
-          return true;
-        }
-        if (!engines.data)
-          throw new Error("Aguarde o carregamento dos harnesses e tente novamente.");
-        const conversational =
-          engines.data?.find((item) => item.name === engine)?.supportsResume === true;
-        const task = await api.tasks.create({
-          repoId: project.id,
-          ...(activeProject ? { projectId: activeProject.id } : {}),
-          description: prompt,
-          engine,
-          ...(model
-            ? {
-                model: engine === "opencode" && effort ? `${model.split("#")[0]}#${effort}` : model,
-              }
-            : {}),
-          startBranch: branch || project.branch,
-          prTargetBranch: prTargetBranch || branch || project.branch,
-          baseBranch: branch || project.branch,
-          tags: [
-            MANUAL_TASK_TAG,
-            ...(conversational ? [REMOTE_SESSION_TAG] : []),
-            ...(conversational && supervised && engine === "opencode" ? [SUPERVISED_TAG] : []),
-          ],
+    let sendVersion = navigationVersion.current;
+    let createdKey: string | undefined;
+    updatePending(pendingKey, true);
+    setSendError(null);
+    try {
+      if (selected) {
+        await api.tasks.message(selected.id, prompt, {
+          model: nextModel || undefined,
+          engine: nextEngine || undefined,
         });
-        createdKey = `session:${task.id}`;
-        updatePending(createdKey, true);
-        // Open the created session before launch only if the user stayed on its draft.
         if (navigationVersion.current === sendVersion) {
-          selectSession(task.id);
-          sendVersion = navigationVersion.current;
+          setNextModel((current) => (current === nextModel ? "" : current));
+          setNextEngine((current) => (current === nextEngine ? "" : current));
         }
-        await data.refetch();
-        if (conversational) await api.tasks.launch(task.id);
-        await data.refetch();
+        await Promise.all([data.refetch(), history.refetch()]);
         return true;
-      } catch (error) {
-        if (navigationVersion.current === sendVersion) {
-          setSendError(error instanceof Error ? error.message : String(error));
-        }
-        return false;
-      } finally {
-        updatePending(pendingKey, false);
-        if (createdKey) updatePending(createdKey, false);
       }
+      if (!engines.data) throw new Error("Aguarde o carregamento dos harnesses e tente novamente.");
+      const conversational =
+        engines.data?.find((item) => item.name === engine)?.supportsResume === true;
+      const task = await api.tasks.create({
+        repoId: project.id,
+        ...(activeProject ? { projectId: activeProject.id } : {}),
+        description: prompt,
+        engine,
+        ...(model
+          ? {
+              model: engine === "opencode" && effort ? `${model.split("#")[0]}#${effort}` : model,
+            }
+          : {}),
+        startBranch: branch || project.branch,
+        prTargetBranch: prTargetBranch || branch || project.branch,
+        baseBranch: branch || project.branch,
+        tags: [
+          MANUAL_TASK_TAG,
+          ...(conversational ? [REMOTE_SESSION_TAG] : []),
+          ...(conversational && supervised && engine === "opencode" ? [SUPERVISED_TAG] : []),
+        ],
+      });
+      createdKey = `session:${task.id}`;
+      updatePending(createdKey, true);
+      // Open the created session before launch only if the user stayed on its draft.
+      if (navigationVersion.current === sendVersion) {
+        selectSession(task.id);
+        sendVersion = navigationVersion.current;
+      }
+      await data.refetch();
+      if (conversational) await api.tasks.launch(task.id);
+      await data.refetch();
+      return true;
+    } catch (error) {
+      if (navigationVersion.current === sendVersion) {
+        setSendError(error instanceof Error ? error.message : String(error));
+      }
+      return false;
+    } finally {
+      updatePending(pendingKey, false);
+      if (createdKey) updatePending(createdKey, false);
     }
-    const id = selected?.id ?? `demo-${crypto.randomUUID()}`;
-    const message = {
-      id: crypto.randomUUID(),
-      role: "user" as const,
-      text: prompt,
-      at: new Date().toISOString(),
-    };
-    const current: Session = selected ?? {
-      id,
-      projectId: project.id,
-      title: prompt.split("\n")[0].slice(0, 70),
-      description: prompt,
-      status: "waiting",
-      engine,
-      model: model || "Modelo padrão",
-      effort,
-      branch: branch || project.branch,
-      updatedAt: new Date().toISOString(),
-      messages: [],
-      changes: [],
-    };
-    setDemoSessions((all) => [
-      {
-        ...current,
-        status: "working",
-        messages: [...current.messages, message],
-        updatedAt: new Date().toISOString(),
-      },
-      ...all.filter((s) => s.id !== id),
-    ]);
-    setSelectedId(id);
-    timers.current.set(
-      id,
-      setTimeout(() => {
-        setDemoSessions((all) =>
-          all.map((s) =>
-            s.id === id
-              ? {
-                  ...s,
-                  status: "waiting",
-                  messages: [
-                    ...s.messages,
-                    {
-                      id: crypto.randomUUID(),
-                      role: "assistant",
-                      text: demoReply(prompt),
-                      at: new Date().toISOString(),
-                    },
-                  ],
-                  updatedAt: new Date().toISOString(),
-                }
-              : s
-          )
-        );
-        timers.current.delete(id);
-      }, 850)
-    );
-    return true;
   };
   const stop = async () => {
     if (!selected || pendingActions.current.has(pendingKey)) return;
-    if (server) {
-      const stopVersion = navigationVersion.current;
-      updatePending(pendingKey, true);
-      setSendError(null);
-      try {
-        await api.tasks.cancel(selected.id);
-        await data.refetch();
-      } catch (error) {
-        if (navigationVersion.current === stopVersion) {
-          setSendError(error instanceof Error ? error.message : String(error));
-        }
-      } finally {
-        updatePending(pendingKey, false);
+    const stopVersion = navigationVersion.current;
+    updatePending(pendingKey, true);
+    setSendError(null);
+    try {
+      await api.tasks.cancel(selected.id);
+      await data.refetch();
+    } catch (error) {
+      if (navigationVersion.current === stopVersion) {
+        setSendError(error instanceof Error ? error.message : String(error));
       }
-      return;
+    } finally {
+      updatePending(pendingKey, false);
     }
-    const timer = timers.current.get(selected.id);
-    if (timer) clearTimeout(timer);
-    timers.current.delete(selected.id);
-    setDemoSessions((all) =>
-      all.map((s) => (s.id === selected.id ? { ...s, status: "waiting" } : s))
-    );
   };
   /** Save the composer's engine/model as this project's default for new sessions. */
   const saveProjectDefault = async (clear = false) => {
-    if (!server || !project) return;
+    if (!project) return;
     setSavingDefault(true);
     setSendError(null);
     try {
@@ -440,8 +330,7 @@ export function useRemoteWorkspace() {
     selected && publishErrorState?.sessionId === selected.id ? publishErrorState.message : null;
   /** "Create PR": commit the session's work, push its branch and open/update the PR. */
   const createPullRequest = async () => {
-    if (!server || !selected || selected.status === "working" || publishingIds.has(selected.id))
-      return null;
+    if (!selected || selected.status === "working" || publishingIds.has(selected.id)) return null;
     const targetId = selected.id;
     setPublishingIds((prev) => {
       const next = new Set(prev);
@@ -478,7 +367,7 @@ export function useRemoteWorkspace() {
   };
   /** Applies to the open session's next turn, like switching mode in Claude Code. */
   const setSessionSupervised = async (on: boolean) => {
-    if (!selected || !server) return;
+    if (!selected) return;
     setSendError(null);
     try {
       await api.tasks.update(selected.id, { tags: withSupervised(selected.tags ?? [], on) });
@@ -489,7 +378,7 @@ export function useRemoteWorkspace() {
   };
   /** Undo `runId` and later turns; resolves with the undone message, or null on failure. */
   const rewind = async (runId: string) => {
-    if (!selected || !server) return null;
+    if (!selected) return null;
     setSendError(null);
     try {
       const { message } = await api.tasks.rewind(selected.id, runId);
@@ -504,11 +393,6 @@ export function useRemoteWorkspace() {
   const archiveSession = async (id: string) => {
     if (archivingId) return;
     setSendError(null);
-    if (!server) {
-      setDemoArchivedIds((current) => (current.includes(id) ? current : [...current, id]));
-      if (selectedId === id) setSelectedId(null);
-      return;
-    }
     setArchivingId(id);
     try {
       await api.tasks.update(id, { status: "archived" });
@@ -529,10 +413,6 @@ export function useRemoteWorkspace() {
   const restoreSession = async (id: string) => {
     if (archivingId) return;
     setSendError(null);
-    if (!server) {
-      setDemoArchivedIds((current) => current.filter((item) => item !== id));
-      return;
-    }
     setArchivingId(id);
     try {
       await api.tasks.update(id, { status: "backlog" });
@@ -544,8 +424,6 @@ export function useRemoteWorkspace() {
     }
   };
   return {
-    source,
-    server,
     rewind,
     supervised,
     setSupervised,
@@ -581,14 +459,13 @@ export function useRemoteWorkspace() {
     prTargetBranch,
     setPrTargetBranch,
     messages,
-    logs: history.data ?? [],
-    historyLoading: history.isLoading && server,
+    logs: history.data?.logs ?? [],
+    historyLoading: history.isLoading,
     historyError: history.error,
     refreshHistory: history.refetch,
     data,
     selectSession,
     newSession,
-    changeSource,
     send,
     stop,
     createPullRequest,

@@ -52,6 +52,9 @@ export class GitService {
       ...base,
       ...hookGuardEnv(base),
       GIT_TERMINAL_PROMPT: "0",
+      // Repository URLs come from users: only these transports may run. `ext::`
+      // would execute a command, and `file` is kept for local path projects.
+      GIT_ALLOW_PROTOCOL: "https:http:ssh:git:file",
       GIT_CONFIG_COUNT: (existing + 1).toString(),
       [`GIT_CONFIG_KEY_${existing}`]: "safe.directory",
       [`GIT_CONFIG_VALUE_${existing}`]: "*",

@@ -17,83 +17,14 @@ async function fixtureRepo(request: APIRequestContext) {
 }
 
 test.describe("Unified remote prototype", () => {
-  test("keeps conversation, terminal and changes in one session", async ({ page }) => {
-    const errors: string[] = [];
-    page.on("pageerror", (error) => { if (!error.message.includes("WebSocket closed without opened")) errors.push(error.message); });
-    await page.setViewportSize({ width: 1520, height: 1000 });
-    await page.goto("/prototype?demo=1");
-    await expect(page.getByRole("heading", { name: "Unificar a experiência remota" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Demonstração", exact: true })).toBeVisible();
-    await page.screenshot({ path: "test-results/unified-prototype/conversation.png", fullPage: true });
-    await page.getByRole("tab", { name: "Terminal", exact: true }).click();
-    await page.getByRole("textbox", { name: "Comando de demonstração" }).fill("git status");
-    await page.getByRole("textbox", { name: "Comando de demonstração" }).press("Enter");
-    await expect(page.getByRole("region", { name: "Saída do terminal" })).toContainText("feat/unified-workspace");
-    await page.screenshot({ path: "test-results/unified-prototype/terminal.png", fullPage: true });
-    await page.getByRole("tab", { name: /Alterações/ }).click();
-    await page.getByRole("navigation", { name: "Arquivos alterados" }).getByRole("button", { name: /SessionTabs/ }).click();
-    await expect(page.getByRole("region", { name: "Diff do arquivo" })).toContainText("export function SessionTabs");
-    await page.screenshot({ path: "test-results/unified-prototype/changes.png", fullPage: true });
-    await page.getByRole("tab", { name: "Terminal", exact: true }).click();
-    await expect(page.getByRole("region", { name: "Saída do terminal" })).toContainText("$ git status");
-    await page.getByRole("tab", { name: "Conversa", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Unificar a experiência remota" })).toBeVisible();
-    expect(errors).toEqual([]);
-  });
-
-  test("creates a demonstration session in a selected project and retains its conversation", async ({ page }) => {
-    await page.goto("/prototype?demo=1");
-    await page.getByRole("button", { name: "Escolher projeto", exact: true }).click();
-    await page.getByRole("textbox", { name: "Buscar repositórios" }).fill("design-system");
-    await page.getByRole("button", { name: /studio\/design-system/ }).click();
-    await expect(page.getByRole("heading", { name: "O que vamos construir?" })).toBeVisible();
-    await page.screenshot({ path: "test-results/unified-prototype/new-session.png", fullPage: true });
-    const prompt = "Planejar uma melhoria de acessibilidade";
-    await page.getByRole("textbox", { name: "Mensagem para o agente" }).fill(prompt);
-    await page.getByRole("button", { name: "Enviar mensagem", exact: true }).click();
-    await expect(page.getByRole("heading", { name: prompt })).toBeVisible();
-    await expect(page.getByRole("complementary", { name: "Contexto da sessão", exact: true })).toContainText("develop");
-    await expect(page.getByText("Vamos trabalhar nessa ideia.", { exact: false })).toBeVisible();
-    await page.reload();
-    await page.getByRole("navigation", { name: "Projetos e sessões" }).getByRole("button", { name: prompt, exact: true }).click();
-    await expect(page.getByRole("heading", { name: prompt })).toBeVisible();
-    await expect(page.getByText("Vamos trabalhar nessa ideia.", { exact: false })).toBeVisible();
-  });
-
-  test("supports quick search, settings and responsive navigation", async ({ page }) => {
-    await page.goto("/prototype?demo=1");
-    await expect(page.getByRole("heading", { name: "Unificar a experiência remota" })).toBeVisible();
-    await page.keyboard.press("Control+k");
-    await page.getByRole("combobox", { name: "Buscar comandos e sessões" }).fill("autenticação");
-    await page.getByRole("dialog").getByRole("option", { name: "Revisar o fluxo de autenticação" }).click();
-    await expect(page.getByRole("heading", { name: "Revisar o fluxo de autenticação" })).toBeVisible();
-    await page.getByRole("button", { name: "Configurações", exact: true }).click();
-    await page.getByRole("checkbox", { name: /Interface compacta/ }).check();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).not.toBeVisible();
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Abrir navegação", exact: true }).click();
-    await page.getByRole("button", { name: "Nova sessão", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "O que vamos construir?" })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.screenshot({ path: "test-results/unified-prototype/mobile.png", fullPage: true });
-    await page.getByRole("button", { name: "Mostrar contexto da sessão" }).click();
-    await expect(page.getByRole("complementary", { name: "Contexto da sessão" })).toBeVisible();
-    await page.keyboard.press("Escape");
-  });
-
-  test("loads server data read-only and does not disguise connection failures as demonstration data", async ({ page }) => {
+  test("loads server data read-only and reports connection failures", async ({ page }) => {
     const mutations: string[] = [];
     page.on("request", (request) => { if (/\/api\//.test(request.url()) && request.method() !== "GET") mutations.push(request.method()); });
     await page.route("**/api/repos", (route) => route.fulfill({ status: 503, json: { message: "Fixture unavailable" } }));
-    await page.goto("/prototype?demo=1");
-    await page.getByRole("button", { name: "Configurações", exact: true }).click();
-    await page.getByRole("radio", { name: /Consultar servidor/ }).click();
+    await page.goto("/prototype");
     await expect(page.getByRole("alert")).toContainText("Não foi possível consultar o servidor");
     await expect(page.getByRole("button", { name: "Nova sessão", exact: true })).toBeDisabled();
     expect(mutations).toEqual([]);
-    await page.getByRole("button", { name: "Voltar à demonstração" }).click();
-    await expect(page.getByRole("button", { name: "Demonstração", exact: true })).toBeVisible();
   });
 
   test("consults actual API sessions without launching agents", async ({ page, request }) => {
@@ -102,9 +33,7 @@ test.describe("Unified remote prototype", () => {
     expect(created.ok()).toBeTruthy();
     const mutations: string[] = [];
     page.on("request", (event) => { if (event.url().includes("/api/") && event.method() !== "GET") mutations.push(event.method()); });
-    await page.goto("/prototype?demo=1");
-    await page.getByRole("button", { name: "Configurações", exact: true }).click();
-    await page.getByRole("radio", { name: /Consultar servidor/ }).click();
+    await page.goto("/prototype");
     await page.getByRole("navigation", { name: "Projetos e sessões" }).getByRole("button", { name: "Histórico persistido na API de teste.", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Histórico persistido na API de teste." })).toBeVisible();
     await expect(page.getByLabel("Mensagem do usuário").getByText("Histórico persistido na API de teste.", { exact: true })).toBeVisible();
@@ -126,7 +55,7 @@ test.describe("Unified remote prototype", () => {
       if (route.request().method() === "PUT") { writes.push(route.request().postDataJSON()); return route.fulfill({ json: { data: { ok: true } } }); }
       return route.continue();
     });
-    await page.goto("/prototype?demo=1");
+    await page.goto("/prototype");
     await page.locator(".rw-sidebar").getByRole("button", { name: "Configurações", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Configurações", exact: true })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -147,7 +76,7 @@ test.describe("Unified remote prototype", () => {
 
   test("discovers harness models and effort, persists preferences and handles failures", async ({ page }) => {
     await page.route("**/api/engines/opencode/harness-models", (route) => route.fulfill({ json: { data: [{ id: "fixture/reasoner", name: "Reasoner", efforts: ["fast", "deep"] }, { id: "fixture/plain", name: "Plain", efforts: [] }] } }));
-    await page.goto("/prototype?demo=1");
+    await page.goto("/prototype");
     await page.locator(".rw-sidebar").getByRole("button", { name: "Configurações", exact: true }).click();
     await page.getByRole("button", { name: "Harnesses e modelos", exact: true }).click();
     await page.getByLabel("Modelo padrão do harness").selectOption("fixture/reasoner");
@@ -181,9 +110,7 @@ test.describe("Unified remote prototype", () => {
       const frame = JSON.parse(String(raw)); frames.push(frame);
       if (frame.type === "terminal_open") socket.send(JSON.stringify({ type: "terminal_output", taskId: task.id, runId: "fixture-run", stream: "stdout", chunk: "OpenCode harness fixture\r\n> ", replay: true }));
     }); });
-    await page.goto("/prototype?demo=1");
-    await page.locator(".rw-sidebar").getByRole("button", { name: "Configurações", exact: true }).click();
-    await page.getByRole("radio", { name: /Consultar servidor/ }).click();
+    await page.goto("/prototype");
     await page.getByRole("navigation", { name: "Projetos e sessões" }).getByRole("button", { name: "Terminal harness fixture", exact: true }).click();
     await page.getByRole("tab", { name: "Terminal", exact: true }).click();
     expect(starts).toHaveLength(0);
@@ -208,7 +135,7 @@ test.describe("Unified remote prototype", () => {
   test("homologates a complete plugin from juninmd/skills through the real GitHub API", async ({ page, request }) => {
     test.skip(process.env.VIBE_PROTOTYPE_LIVE_GITHUB !== "1", "Opt-in live GitHub homologation");
     test.setTimeout(120_000);
-    await page.goto("/prototype?demo=1");
+    await page.goto("/prototype");
     await page.locator(".rw-sidebar").getByRole("button", { name: "Plugins remotos", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.getByRole("button", { name: "Consultar repositório", exact: true }).click();
@@ -258,9 +185,7 @@ test.describe("Unified remote prototype", () => {
     writeFileSync(prepare, `import { prepareOpenCodeSession } from ${JSON.stringify(pathToFileURL(resolve("packages/server/src/terminal/model-catalog.ts")).href)};\nawait prepareOpenCodeSession(${JSON.stringify(cwd)}, "Native terminal fixture", ${JSON.stringify(model.id)}, "high");\n`);
     execFileSync("bun", [prepare], { stdio: "pipe" });
     try {
-      await page.goto("/prototype?demo=1");
-      await page.locator(".rw-sidebar").getByRole("button", { name: "Configurações", exact: true }).click();
-      await page.getByRole("radio", { name: /Consultar servidor/ }).click();
+      await page.goto("/prototype");
       await page.getByRole("navigation", { name: "Projetos e sessões" }).getByRole("button", { name: "OpenCode nativo · homologação", exact: true }).click();
       await page.getByRole("tab", { name: "Terminal", exact: true }).click();
       await page.getByLabel("Effort do terminal").selectOption("high");
@@ -295,15 +220,13 @@ test.describe("Unified remote prototype", () => {
   test("adds a project and creates a real manual session without a questionnaire or agent launch", async ({ page, request }) => {
     const source = join(process.env.VIBE_E2E_ROOT ?? "", "project-added-through-ui");
     execFileSync("git", ["clone", E2E.fixtureRepo, source], { stdio: "pipe" });
-    await page.goto("/prototype?demo=1");
+    await page.goto("/prototype");
     await page.locator(".rw-sidebar").getByRole("button", { name: "Configurações", exact: true }).click();
     await page.getByRole("button", { name: "Projetos", exact: true }).click();
     await page.getByLabel("Repositório do projeto").fill(source);
     await page.getByRole("button", { name: "Adicionar projeto", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Projeto adicionado");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.getByRole("button", { name: "Interface", exact: true }).click();
-    await page.getByRole("radio", { name: /Consultar servidor/ }).click();
     await page.getByRole("button", { name: "Escolher projeto", exact: true }).click();
     await page.getByRole("button", { name: /servidor\/project-added-through-ui/ }).click();
     await page.getByLabel("Engine da sessão", { exact: true }).selectOption("claude-code");

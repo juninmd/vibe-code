@@ -13,6 +13,8 @@ describe("agentProcessEnv", () => {
       PATH: "/bin",
       HOME: "/home/x",
       VIBE_CODE_API_KEY: "server-api-key",
+      VIBE_CODE_CREDENTIAL_KEY: "credential-key",
+      VIBE_CODE_CREDENTIAL_KEYS: '{"v1":"old"}',
       GITHUB_OAUTH_CLIENT_SECRET: "oauth",
       LITELLM_MASTER_KEY: "master",
       DATABASE_URL: "postgres://u:p@h/db",
@@ -37,6 +39,8 @@ describe("agentProcessEnv", () => {
       ].sort()
     );
     expect(isServerOnlyEnv("LITELLM_MASTER_KEY", {})).toBe(true);
+    expect(isServerOnlyEnv("VIBE_CODE_CREDENTIAL_KEY", {})).toBe(true);
+    expect(isServerOnlyEnv("VIBE_CODE_CREDENTIAL_KEYS", {})).toBe(true);
     expect(isServerOnlyEnv("OPENAI_API_KEY", {})).toBe(false);
   });
 });

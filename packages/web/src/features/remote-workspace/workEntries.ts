@@ -1,3 +1,5 @@
+import type { RunToolItem } from "@vibe-code/shared";
+
 // Splits harness tool chatter out of assistant prose (idea from T3 Code's WorkLog, MIT).
 export type WorkKind = "read" | "edit" | "command" | "search" | "web" | "think" | "other";
 export interface WorkEntry {
@@ -115,4 +117,80 @@ export function summarizeWork(entries: WorkEntry[]): string {
       return `${n} ${names[kind][n === 1 ? 0 : 1]}`;
     })
     .join(" · ");
+}
+
+const KIND_BY_ITEM: Partial<Record<RunToolItem["kind"], WorkKind>> = {
+  command: "command",
+  file_change: "edit",
+  file_read: "read",
+  file_search: "search",
+  web: "web",
+};
+
+/**
+ * Same count is not enough: one false and one dropped text entry cancel out and shift every
+ * later pair. Each pair must also agree on kind, or the whole run keeps its text entries.
+ */
+function pairsAgree(entries: WorkEntry[] | undefined, items: RunToolItem[]): boolean {
+  if (!entries || entries.length !== items.length) return false;
+  return entries.every((entry, index) => {
+    const typed = KIND_BY_ITEM[items[index].kind];
+    return typed ? entry.kind === typed : entry.kind === "other";
+  });
+}
+
+/**
+ * Enriches the regex-parsed work entries with the typed tool calls stored for their run.
+ * Both list the same calls in order, so they are paired only when a run's counts agree;
+ * anything else keeps the text-derived entries untouched.
+ */
+export function applyToolItems(
+  bubbles: Array<{ id: string; runId?: string; segments: Segment[] }>,
+  toolItems: RunToolItem[]
+): Map<string, Segment[]> {
+  const itemsByRun = new Map<string, RunToolItem[]>();
+  for (const item of toolItems) {
+    const list = itemsByRun.get(item.runId) ?? [];
+    list.push(item);
+    itemsByRun.set(item.runId, list);
+  }
+  const entriesByRun = new Map<string, WorkEntry[]>();
+  for (const bubble of bubbles) {
+    if (!bubble.runId) continue;
+    const list = entriesByRun.get(bubble.runId) ?? [];
+    for (const segment of bubble.segments) {
+      if (segment.type === "work") list.push(...segment.entries.filter((e) => e.kind !== "think"));
+    }
+    entriesByRun.set(bubble.runId, list);
+  }
+  const out = new Map<string, Segment[]>();
+  const cursor = new Map<string, number>();
+  for (const bubble of bubbles) {
+    const runId = bubble.runId;
+    const items = runId ? itemsByRun.get(runId) : undefined;
+    if (!runId || !items || !pairsAgree(entriesByRun.get(runId), items)) continue;
+    out.set(
+      bubble.id,
+      bubble.segments.map((segment) =>
+        segment.type !== "work"
+          ? segment
+          : {
+              type: "work",
+              entries: segment.entries.map((entry) => {
+                if (entry.kind === "think") return entry;
+                const index = cursor.get(runId) ?? 0;
+                cursor.set(runId, index + 1);
+                const item = items[index];
+                const failed = item.status === "failed" || item.status === "interrupted";
+                return {
+                  ...entry,
+                  kind: KIND_BY_ITEM[item.kind] ?? entry.kind,
+                  failed: failed || undefined,
+                };
+              }),
+            }
+      )
+    );
+  }
+  return out;
 }

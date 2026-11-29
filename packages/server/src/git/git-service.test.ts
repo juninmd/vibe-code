@@ -25,6 +25,8 @@ describe("GitService.gitEnv", () => {
     expect(env.GIT_CONFIG_VALUE_0).toBe("*");
     expect(env.GIT_TERMINAL_PROMPT).toBe("0");
     expect(env.HOME).toBe("/home/test");
+    // User-supplied repository URLs must not reach command-executing transports.
+    expect(env.GIT_ALLOW_PROTOCOL).toBe("https:http:ssh:git:file");
   });
 
   it("preserves existing config and appends safe.directory", () => {

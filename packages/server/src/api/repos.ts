@@ -318,9 +318,17 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
     return c.json({ data: { deleted, skipped } });
   });
 
-  router.delete("/:id", (c) => {
+  router.delete("/:id", async (c) => {
     const repo = db.repos.getById(c.req.param("id"));
     if (!repo) return c.json({ error: "not_found", message: "Repository not found" }, 404);
+    const access = await resolveAccessContext(c, db);
+    if (!access.ok || !access.context) {
+      const error = access.error;
+      if (error) return c.json(asForbiddenResponse(error), error.status);
+      return c.json({ error: "unauthorized", message: "Access denied" }, 403);
+    }
+    const decision = enforceRepoAccess(db, access.context, repo.id);
+    if (decision) return c.json(asForbiddenResponse(decision), decision.status);
 
     const runningTask = db.tasks.list(repo.id).find((task) => task.status === "in_progress");
     if (runningTask) {

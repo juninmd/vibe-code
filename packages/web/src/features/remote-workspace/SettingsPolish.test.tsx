@@ -132,6 +132,21 @@ beforeEach(() => {
   api.repos.branches.mockResolvedValue(["main"]);
 });
 
+function openUnifiedSession() {
+  window.history.replaceState(null, "", "/?session=unified");
+  api.repos.list.mockResolvedValue([{ id: "repo-1", name: "vibe-code", defaultBranch: "main" }]);
+  api.tasks.list.mockResolvedValue([
+    {
+      id: "unified",
+      repoId: "repo-1",
+      title: "Unified",
+      description: "",
+      status: "review",
+      tags: ["remote-session"],
+    },
+  ]);
+}
+
 describe("Settings & header UX polish", () => {
   it("shows Configurada badges only for saved LLM credentials", async () => {
     api.settings.get.mockResolvedValue({
@@ -153,13 +168,12 @@ describe("Settings & header UX polish", () => {
         <ManagementViews
           page="settings"
           settingsSection="providers"
-          workspace={{ server: true } as ReturnType<typeof useRemoteWorkspace>}
+          workspace={{} as ReturnType<typeof useRemoteWorkspace>}
           compact={false}
           setCompact={vi.fn()}
           inspector={true}
           setInspector={vi.fn()}
           onPage={vi.fn()}
-          onSource={vi.fn()}
         />
       </QueryClientProvider>
     );
@@ -211,7 +225,7 @@ describe("Settings & header UX polish", () => {
   });
 
   it("ignores consumed, composing and repeated palette shortcuts", () => {
-    window.history.replaceState(null, "", "/?demo=1");
+    openUnifiedSession();
     render(
       <QueryClientProvider client={makeClient()}>
         <ThemeProvider>
@@ -238,8 +252,8 @@ describe("Settings & header UX polish", () => {
     expect(screen.getByPlaceholderText(palette)).toBeInTheDocument();
   });
 
-  it("keeps the saved draft while browsing previous prompts", () => {
-    window.history.replaceState(null, "", "/?demo=1");
+  it("keeps the saved draft while browsing previous prompts", async () => {
+    openUnifiedSession();
     localStorage.setItem("rw-drafts", '{"unified":"unsent draft"}');
     localStorage.setItem("rw-prompt-history", '["previous prompt"]');
     try {
@@ -250,6 +264,7 @@ describe("Settings & header UX polish", () => {
           </ThemeProvider>
         </QueryClientProvider>
       );
+      await screen.findByRole("heading", { name: "Unified" });
       const composer = screen.getByRole("textbox", { name: "Mensagem para o agente" });
       expect(composer).toHaveValue("unsent draft");
       fireEvent.keyDown(composer, { key: "ArrowUp", isComposing: true });
@@ -273,7 +288,7 @@ describe("Settings & header UX polish", () => {
   });
 
   it("hides the context panel toggle button on Settings and management views", async () => {
-    window.history.replaceState(null, "", "/?demo=1");
+    openUnifiedSession();
     api.settings.get.mockResolvedValue({
       github: { tokenSet: false },
       apiKeys: {

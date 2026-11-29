@@ -22,7 +22,6 @@ export function SettingsPage({
   setCompact,
   inspector,
   setInspector,
-  onSource,
   initialSection,
   connectResult,
 }: {
@@ -33,12 +32,9 @@ export function SettingsPage({
   setCompact: (value: boolean) => void;
   inspector: boolean;
   setInspector: (value: boolean) => void;
-  onSource: (source: "demo" | "server") => void;
 }) {
-  const [section, setSection] = useState(() =>
-    normalizeSection(initialSection, Boolean(workspace.server))
-  );
-  const goto = (id: string) => setSection(normalizeSection(id, Boolean(workspace.server)));
+  const [section, setSection] = useState(() => normalizeSection(initialSection));
+  const goto = (id: string) => setSection(normalizeSection(id));
   const current = SETTINGS_SECTIONS.find((item) => item.id === section);
   return (
     <div className="rw-settings-layout">
@@ -70,12 +66,10 @@ export function SettingsPage({
         {section === "projects" && <ProjectsSection workspace={workspace} />}
         {section === "interface" && (
           <InterfaceSection
-            server={Boolean(workspace.server)}
             compact={compact}
             setCompact={setCompact}
             inspector={inspector}
             setInspector={setInspector}
-            onSource={onSource}
           />
         )}
       </div>

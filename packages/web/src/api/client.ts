@@ -28,6 +28,7 @@ import type {
   RemoteRepo,
   Repository,
   RepositoryIssue,
+  RunToolItem,
   RuntimeOverview,
   SessionBoardResponse,
   SessionSource,
@@ -314,6 +315,7 @@ export const api = {
     list: () => request<Project[]>("/projects"),
     create: (data: { name: string; description?: string; repoIds?: string[] }) =>
       request<Project>("/projects", { method: "POST", body: JSON.stringify(data) }),
+    remove: (id: string) => request<{ ok: boolean }>(`/projects/${id}`, { method: "DELETE" }),
     addRepo: (id: string, repoId: string) =>
       request<Project>(`/projects/${id}/repos`, {
         method: "POST",
@@ -520,6 +522,9 @@ export const api = {
 
   runs: {
     logs: (id: string) => request<AgentLog[]>(`/runs/${id}/logs`),
+    /** One page of a run's typed tool calls, after the given item id. */
+    toolItems: (id: string, after = 0, limit = 200) =>
+      request<RunToolItem[]>(`/runs/${id}/tool-items?after=${after}&limit=${limit}`),
   },
 
   runtimes: {

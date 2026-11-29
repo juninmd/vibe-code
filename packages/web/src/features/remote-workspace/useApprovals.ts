@@ -7,14 +7,13 @@ import type { Session } from "./model";
 const NONE: ToolApproval[] = [];
 
 /** Polls the pending tool calls of supervised sessions that are running (at most a few). */
-export function useApprovals(sessions: Session[], enabled: boolean) {
+export function useApprovals(sessions: Session[]) {
   const client = useQueryClient();
   const watched = sessions.filter((s) => s.supervised && s.status === "working");
   const results = useQueries({
     queries: watched.map((session) => ({
       queryKey: ["tool-approvals", session.id],
       queryFn: () => api.tasks.approvals(session.id),
-      enabled,
       refetchInterval: 1_500,
       retry: false,
     })),
