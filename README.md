@@ -31,8 +31,7 @@ The default interface at **`/`** is the unified remote workspace: projects,
 sessions, conversational turns, harness terminal and changes share one shell.
 Skills, GitHub plugins (including bulk skill imports), agents and settings open
 inline. Models and effort come from the installed harness. Authentication remains
-required on protected deployments. `/prototype` is an alias; `?demo=1` enables
-explicit sample sessions. The old control panel (`/legacy`) was removed; its
+required on protected deployments. `/prototype` is an alias. The old control panel (`/legacy`) was removed; its
 Board, Terminals and 3D Office live in the workspace sidebar.
 See [the remote workspace guide](docs/unified-remote-prototype.md).
 
@@ -630,7 +629,7 @@ in [docs/remote-control.md](docs/remote-control.md).
 
 ### Tour
 
-Prints reais de cada tela, no desktop (1440×900) e no celular (390×844). Conversa, alterações e terminal usam o modo `?demo=1`.
+Prints reais de cada tela, no desktop (1440×900) e no celular (390×844). Parte das capturas mostra dados de exemplo de uma versão anterior.
 
 | Tela | Desktop | Celular |
 |---|---|---|

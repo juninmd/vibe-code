@@ -1,3 +1,6 @@
+# Cópia de referência. A produção é sincronizada pelo ArgoCD a partir de
+# juninmd/app-charts (path vibe-code), via root-app — mudanças aqui não chegam
+# ao cluster; altere lá e o ImageUpdater cuida do rollout da imagem.
 apiVersion: v1
 kind: Namespace
 metadata:
