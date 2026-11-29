@@ -655,6 +655,11 @@ export async function executeAgent(
     if (isRemoteSession) db.tasks.updateField(task.id, "branch_name", branch);
     setRunPhase("worktree_ready");
 
+    await ensureGitignoreEntry(wtPath, "opencode.json");
+    // Prepared dependencies and harness context are temporary: outside Git.
+    await ensureGitignoreEntry(wtPath, "node_modules/");
+    await ensureGitignoreEntry(wtPath, ".vibe-code/");
+
     if (!reusableWorkspacePath) {
       // Auto-install dependencies when the repo pins them with a lockfile.
       await autoInstallDependencies(wtPath, sysLog, barePath);
@@ -672,13 +677,7 @@ export async function executeAgent(
           sysLog(baseline.details);
         }
       }
-
-      // Ensure opencode.json won't pollute git history
     }
-    await ensureGitignoreEntry(wtPath, "opencode.json");
-    // Prepared dependencies and harness context are temporary: outside Git.
-    await ensureGitignoreEntry(wtPath, "node_modules/");
-    await ensureGitignoreEntry(wtPath, ".vibe-code/");
 
     // Generate a per-run virtual key in LiteLLM when enabled.
     // When disabled, engines use native API keys from the environment.
