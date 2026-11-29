@@ -42,4 +42,36 @@ describe("legacy provider key", () => {
     expect(migrateLegacyProviderKey(db)).toEqual({ migrated: 0, kept: true });
     expect(db.settings.get("opencode_go_api_key")).toBe("oc_sk_legacy");
   });
+
+  it("reads the global row in per-user mode, when no actor is signed in at boot", () => {
+    const previous = {
+      id: process.env.GITHUB_OAUTH_CLIENT_ID,
+      secret: process.env.GITHUB_OAUTH_CLIENT_SECRET,
+    };
+    process.env.GITHUB_OAUTH_CLIENT_ID = "test-id";
+    process.env.GITHUB_OAUTH_CLIENT_SECRET = "test-secret";
+    try {
+      const db = createDb(":memory:");
+      const { accountId } = seed(db);
+      db.raw
+        .prepare("INSERT INTO settings (key, value) VALUES (?, ?)")
+        .run("opencode_go_api_key", "oc_sk_legacy");
+      const keys = key();
+
+      expect(migrateLegacyProviderKey(db, keys)).toEqual({ migrated: 1, kept: false });
+      expect(
+        db.raw
+          .query<{ value: string }, []>(
+            "SELECT value FROM settings WHERE key = 'opencode_go_api_key'"
+          )
+          .get()
+      ).toBeNull();
+      expect(readAccountCredential(db, accountId, "opencode_go", keys)).toBe("oc_sk_legacy");
+    } finally {
+      if (previous.id === undefined) delete process.env.GITHUB_OAUTH_CLIENT_ID;
+      else process.env.GITHUB_OAUTH_CLIENT_ID = previous.id;
+      if (previous.secret === undefined) delete process.env.GITHUB_OAUTH_CLIENT_SECRET;
+      else process.env.GITHUB_OAUTH_CLIENT_SECRET = previous.secret;
+    }
+  });
 });
