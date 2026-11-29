@@ -3,7 +3,13 @@ import { join } from "node:path";
 import { REMOTE_SESSION_TAG, type Task } from "@vibe-code/shared";
 import type { Db } from "../../db";
 import type { GitService } from "../../git/git-service";
-import { consumeGrant, findActiveGrant } from "../../security/pr-grants";
+import {
+  consumeGrant,
+  findActiveGrant,
+  grantPr,
+  type PrGrantRow,
+  revokeGrant,
+} from "../../security/pr-grants";
 import type { BroadcastHub } from "../../ws/broadcast";
 import { prEvidenceSection } from "./pr-evidence";
 
@@ -41,6 +47,53 @@ export function remoteSessionTitle(task: Pick<Task, "title" | "description">): s
       .map((l) => l.replace(/^[#>*\-\s]+/, "").trim())
       .find((l) => l.length > 0) ?? task.title;
   return line.length > 72 ? `${line.slice(0, 69).trimEnd()}...` : line;
+}
+
+/**
+ * Whether the turn that just finished should publish without a second click:
+ * a conversational session whose latest run completed and whose user asked for
+ * the PR in the conversation (an `explicit_command` grant bound to this branch
+ * pair). Returns null for anything else, including agent output without a grant.
+ */
+export function findRequestedPullRequest(
+  db: Db,
+  taskId: string,
+  runId: string
+): { task: Task; grant: PrGrantRow; targetBranch: string } | null {
+  const task = db.tasks.getById(taskId);
+  if (!task?.tags.includes(REMOTE_SESSION_TAG) || !task.branchName) return null;
+  if (db.runs.getById(runId)?.status !== "completed") return null;
+  const repo = db.repos.getById(task.repoId);
+  if (!repo) return null;
+  const targetBranch = task.prTargetBranch || task.baseBranch || repo.defaultBranch;
+  let grant = findActiveGrant(db, taskId, {
+    repoId: repo.id,
+    headBranch: task.branchName,
+    targetBranch,
+  });
+  // The first message of a session can ask for the PR before the turn creates
+  // the branch, so it is recorded as pending (`head_branch = ""`). Bind it to
+  // the branch that now exists instead of dropping the request; an exact grant
+  // supersedes the pending one.
+  const pending = findActiveGrant(db, taskId, {
+    repoId: repo.id,
+    headBranch: "",
+    targetBranch,
+  });
+  if (pending) {
+    revokeGrant(db, pending.id, "branch_created");
+    if (!grant)
+      grant = grantPr(db, {
+        taskId,
+        accountId: pending.account_id,
+        source: pending.source,
+        turnId: pending.turn_id,
+        repoId: repo.id,
+        headBranch: task.branchName,
+        targetBranch,
+      });
+  }
+  return grant ? { task, grant, targetBranch } : null;
 }
 
 /**

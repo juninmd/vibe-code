@@ -11,6 +11,7 @@ import {
   openCodeV2,
   parseClaudeCatalog,
   parseOpenCodeCatalog,
+  parseOpenCodeModelList,
   prepareOpenCodeSession,
   verifySessionWorkspace,
 } from "./model-catalog";
@@ -392,6 +393,123 @@ describe("harness model and effort contract", () => {
         isTesting = false;
         mockSpawn.mockRestore();
       }
+    });
+
+    test("opencode with v2 falls back to the CLI list when /api/model is empty", async () => {
+      let isTesting = true;
+      let catalogCalls = 0;
+      const mockSpawn = spyOn(Bun, "spawn").mockImplementation((args: any) => {
+        if (!isTesting)
+          return {
+            stdout: new Blob([]).stream(),
+            stderr: new Blob([]).stream(),
+            exited: Promise.resolve(0),
+          } as any;
+        if (args.includes("--version")) {
+          return {
+            stdout: new Blob(["v2.4.2"]).stream(),
+            stderr: new Blob([]).stream(),
+            exited: Promise.resolve(0),
+          } as any;
+        }
+        // The background server answers before its providers load.
+        if (args.includes("/api/model")) {
+          catalogCalls += 1;
+          return {
+            stdout: new Blob([JSON.stringify({ data: [] })]).stream(),
+            stderr: new Blob([]).stream(),
+            exited: Promise.resolve(0),
+          } as any;
+        }
+        if (args[1] === "models") {
+          return {
+            stdout: new Blob([
+              "opencode-go/glm-5.3\nopencode-go/glm-5.3\ngoogle/gemini-4-neon\n",
+            ]).stream(),
+            stderr: new Blob([]).stream(),
+            exited: Promise.resolve(0),
+          } as any;
+        }
+        return {
+          stdout: new Blob([]).stream(),
+          stderr: new Blob([]).stream(),
+          exited: Promise.resolve(0),
+        } as any;
+      });
+
+      const registryMock = { listModels: async () => [] } as any;
+      try {
+        const models = await harnessModels("opencode", registryMock);
+        expect(catalogCalls).toBe(2);
+        expect(models).toEqual([
+          { id: "opencode-go/glm-5.3", name: "opencode-go/glm-5.3", efforts: [] },
+          { id: "google/gemini-4-neon", name: "google/gemini-4-neon", efforts: [] },
+        ]);
+      } finally {
+        isTesting = false;
+        mockSpawn.mockRestore();
+      }
+    });
+
+    test("opencode with v2 falls back to the CLI list when /api/model fails", async () => {
+      let isTesting = true;
+      const mockSpawn = spyOn(Bun, "spawn").mockImplementation((args: any) => {
+        if (!isTesting)
+          return {
+            stdout: new Blob([]).stream(),
+            stderr: new Blob([]).stream(),
+            exited: Promise.resolve(0),
+          } as any;
+        if (args.includes("--version")) {
+          return {
+            stdout: new Blob(["v2.4.2"]).stream(),
+            stderr: new Blob([]).stream(),
+            exited: Promise.resolve(0),
+          } as any;
+        }
+        if (args.includes("/api/model")) {
+          return {
+            stdout: new Blob([]).stream(),
+            stderr: new Blob(["route not found"]).stream(),
+            exited: Promise.resolve(1),
+          } as any;
+        }
+        if (args[1] === "models") {
+          return {
+            stdout: new Blob(["opencode-go/deepseek-v4.1-flash\n"]).stream(),
+            stderr: new Blob([]).stream(),
+            exited: Promise.resolve(0),
+          } as any;
+        }
+        return {
+          stdout: new Blob([]).stream(),
+          stderr: new Blob([]).stream(),
+          exited: Promise.resolve(0),
+        } as any;
+      });
+
+      const registryMock = { listModels: async () => [] } as any;
+      try {
+        const models = await harnessModels("opencode", registryMock);
+        expect(models).toEqual([
+          {
+            id: "opencode-go/deepseek-v4.1-flash",
+            name: "opencode-go/deepseek-v4.1-flash",
+            efforts: [],
+          },
+        ]);
+      } finally {
+        isTesting = false;
+        mockSpawn.mockRestore();
+      }
+    });
+
+    test("parses the model list only for provider/model lines and drops duplicates", () => {
+      expect(parseOpenCodeModelList("a/one\n\n  b/two  \nno-slash\nc/three\nb/two\n")).toEqual([
+        { id: "a/one", name: "a/one", efforts: [] },
+        { id: "b/two", name: "b/two", efforts: [] },
+        { id: "c/three", name: "c/three", efforts: [] },
+      ]);
     });
 
     test("claude-code uses process.env.VIBE_CLAUDE_CODE_MODELS", async () => {

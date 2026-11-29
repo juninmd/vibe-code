@@ -753,8 +753,9 @@ export function createTasksRouter(
     }
     const switchingEngine = nextEngine !== task.engine;
     // An explicit order in the person's message authorizes the PR; ambiguous
-    // text does not. Agent output never reaches this path.
-    if (detectExplicitPrRequest(parsed.data.message) && task.branchName) {
+    // text does not. Agent output never reaches this path. The branch may not
+    // exist yet on the first turn, so an empty head branch means "pending".
+    if (detectExplicitPrRequest(parsed.data.message)) {
       const repo = db.repos.getById(task.repoId);
       if (repo) {
         grantPr(db, {
@@ -763,7 +764,7 @@ export function createTasksRouter(
           source: "explicit_command",
           turnId: db.runs.listByTask(id)[0]?.id ?? null,
           repoId: repo.id,
-          headBranch: task.branchName,
+          headBranch: task.branchName ?? "",
           targetBranch: task.prTargetBranch || task.baseBranch || repo.defaultBranch,
         });
       }

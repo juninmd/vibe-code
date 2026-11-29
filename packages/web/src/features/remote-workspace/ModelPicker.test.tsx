@@ -1,0 +1,156 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { HarnessModel } from "@vibe-code/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { filterModels, groupModels, ModelPicker } from "./ModelPicker";
+
+const models: HarnessModel[] = [
+  { id: "google/gemini-4-neon", name: "google/gemini-4-neon", efforts: [] },
+  { id: "opencode-go/glm-5.3", name: "opencode-go/glm-5.3", efforts: ["high", "low"] },
+  { id: "opencode-go/deepseek-v4.1-flash", name: "DeepSeek 4.1 Flash", efforts: [] },
+  { id: "litellm/cloud/auto", name: "litellm/cloud/auto", efforts: [] },
+];
+
+function setup(value = "", onChange = vi.fn()) {
+  render(
+    <ModelPicker
+      value={value}
+      models={models}
+      onChange={onChange}
+      defaultLabel="Modelo padrão"
+      ariaLabel="Modelo da sessão"
+    />
+  );
+  return { onChange };
+}
+
+function openPicker() {
+  fireEvent.click(screen.getByRole("button", { name: "Modelo da sessão" }));
+  return screen.getByRole("combobox", { name: "Pesquisar modelo da sessão" });
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("filterModels", () => {
+  it("matches provider and model with independent tokens", () => {
+    expect(filterModels(models, "go glm").map((model) => model.id)).toEqual([
+      "opencode-go/glm-5.3",
+    ]);
+    expect(filterModels(models, "litellm").map((model) => model.id)).toEqual([
+      "litellm/cloud/auto",
+    ]);
+  });
+
+  it("matches the display name and ignores accents and case", () => {
+    expect(filterModels(models, "DEEPSEEK").map((model) => model.id)).toEqual([
+      "opencode-go/deepseek-v4.1-flash",
+    ]);
+    expect(filterModels([{ id: "x/áudio", name: "Áudio", efforts: [] }], "audio")).toHaveLength(1);
+  });
+
+  it("returns every model for an empty query", () => {
+    expect(filterModels(models, "  ")).toBe(models);
+  });
+});
+
+describe("groupModels", () => {
+  it("puts the first-party providers first and keeps CLI order inside a group", () => {
+    expect(groupModels(models).map(([provider]) => provider)).toEqual([
+      "opencode-go",
+      "litellm",
+      "google",
+    ]);
+    expect(groupModels(models)[0][1].map((model) => model.id)).toEqual([
+      "opencode-go/glm-5.3",
+      "opencode-go/deepseek-v4.1-flash",
+    ]);
+  });
+});
+
+describe("ModelPicker", () => {
+  it("opens with a search field and every model grouped by provider", () => {
+    setup();
+    openPicker();
+    expect(screen.getByRole("option", { name: "Modelo padrão" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: /glm-5\.3/ })).toBeTruthy();
+    expect(screen.getAllByRole("option")).toHaveLength(models.length + 1);
+    expect(screen.getByText("google")).toBeTruthy();
+    // Efforts are surfaced as a hint on the option.
+    expect(screen.getByText("high, low")).toBeTruthy();
+  });
+
+  it("filters while typing and selects the clicked model", () => {
+    const { onChange } = setup();
+    const search = openPicker();
+    fireEvent.change(search, { target: { value: "glm" } });
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    expect(screen.queryByText("google/gemini-4-neon")).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: /glm-5\.3/ }));
+    expect(onChange).toHaveBeenCalledWith("opencode-go/glm-5.3");
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
+  it("selects with the keyboard and closes on Escape without changing", () => {
+    const { onChange } = setup();
+    const search = openPicker();
+    fireEvent.change(search, { target: { value: "glm" } });
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledWith("opencode-go/glm-5.3");
+
+    onChange.mockClear();
+    const reopened = openPicker();
+    fireEvent.keyDown(reopened, { key: "Escape" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the harness default", () => {
+    const { onChange } = setup("opencode-go/glm-5.3");
+    openPicker();
+    fireEvent.click(screen.getByRole("option", { name: "Modelo padrão" }));
+    expect(onChange).toHaveBeenCalledWith("");
+  });
+
+  it("explains an empty result instead of showing a blank list", () => {
+    setup();
+    fireEvent.change(openPicker(), { target: { value: "nao-existe" } });
+    expect(screen.getByText(/Nenhum modelo encontrado/)).toBeTruthy();
+    expect(screen.getByText("0 de 4 modelos")).toBeTruthy();
+  });
+
+  it("shows the current model and flags one that left the catalog", () => {
+    const { unmount } = render(
+      <ModelPicker
+        value="old/model"
+        models={models}
+        onChange={vi.fn()}
+        defaultLabel="Modelo padrão"
+        ariaLabel="Modelo da sessão"
+      />
+    );
+    expect(screen.getByRole("button", { name: "Modelo da sessão" }).textContent).toContain(
+      "old/model (indisponível agora)"
+    );
+    unmount();
+  });
+
+  it("refreshes the catalog from the footer", () => {
+    const onRefresh = vi.fn();
+    render(
+      <ModelPicker
+        value=""
+        models={models}
+        onChange={vi.fn()}
+        defaultLabel="Modelo padrão"
+        ariaLabel="Modelo da sessão"
+        onRefresh={onRefresh}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Modelo da sessão" }));
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar lista" }));
+    expect(onRefresh).toHaveBeenCalled();
+  });
+});
