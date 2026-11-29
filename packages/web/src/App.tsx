@@ -5,22 +5,8 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoginScreen } from "./features/auth/LoginScreen";
 
 const RemoteWorkspace = lazy(() => import("./features/remote-workspace/RemoteWorkspace"));
-const Prototype = lazy(() => import("./features/cc-prototype/Prototype"));
-
-/** Static design prototype with sample data only; it never calls the API, so it needs no session. */
-const isPrototypeRoute = () => window.location.pathname.replace(/\/+$/, "") === "/prototipo";
 
 export default function App() {
-  return isPrototypeRoute() ? (
-    <Suspense fallback={null}>
-      <Prototype />
-    </Suspense>
-  ) : (
-    <AuthenticatedApp />
-  );
-}
-
-function AuthenticatedApp() {
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
