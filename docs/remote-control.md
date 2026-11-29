@@ -180,7 +180,10 @@ Models come from the gateway's `/v1/models`, plus the optional fixed list
   Settings opens a search field. Type to filter by provider, id or display name
   (several terms work: `go glm`), move with ↑/↓, confirm with Enter and dismiss
   with Esc; the list is grouped by provider, OpenCode Go first, and has a
-  **Atualizar lista** action when the harness catalog changed.
+  **Atualizar lista** action when the harness catalog changed. Each group and
+  option says what it costs: `opencode-go/*` is the subscription, `opencode/*`
+  without `-free` spends Zen credits, and `litellm/*` needs the gateway key —
+  without that key the LiteLLM models are not offered at all.
 - **Per project:** pick a harness and model on the new-session composer and tap
   **Definir padrão**. New sessions in that project start with it (stored on the
   repository as `default_engine` / `default_model`, `PATCH /api/repos/:id`). The

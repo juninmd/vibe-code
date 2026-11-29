@@ -383,7 +383,9 @@
 .rw-model-clear { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 4px; color: var(--rw-muted); }
 .rw-model-clear:hover { background: var(--rw-hover); color: var(--rw-text); }
 .rw-model-list { flex: 1; min-height: 0; margin: 0; padding: 4px; overflow-y: auto; }
-.rw-model-group-label { padding: 7px 8px 3px; color: var(--rw-faint); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+.rw-model-group-label { display: flex; justify-content: space-between; gap: 8px; padding: 7px 8px 3px; color: var(--rw-faint); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+.rw-model-group-label > span { color: var(--rw-muted); letter-spacing: 0; text-transform: none; }
+.rw-model-option small + small { margin-left: 0; color: var(--rw-muted); }
 .rw-model-option { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--rw-secondary); font-size: 12px; text-align: left; cursor: pointer; }
 .rw-model-option:hover, .rw-model-option.is-active { background: var(--rw-hover); color: var(--rw-text); }
 .rw-model-option.is-selected { color: var(--rw-accent); }

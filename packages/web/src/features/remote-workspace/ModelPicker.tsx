@@ -19,6 +19,26 @@ export function modelProvider(id: string): string {
   return separator === -1 ? id : id.slice(0, separator);
 }
 
+/**
+ * What a provider costs, in the words the picker shows. OpenCode Go is the
+ * subscription (`opencode-go/*`); Zen `opencode/*` models without a `-free`
+ * suffix bill pay-as-you-go credits, which is the trap that makes a turn fail
+ * with "Insufficient balance" right after the model is chosen.
+ */
+export function providerNote(provider: string): string | null {
+  if (provider === "opencode-go") return "assinatura";
+  if (provider === "opencode") return "zen";
+  if (provider === "litellm") return "gateway";
+  return null;
+}
+
+export function modelNote(id: string): string | null {
+  const provider = modelProvider(id);
+  if (provider === "opencode-go") return "assinatura";
+  if (provider === "opencode") return id.endsWith("-free") ? "grátis" : "créditos";
+  return null;
+}
+
 function normalize(value: string): string {
   return value
     .normalize("NFD")
@@ -264,7 +284,14 @@ export function ModelPicker({
             </div>
             {groups.map(([provider, items]) => (
               <div key={provider}>
-                <div className="rw-model-group-label">{provider}</div>
+                <div className="rw-model-group-label">
+                  {provider}
+                  {providerNote(provider) && (
+                    <span title="opencode-go usa a sua assinatura; modelos opencode sem “-free” gastam créditos Zen">
+                      {providerNote(provider)}
+                    </span>
+                  )}
+                </div>
                 <div role="group" aria-label={provider}>
                   {items.map((model) => {
                     const index = entries.findIndex(
@@ -283,6 +310,7 @@ export function ModelPicker({
                         >
                           <span className="rw-model-option-id">{model.name}</span>
                           {model.efforts.length > 0 && <small>{model.efforts.join(", ")}</small>}
+                          {modelNote(model.id) && <small>{modelNote(model.id)}</small>}
                         </button>
                       </div>
                     );

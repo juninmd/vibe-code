@@ -1,7 +1,7 @@
 import { realpath } from "node:fs/promises";
 import type { HarnessModel } from "@vibe-code/shared";
 import { resolveOpencodeBinary } from "../agents/engines/opencode";
-import { openCodeProviderLaunch } from "../agents/opencode-providers";
+import { LITELLM_PROVIDER_ID, openCodeProviderLaunch } from "../agents/opencode-providers";
 import type { EngineRegistry } from "../agents/registry";
 import { killProcessTree } from "../utils/process-tree";
 import { readManagedState, writeManagedState } from "./managed-state";
@@ -130,23 +130,35 @@ export async function harnessModels(
     // Same providers as the runs: OpenCode Go key + LiteLLM gateway models.
     const providers = await openCodeProviderLaunch({ discoverModels: true }).catch(() => null);
     const env = providers?.env ?? {};
-    if (await openCodeV2()) return openCodeV2Catalog(env);
-    // V1 verbose output consists of a model id followed by a JSON block.
-    const verbose = await harnessCli(
-      [resolveOpencodeBinary(), "models", "--verbose"],
-      undefined,
-      env
-    );
-    const models: HarnessModel[] = [];
-    for (const match of verbose.matchAll(/^([^\s{}]+\/[^\s{}]+)\r?\n(\{[\s\S]*?^\})/gm)) {
-      const model = JSON.parse(match[2]) as { name?: string; variants?: Record<string, unknown> };
-      models.push({
-        id: match[1],
-        name: model.name ?? match[1],
-        efforts: Object.keys(model.variants ?? {}),
-      });
-    }
-    if (models.length) return models;
+    const catalog = await (async () => {
+      if (await openCodeV2()) return openCodeV2Catalog(env);
+      // V1 verbose output consists of a model id followed by a JSON block.
+      const verbose = await harnessCli(
+        [resolveOpencodeBinary(), "models", "--verbose"],
+        undefined,
+        env
+      );
+      const models: HarnessModel[] = [];
+      for (const match of verbose.matchAll(/^([^\s{}]+\/[^\s{}]+)\r?\n(\{[\s\S]*?^\})/gm)) {
+        const model = JSON.parse(match[2]) as {
+          name?: string;
+          variants?: Record<string, unknown>;
+        };
+        models.push({
+          id: match[1],
+          name: model.name ?? match[1],
+          efforts: Object.keys(model.variants ?? {}),
+        });
+      }
+      return models;
+    })();
+    if (catalog.length === 0) return catalog;
+    // Without a LiteLLM key the overlay does not declare the provider and the
+    // run fails with "gateway has no API key"; do not offer those models.
+    const declared = providers?.config.provider as Record<string, unknown> | undefined;
+    return declared?.[LITELLM_PROVIDER_ID]
+      ? catalog
+      : catalog.filter((model) => !model.id.startsWith(`${LITELLM_PROVIDER_ID}/`));
   }
   if (name === "claude-code") {
     const help = await harnessCli(["claude", "--help"]);

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { HarnessModel } from "@vibe-code/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { filterModels, groupModels, ModelPicker } from "./ModelPicker";
+import { filterModels, groupModels, ModelPicker, modelNote, providerNote } from "./ModelPicker";
 
 const models: HarnessModel[] = [
   { id: "google/gemini-4-neon", name: "google/gemini-4-neon", efforts: [] },
@@ -66,6 +66,37 @@ describe("groupModels", () => {
       "opencode-go/glm-5.3",
       "opencode-go/deepseek-v4.1-flash",
     ]);
+  });
+});
+
+describe("provider cost notes", () => {
+  it("separates the OpenCode Go subscription from paid Zen credits", () => {
+    expect(providerNote("opencode-go")).toBe("assinatura");
+    expect(providerNote("opencode")).toBe("zen");
+    expect(providerNote("litellm")).toBe("gateway");
+    expect(providerNote("google")).toBeNull();
+    expect(modelNote("opencode-go/deepseek-v4.1-flash")).toBe("assinatura");
+    expect(modelNote("opencode/deepseek-v4.1-flash-free")).toBe("grátis");
+    expect(modelNote("opencode/deepseek-v4.1-flash")).toBe("créditos");
+  });
+
+  it("shows the note next to each option", () => {
+    render(
+      <ModelPicker
+        value=""
+        models={[
+          { id: "opencode/deepseek-v4.1-flash", name: "deepseek-v4.1-flash", efforts: [] },
+          { id: "opencode-go/glm-5.3", name: "glm-5.3", efforts: [] },
+        ]}
+        onChange={vi.fn()}
+        defaultLabel="Modelo padrão"
+        ariaLabel="Modelo da sessão"
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Modelo da sessão" }));
+    expect(screen.getByRole("option", { name: /deepseek-v4\.1-flash.*créditos/ })).toBeTruthy();
+    expect(screen.getByRole("option", { name: /glm-5\.3.*assinatura/ })).toBeTruthy();
+    expect(screen.getByText("zen")).toBeTruthy();
   });
 });
 
