@@ -13,6 +13,8 @@ interface FakeOptions {
   hang?: boolean;
   /** The SSE connection drops mid-turn. */
   dropStream?: boolean;
+  /** What `provider.list` returns. */
+  providers?: unknown;
   /** `permission.reply` fails every time. */
   replyFails?: boolean;
 }
@@ -23,6 +25,7 @@ function fakeClient(options: FakeOptions) {
     reply: [],
     reject: [],
     answer: [],
+    providerList: [],
     abort: [],
     subscribeSignal: [],
   };
@@ -44,6 +47,12 @@ function fakeClient(options: FakeOptions) {
       reply: async (body: unknown) => {
         calls.reply.push(body);
         if (options.replyFails) throw new Error("connection refused");
+      },
+    },
+    provider: {
+      list: async () => {
+        calls.providerList.push(1);
+        return options.providers ?? { data: { all: [] } };
       },
     },
     question: {
@@ -168,6 +177,44 @@ describe("runServeTurn", () => {
     expect(fake.calls.reply).toEqual([{ requestID: "per_1", reply: "once" }]);
     expect(fake.calls.reject).toEqual([{ requestID: "q_1" }]);
     expect(events.some((e) => e.content?.includes("question skipped: Qual?"))).toBe(true);
+  });
+
+  describe("context usage", () => {
+    const step = (id: string) => ({
+      type: "message.part.updated",
+      properties: {
+        sessionID: SID,
+        part: {
+          id,
+          sessionID: SID,
+          type: "step-finish",
+          cost: 0,
+          tokens: { input: 900, output: 100, reasoning: 0, cache: { read: 0, write: 0 } },
+        },
+      },
+    });
+    const providers = {
+      data: { all: [{ id: "anthropic", models: { sonnet: { limit: { context: 200_000 } } } }] },
+    };
+
+    it("looks the window up once, off the stream, so the first step goes without it", async () => {
+      const fake = fakeClient({ events: [step("s1"), step("s2"), idle], providers });
+      const events = await collect(runServeTurn(input(fake, { model: "anthropic/sonnet" }).value));
+      const usage = events.filter((event) => event.type === "usage");
+      expect(usage).toHaveLength(2);
+      expect(usage[0].usage?.contextUsed).toBe(1000);
+      expect(usage[0].usage?.contextLimit).toBeUndefined();
+      expect(usage[1].usage?.contextLimit).toBe(200_000);
+      expect(fake.calls.providerList).toHaveLength(1);
+    });
+
+    it("still reports usage, without a limit, when the model is unknown", async () => {
+      const fake = fakeClient({ events: [step("s1"), idle], providers });
+      const events = await collect(runServeTurn(input(fake).value));
+      const [usage] = events.filter((event) => event.type === "usage");
+      expect(usage.usage?.contextUsed).toBe(1000);
+      expect(usage.usage?.contextLimit).toBeUndefined();
+    });
   });
 
   describe("interactive questions", () => {

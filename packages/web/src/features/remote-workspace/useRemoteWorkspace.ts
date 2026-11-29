@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { useWebSocket } from "../../hooks/useWebSocket";
 import { withSupervised } from "./approvals";
+import type { ContextUsage } from "./contextMeter";
 import { applyLiveText, type LivePart, withLiveParts } from "./liveText";
 import { messagesFromLogs, projectFromRepo, sessionFromTask } from "./model";
 import { latestTodos } from "./todos";
@@ -149,13 +150,17 @@ export function useRemoteWorkspace() {
   };
   // Text and reasoning stream over the socket; the poll below fills in what the stream missed.
   const [liveParts, setLiveParts] = useState<ReadonlyMap<string, LivePart>>(new Map());
+  const [usage, setUsage] = useState<ContextUsage | null>(null);
   const socket = useWebSocket((msg) => {
-    if (selectedId) setLiveParts((parts) => applyLiveText(parts, msg, selectedId));
+    if (!selectedId) return;
+    setLiveParts((parts) => applyLiveText(parts, msg, selectedId));
+    if (msg.type === "agent_usage" && msg.taskId === selectedId) setUsage(msg);
   });
   const { connected: socketConnected, subscribe, unsubscribe } = socket;
   // biome-ignore lint/correctness/useExhaustiveDependencies: subscribe/unsubscribe are stable callbacks.
   useEffect(() => {
     setLiveParts(new Map());
+    setUsage(null);
     if (!selectedId || !socketConnected) return;
     subscribe(selectedId);
     return () => unsubscribe(selectedId);
@@ -451,6 +456,7 @@ export function useRemoteWorkspace() {
     }
   };
   return {
+    usage,
     todos: latestTodos(history.data?.toolItems ?? []),
     rewind,
     supervised,

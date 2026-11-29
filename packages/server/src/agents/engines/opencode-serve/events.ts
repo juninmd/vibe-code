@@ -25,12 +25,26 @@ export interface QuestionAsk {
   questions: AgentQuestion[];
 }
 
+export interface StepUsage {
+  contextUsed: number;
+  input: number;
+  output: number;
+  reasoning: number;
+  cacheRead: number;
+  cacheWrite: number;
+  costUsd?: number;
+  /** The model that ran the step, when the bus told us. */
+  model?: { providerID: string; modelID: string };
+}
+
 export type MappedEvent =
   | { kind: "line"; line: Record<string, unknown> }
   | { kind: "log"; stream: "stderr" | "system"; content: string }
   | { kind: "permission"; request: PermissionAsk }
   | { kind: "question"; request: QuestionAsk }
   | { kind: "error"; message: string }
+  /** A model step finished: what it used, for the context meter. */
+  | { kind: "usage"; usage: StepUsage }
   /** Live text or reasoning: the whole part so far (a snapshot, so a lost message self-heals). */
   | { kind: "stream"; partId: string; partType: "text" | "reasoning"; text: string; done: boolean }
   /** The run was stopped (MessageAbortedError): an interruption, not a failure. */
@@ -51,10 +65,41 @@ function errorName(error: unknown): string | undefined {
   return error && typeof error === "object" ? (error as { name?: string }).name : undefined;
 }
 
+const OUT_OF_CREDIT =
+  /credit balance|insufficient[_ ]quota|insufficient (?:funds|credits?)|billing/i;
+const RATE_LIMITED = /rate.?limit|too many requests|overloaded|quota/i;
+
+/**
+ * Says what kind of provider failure this is, so the operator knows whether to wait (rate
+ * limit) or to act (out of credit). The status decides when there is one: 402 is billing, 429
+ * is a wait, anything else is not ours to name. Without a status (retry notices) the text
+ * decides, and "rate limit" wins over credit words, as providers mention both in one 429.
+ */
+export function providerFailureHint(status: unknown, message: string): string | undefined {
+  const credit = "Sem crédito ou plano esgotado no provedor";
+  const limited = "Limite do provedor atingido; tente de novo em instantes";
+  if (typeof status === "number")
+    return status === 402 ? credit : status === 429 ? limited : undefined;
+  if (/rate.?limit|too many requests|overloaded/i.test(message)) return limited;
+  if (OUT_OF_CREDIT.test(message)) return credit;
+  return RATE_LIMITED.test(message) ? limited : undefined;
+}
+
+function retryMessage(message: string): string {
+  const hint = providerFailureHint(undefined, message);
+  return hint ? `${hint} (${message})` : message;
+}
+
 function errorMessage(error: unknown): string {
   if (!error || typeof error !== "object") return String(error ?? "Unknown error");
-  const value = error as { name?: string; message?: string; data?: { message?: string } };
-  return value.data?.message ?? value.message ?? value.name ?? "Unknown error";
+  const value = error as {
+    name?: string;
+    message?: string;
+    data?: { message?: string; statusCode?: number };
+  };
+  const message = value.data?.message ?? value.message ?? value.name ?? "Unknown error";
+  const hint = providerFailureHint(value.data?.statusCode, message);
+  return hint ? `${hint}: ${message}` : message;
 }
 
 const QUESTION_LIMITS = { questions: 10, options: 20, text: 2_000, header: 60, label: 200 };
@@ -104,6 +149,8 @@ export class ServeEventMapper {
   private overflow: string | undefined;
   /** Text and reasoning grow by deltas; the snapshot is rebuilt here, never trusted from a delta alone. */
   private streams = new Map<string, string>();
+  /** The model the assistant answered with; the context limit is looked up by it. */
+  private model: StepUsage["model"];
 
   constructor(private readonly sessionID: string) {}
 
@@ -111,6 +158,9 @@ export class ServeEventMapper {
     const props = event.properties ?? {};
     const own = props.sessionID === this.sessionID;
     switch (event.type) {
+      case "message.updated":
+        if (own) this.learnModel(props.info as Record<string, unknown> | undefined);
+        return [];
       case "message.part.updated":
         return own
           ? this.part(
@@ -216,6 +266,44 @@ export class ServeEventMapper {
     return this.finishedPart(part);
   }
 
+  private learnModel(info: Record<string, unknown> | undefined): void {
+    if (info?.role !== "assistant") return;
+    if (typeof info.providerID === "string" && typeof info.modelID === "string")
+      this.model = { providerID: info.providerID, modelID: info.modelID };
+  }
+
+  private usage(part: Record<string, unknown>): MappedEvent[] {
+    const tokens = (part.tokens ?? {}) as Record<string, unknown>;
+    const cache = (tokens.cache ?? {}) as Record<string, unknown>;
+    const count = (value: unknown) =>
+      typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+    const input = count(tokens.input);
+    const output = count(tokens.output);
+    const cacheRead = count(cache.read);
+    const cacheWrite = count(cache.write);
+    // OpenCode reports reasoning apart from output; both sit in the context the next step reads.
+    const reasoning = count(tokens.reasoning);
+    const contextUsed = input + output + reasoning + cacheRead + cacheWrite;
+    // A step that reports nothing would reset the meter to zero.
+    if (!contextUsed) return [];
+    const cost = typeof part.cost === "number" && part.cost > 0 ? part.cost : undefined;
+    return [
+      {
+        kind: "usage",
+        usage: {
+          contextUsed,
+          input,
+          output,
+          reasoning,
+          cacheRead,
+          cacheWrite,
+          ...(cost ? { costUsd: cost } : {}),
+          ...(this.model ? { model: this.model } : {}),
+        },
+      },
+    ];
+  }
+
   private finishedPart(part: Record<string, unknown>): MappedEvent[] {
     const lineType = PART_LINE_TYPE[String(part.type)];
     if (!lineType) return [];
@@ -227,7 +315,8 @@ export class ServeEventMapper {
     this.running.delete(id);
     if (this.emitted.has(id)) return [];
     this.emitted.add(id);
-    return [{ kind: "line", line: { type: lineType, part } }];
+    const line: MappedEvent = { kind: "line", line: { type: lineType, part } };
+    return part.type === "step-finish" ? [line, ...this.usage(part)] : [line];
   }
 
   /** Text streams until `time.end`; tools until completed/error. The prompt echo has no time. */
@@ -260,7 +349,7 @@ export class ServeEventMapper {
       {
         kind: "log",
         stream: "stderr",
-        content: `[opencode] retry ${status.attempt}: ${String(status.message ?? "provider error")}`,
+        content: `[opencode] retry ${status.attempt}: ${retryMessage(String(status.message ?? "provider error"))}`,
       },
     ];
   }

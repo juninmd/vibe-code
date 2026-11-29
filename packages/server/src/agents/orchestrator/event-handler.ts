@@ -55,6 +55,11 @@ export async function handleAgentEvent(
     onActivity?.();
   }
 
+  if (event.type === "usage" && event.usage) {
+    hub.publishUsage(taskId, { type: "agent_usage", taskId, runId, ...event.usage });
+    return;
+  }
+
   if (event.type === "live_text" && event.live) {
     hub.batchLive(taskId, runId, event.live);
     return;

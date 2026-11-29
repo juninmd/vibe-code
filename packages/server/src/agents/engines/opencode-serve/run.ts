@@ -107,7 +107,23 @@ export async function* runServeTurn(input: ServeTurnInput): AsyncGenerator<Agent
   let sessionID: string | undefined;
   let exitCode = 0;
   let mapper: ServeEventMapper | undefined;
-  const turn: TurnControl = { abandoned: undefined, done: false, stop: () => onAbort() };
+  const limits = new Map<string, number | null>();
+  const turn: TurnControl = {
+    abandoned: undefined,
+    done: false,
+    stop: () => onAbort(),
+    // Never awaited: a slow lookup must not stall the event stream. The step that asks first
+    // goes out without a window; later steps have it.
+    contextLimit: (model) => {
+      if (!model || !client) return undefined;
+      const key = `${model.providerID}/${model.modelID}`;
+      const known = limits.get(key);
+      if (known !== undefined) return known ?? undefined;
+      limits.set(key, null);
+      void lookupContextLimit(client, model).then((limit) => limits.set(key, limit ?? null));
+      return undefined;
+    },
+  };
   const onAbort = () => {
     if (client && sessionID) void client.session.abort({ sessionID }).catch(() => {});
     events.abort();
@@ -210,6 +226,34 @@ interface TurnControl {
   /** The turn already ended: a late delivery failure has nothing left to stop. */
   done: boolean;
   stop: () => void;
+  /** The model's context window, looked up once per model; undefined when unknown. */
+  contextLimit: (model: { providerID: string; modelID: string } | undefined) => number | undefined;
+}
+
+const LIMIT_LOOKUP_MS = 5_000;
+
+/** Best effort: a slow or failing lookup only means the meter has no denominator. */
+async function lookupContextLimit(
+  client: OpencodeClient,
+  model: { providerID: string; modelID: string }
+): Promise<number | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), LIMIT_LOOKUP_MS);
+  });
+  const lookup = client.provider
+    .list()
+    .then((result) => {
+      const limit = result.data?.all?.find((provider) => provider.id === model.providerID)
+        ?.models?.[model.modelID]?.limit?.context;
+      return typeof limit === "number" && limit > 0 ? limit : undefined;
+    })
+    .catch(() => undefined);
+  try {
+    return await Promise.race([lookup, timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /** A reply OpenCode never got leaves it waiting forever, so the turn is ended instead. */
@@ -232,6 +276,26 @@ async function* handle(
     case "line":
       yield* input.parse(mapped.line);
       return;
+    case "usage": {
+      const { model, ...usage } = mapped.usage;
+      const limit = turn.contextLimit(model ?? promptModel(input.model).model);
+      yield {
+        type: "usage",
+        usage: {
+          contextUsed: usage.contextUsed,
+          ...(limit ? { contextLimit: limit } : {}),
+          step: {
+            input: usage.input,
+            output: usage.output,
+            reasoning: usage.reasoning,
+            cacheRead: usage.cacheRead,
+            cacheWrite: usage.cacheWrite,
+          },
+          ...(usage.costUsd ? { stepCostUsd: usage.costUsd } : {}),
+        },
+      };
+      return;
+    }
     case "stream":
       yield {
         type: "live_text",

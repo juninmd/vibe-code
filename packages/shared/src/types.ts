@@ -770,6 +770,25 @@ export type WsClientMessage =
 export type WsServerMessage =
   | { type: "tool_approval_requested"; approval: ToolApproval }
   | { type: "tool_approval_resolved"; taskId: string; approvalId: string; reply: ApprovalReply }
+  | {
+      type: "agent_usage";
+      taskId: string;
+      runId: string;
+      /** Context the model holds after the latest step (prompt, cache and reply), in tokens. */
+      contextUsed: number;
+      /** The model's context window, when OpenCode knows it. */
+      contextLimit?: number;
+      /** Tokens of the latest step, split by kind. */
+      step: {
+        input: number;
+        output: number;
+        reasoning: number;
+        cacheRead: number;
+        cacheWrite: number;
+      };
+      /** Cost of the latest step in USD, when the provider reports one. */
+      stepCostUsd?: number;
+    }
   | { type: "question_requested"; question: PendingQuestion }
   | { type: "question_resolved"; taskId: string; questionId: string; answered: boolean }
   | { type: "task_created"; task: Task }
