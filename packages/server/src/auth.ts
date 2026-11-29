@@ -67,8 +67,14 @@ export function isEmailLoginEnabled(): boolean {
   return allowedLoginEmails().size > 0;
 }
 
+/** The operator key, unless `VIBE_CODE_API_KEY_ENABLED=false` turned that login off. */
+function operatorKey(): string | undefined {
+  if (process.env.VIBE_CODE_API_KEY_ENABLED === "false") return undefined;
+  return process.env.VIBE_CODE_API_KEY || undefined;
+}
+
 export function checkApiKey(c: Context): boolean {
-  const key = process.env.VIBE_CODE_API_KEY;
+  const key = operatorKey();
   if (!key) return false;
   const header = c.req.header("authorization") ?? "";
   const query = new URL(c.req.url).searchParams.get("api_key") ?? "";
@@ -92,7 +98,7 @@ export function getCurrentUser(db: Db, c: Context): AuthUser | null {
 export function isRequestAuthenticated(db: Db, req: Request): boolean {
   if (!isAuthEnabled()) return true;
 
-  const key = process.env.VIBE_CODE_API_KEY;
+  const key = operatorKey();
   if (key) {
     const header = req.headers.get("authorization") ?? "";
     const query = new URL(req.url).searchParams.get("api_key") ?? "";
@@ -128,7 +134,7 @@ export function authStatus(db: Db, c: Context): AuthStatus {
     methods: {
       github: isGitHubOAuthConfigured(),
       google: isGoogleOAuthConfigured(),
-      apiKey: Boolean(process.env.VIBE_CODE_API_KEY),
+      apiKey: Boolean(operatorKey()),
     },
   };
 }

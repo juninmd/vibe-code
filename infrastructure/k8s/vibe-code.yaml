@@ -124,6 +124,8 @@ spec:
               value: /home/vibe
             - name: VIBE_CODE_PUBLIC_URL
               value: "https://vibe.antonio-code.duckdns.org"
+            - name: VIBE_CODE_API_KEY_ENABLED
+              value: "false"
             - name: VIBE_CODE_INACTIVITY_MS
               value: "1200000"
             - name: VIBE_CODE_ALLOWED_EMAILS

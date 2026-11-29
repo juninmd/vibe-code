@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### Security
+- **Login por chave de operador desligável**: `VIBE_CODE_API_KEY_ENABLED=false` recusa a chave na API e no WebSocket e esconde o campo na tela de acesso. A autenticação continua ligada, mesmo sem OAuth configurado. O manifesto k8s passa a desligar a chave.
+
 ### Tests
 - **Histórico de prompts**: teste de integração verifica que dois envios em conversas diferentes persistem no navegador quando as respostas chegam fora da ordem de envio.
 

@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import * as honoCookie from "hono/cookie";
-import { authMiddleware, authStatus, checkApiKey, createAuthRouter, getCurrentUser } from "./auth";
+import {
+  authMiddleware,
+  authStatus,
+  checkApiKey,
+  createAuthRouter,
+  getCurrentUser,
+  isAuthEnabled,
+  isRequestAuthenticated,
+} from "./auth";
 import { createDb } from "./db";
 
 function createMockContext(headers: Record<string, string> = {}, url = "http://localhost/api") {
@@ -479,5 +487,32 @@ describe("createAuthRouter", () => {
     expect(res.status).toBe(200);
     expect(values.github_token).toBe("");
     expect(values.github_username).toBe("");
+  });
+});
+
+describe("operator key toggle", () => {
+  const bearer = { authorization: "Bearer operator-secret" };
+  beforeEach(() => {
+    process.env.VIBE_CODE_API_KEY = "operator-secret";
+    process.env.VIBE_CODE_API_KEY_ENABLED = "false";
+  });
+  afterEach(() => {
+    delete process.env.VIBE_CODE_API_KEY;
+    delete process.env.VIBE_CODE_API_KEY_ENABLED;
+  });
+
+  it("rejects a valid key on REST and raw requests", () => {
+    expect(checkApiKey(createMockContext(bearer))).toBe(false);
+    const req = new Request("http://localhost/ws?api_key=operator-secret", { headers: bearer });
+    expect(isRequestAuthenticated({} as never, req)).toBe(false);
+  });
+
+  it("keeps auth on, so disabling the only method never opens the server", () => {
+    expect(isAuthEnabled()).toBe(true);
+  });
+
+  it("stays enabled for any value other than false", () => {
+    process.env.VIBE_CODE_API_KEY_ENABLED = "true";
+    expect(checkApiKey(createMockContext(bearer))).toBe(true);
   });
 });
