@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Changed
+- **Layout do workspace**: a barra lateral agrupa as sessões por dia (Hoje, Ontem, datas), com ícone de PR e estado em cada linha. O painel de contexto virou uma pilha de cartões (Ambiente, Sessão, Conectores, Alterações e Tarefas em segundo plano), e o cartão Conectores lê os MCPs conectados no servidor. O tema escuro ficou em cinza neutro com destaque menta, e a marca ganhou um ícone próprio. Skills e plugins abrem em "Personalização" na navegação.
 ### Tests
 - **Histórico de prompts**: teste de integração verifica que dois envios em conversas diferentes persistem no navegador quando as respostas chegam fora da ordem de envio.
 

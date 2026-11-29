@@ -14,8 +14,7 @@ const paths = {
   menu: "M4 6h16M4 12h16M4 18h16",
   grid: "M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z",
   activity: "M2 12h5l3-8 4 16 3-8h5",
-  settings:
-    "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2",
+  settings: "M3 6h11m4 0h3M3 12h4m4 0h10M3 18h13m4 0h1M14 4v4M7 10v4M16 16v4",
   cloud: "M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13-1 5.5 5.5 0 0 1 0 11Z",
   check: "m5 12 4 4L20 5",
   refresh: "M20 8a8 8 0 1 0 1 8M20 3v5h-5",
