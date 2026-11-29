@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { access, mkdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { agentProcessEnv } from "../../utils/agent-env";
 
 export interface InstallPlan {
@@ -28,6 +28,9 @@ const PLANS: readonly InstallPlan[] = [
 ];
 
 const WORKSPACE_MARKERS = ["pnpm-workspace.yaml", "lerna.json"];
+const MANIFEST_FILE = "environment.json";
+const READY_FILE = ".ready";
+const versionCache = new Map<string, string>();
 
 async function exists(path: string): Promise<boolean> {
   return access(path)
@@ -61,15 +64,132 @@ export async function isWorkspaceRepo(wtPath: string): Promise<boolean> {
   }
 }
 
-/** Directory that keeps one prepared `node_modules` per lockfile content. */
-export async function sharedEnvDir(
-  barePath: string,
+/** Everything that changes what an environment contains takes part in the key. */
+export interface EnvironmentKey {
+  repoName: string;
+  baseImage: string;
+  lockfile: string;
+  lockfileHash: string;
+  packageManager: string;
+  packageManagerVersion: string;
+}
+
+export interface EnvironmentOutcome {
+  key: EnvironmentKey;
+  keyHash: string;
+  path: string;
+  status: "ready" | "failed";
+  reused: boolean;
+  errorMessage?: string;
+}
+
+export interface EnvironmentManifest {
+  key: EnvironmentKey;
+  keyHash: string;
+  path: string;
+  status: "ready" | "failed";
+  errorMessage?: string;
+  createdAt: string;
+  lastUsedAt: string;
+}
+
+function baseImage(): string {
+  return process.env.VIBE_ENV_BASE_IMAGE || process.env.VIBE_K8S_RUNNER_IMAGE || "local";
+}
+
+function packageManagerVersion(manager: string): string {
+  const cached = versionCache.get(manager);
+  if (cached) return cached;
+  try {
+    const result = Bun.spawnSync([manager, "--version"], {
+      stdout: "pipe",
+      stderr: "ignore",
+      env: agentProcessEnv(),
+    });
+    const output = result.stdout.toString().trim().split(/\s+/)[0] ?? "";
+    const version = result.exitCode === 0 && output ? output : "unknown";
+    versionCache.set(manager, version);
+    return version;
+  } catch {
+    return "unknown";
+  }
+}
+
+export async function environmentKey(
   wtPath: string,
-  plan: InstallPlan
-): Promise<string> {
+  plan: InstallPlan,
+  repoName: string
+): Promise<{ key: EnvironmentKey; keyHash: string; legacyHash: string }> {
   const lockfile = await readFile(join(wtPath, plan.lockfile));
-  const hash = createHash("sha256").update(lockfile).digest("hex").slice(0, 16);
-  return join(resolve(barePath), "vibe-deps", `${plan.lockfile}-${hash}`);
+  const lockfileHash = createHash("sha256").update(lockfile).digest("hex").slice(0, 16);
+  const manager = plan.command[0];
+  const key: EnvironmentKey = {
+    repoName,
+    baseImage: baseImage(),
+    lockfile: plan.lockfile,
+    lockfileHash,
+    packageManager: manager,
+    packageManagerVersion: packageManagerVersion(manager),
+  };
+  const keyHash = createHash("sha256")
+    .update(
+      JSON.stringify([
+        key.repoName,
+        key.baseImage,
+        key.lockfile,
+        key.lockfileHash,
+        key.packageManager,
+        key.packageManagerVersion,
+      ])
+    )
+    .digest("hex")
+    .slice(0, 16);
+  return { key, keyHash, legacyHash: lockfileHash };
+}
+
+/** Pure form of the directory decision; the caller also handles the legacy path. */
+export function envDirFor(barePath: string, keyHash: string): string {
+  return join(resolve(barePath), "vibe-deps", keyHash);
+}
+
+async function writeManifest(dir: string, outcome: EnvironmentOutcome): Promise<void> {
+  const previous = await readFile(join(dir, MANIFEST_FILE), "utf8").catch(() => null);
+  let createdAt = new Date().toISOString();
+  if (previous) {
+    try {
+      createdAt = (JSON.parse(previous) as EnvironmentManifest).createdAt ?? createdAt;
+    } catch {
+      // Corrupt manifest: overwrite it.
+    }
+  }
+  const manifest: EnvironmentManifest = {
+    key: outcome.key,
+    keyHash: outcome.keyHash,
+    path: dir,
+    status: outcome.status,
+    errorMessage: outcome.errorMessage,
+    createdAt,
+    lastUsedAt: new Date().toISOString(),
+  };
+  await writeFile(join(dir, MANIFEST_FILE), JSON.stringify(manifest, null, 2), "utf8");
+}
+
+/**
+ * The legacy directory used only the lockfile hash. If the new key is missing
+ * and a complete legacy environment exists, adopt it (rename when possible).
+ */
+async function locateEnvDir(barePath: string, keyHash: string, legacy: string): Promise<string> {
+  const next = envDirFor(barePath, keyHash);
+  if (await exists(next)) return next;
+  if (await exists(join(legacy, READY_FILE))) {
+    try {
+      await rename(legacy, next);
+      return next;
+    } catch {
+      return legacy;
+    }
+  }
+  return next;
 }
 
 function withCache(command: string[], cacheRoot: string): string[] {
@@ -95,9 +215,9 @@ async function linkNodeModules(wtPath: string, envDir: string): Promise<void> {
   await rename(tempLink, linkPath);
 }
 
-/** True when a complete environment for this lockfile is already on the PVC. */
+/** True when a complete environment for this key is already on the PVC. */
 async function reuseEnv(wtPath: string, envDir: string): Promise<boolean> {
-  if (!(await exists(join(envDir, ".ready"))) || !(await exists(join(envDir, "node_modules")))) {
+  if (!(await exists(join(envDir, READY_FILE))) || !(await exists(join(envDir, "node_modules")))) {
     return false;
   }
   await linkNodeModules(wtPath, envDir);
@@ -106,11 +226,11 @@ async function reuseEnv(wtPath: string, envDir: string): Promise<boolean> {
 
 /**
  * Moves the fresh `node_modules` into the PVC and links it back. A concurrent
- * run may win the same lockfile: use its environment instead of failing.
+ * run may win the same key: use its environment instead of failing.
  */
 async function persistEnv(wtPath: string, envDir: string): Promise<boolean> {
   await mkdir(envDir, { recursive: true });
-  if (!(await exists(join(envDir, ".ready")))) {
+  if (!(await exists(join(envDir, READY_FILE)))) {
     await rm(join(envDir, "node_modules"), { recursive: true, force: true });
   }
 
@@ -118,9 +238,9 @@ async function persistEnv(wtPath: string, envDir: string): Promise<boolean> {
   try {
     await rename(join(wtPath, "node_modules"), join(envDir, "node_modules"));
     ownsTree = true;
-    await writeFile(join(envDir, ".ready"), "", "utf8");
+    await writeFile(join(envDir, READY_FILE), "", "utf8");
   } catch {
-    if (!(await exists(join(envDir, ".ready")))) return false;
+    if (!(await exists(join(envDir, READY_FILE)))) return false;
   }
 
   try {
@@ -131,7 +251,7 @@ async function persistEnv(wtPath: string, envDir: string): Promise<boolean> {
     // shared environment for a platform that can use it.
     if (ownsTree) {
       await rename(join(envDir, "node_modules"), join(wtPath, "node_modules")).catch(() => {});
-      await rm(join(envDir, ".ready"), { force: true }).catch(() => {});
+      await rm(join(envDir, READY_FILE), { force: true }).catch(() => {});
     }
     return false;
   }
@@ -140,48 +260,130 @@ async function persistEnv(wtPath: string, envDir: string): Promise<boolean> {
 export interface InstallOptions {
   /** Bare repository on the PVC; enables the shared environment and download cache. */
   barePath?: string;
+  repoName?: string;
 }
 
 /**
  * Installs the repository dependencies before the agent starts. With a bare
  * repository on the PVC, the prepared `node_modules` is kept under it and
- * reused by the next worktree whose lockfile has the same content; the package
- * manager cache also lives there, so a cold worktree never re-downloads.
+ * reused by the next worktree whose key (repo, base image, lockfile content,
+ * package manager version) matches; the download cache lives beside it.
+ *
+ * Returns the environment used, or null when there is nothing to prepare
+ * (no package.json/lockfile, a monorepo, or no PVC bare path).
  */
 export async function installDependencies(
   wtPath: string,
   sysLog: (msg: string) => void,
   options: InstallOptions = {}
-): Promise<void> {
-  if (!(await exists(join(wtPath, "package.json")))) return;
+): Promise<EnvironmentOutcome | null> {
+  if (!(await exists(join(wtPath, "package.json")))) return null;
 
   const plan = await detectInstallPlan(wtPath);
   if (!plan) {
     sysLog("No lockfile found; skipping automatic dependency installation.");
-    return;
+    return null;
   }
 
   const barePath = options.barePath && (await exists(options.barePath)) ? options.barePath : null;
+  if (!barePath) {
+    await runInstall(wtPath, plan, null, sysLog);
+    return null;
+  }
+
+  const repoName = options.repoName ?? basename(resolve(barePath));
+  const { key, keyHash, legacyHash } = await environmentKey(wtPath, plan, repoName);
+  const legacy = join(resolve(barePath), "vibe-deps", `${plan.lockfile}-${legacyHash}`);
+
   let shared: string | null = null;
-  if (barePath) {
-    try {
-      if (!(await isWorkspaceRepo(wtPath))) shared = await sharedEnvDir(barePath, wtPath, plan);
-    } catch {
-      shared = null;
+  try {
+    if (!(await isWorkspaceRepo(wtPath))) {
+      shared = await locateEnvDir(barePath, keyHash, legacy);
     }
-    if (shared) {
-      try {
-        if (await reuseEnv(wtPath, shared)) {
-          sysLog(`Reusing prepared dependencies from ${shared}`);
-          return;
-        }
-      } catch {
-        // Fall through to a normal install.
+  } catch {
+    shared = null;
+  }
+
+  if (shared) {
+    try {
+      if (await reuseEnv(wtPath, shared)) {
+        const outcome: EnvironmentOutcome = {
+          key,
+          keyHash,
+          path: shared,
+          status: "ready",
+          reused: true,
+        };
+        await writeManifest(shared, outcome).catch(() => {});
+        sysLog(`Reusing prepared dependencies from ${shared}`);
+        return outcome;
       }
+    } catch {
+      // Fall through to a normal install.
     }
   }
 
-  const cacheRoot = barePath ? join(resolve(barePath), "vibe-deps", "cache") : null;
+  const cacheRoot = join(resolve(barePath), "vibe-deps", "cache");
+  const installed = await runInstall(wtPath, plan, cacheRoot, sysLog);
+  if (!installed.ok) {
+    const outcome: EnvironmentOutcome | null = shared
+      ? {
+          key,
+          keyHash,
+          path: shared,
+          status: "failed",
+          reused: false,
+          errorMessage: `install exited ${installed.exitCode}`,
+        }
+      : null;
+    if (outcome && shared) await writeManifest(shared, outcome).catch(() => {});
+    return outcome;
+  }
+
+  if (!shared) return null;
+  try {
+    if (!(await persistEnv(wtPath, shared))) {
+      const outcome: EnvironmentOutcome = {
+        key,
+        keyHash,
+        path: shared,
+        status: "failed",
+        reused: false,
+        errorMessage: "could not persist the environment",
+      };
+      await writeManifest(shared, outcome).catch(() => {});
+      return outcome;
+    }
+    const outcome: EnvironmentOutcome = {
+      key,
+      keyHash,
+      path: shared,
+      status: "ready",
+      reused: false,
+    };
+    await writeManifest(shared, outcome).catch(() => {});
+    sysLog(`Prepared environment saved at ${shared}`);
+    return outcome;
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    sysLog(`Could not keep the prepared environment: ${message}`);
+    return {
+      key,
+      keyHash,
+      path: shared,
+      status: "failed",
+      reused: false,
+      errorMessage: message,
+    };
+  }
+}
+
+async function runInstall(
+  wtPath: string,
+  plan: InstallPlan,
+  cacheRoot: string | null,
+  sysLog: (msg: string) => void
+): Promise<{ ok: boolean; exitCode: number }> {
   const command = cacheRoot ? withCache(plan.command, cacheRoot) : plan.command;
   sysLog(`Running automatic dependency installation: ${command.join(" ")}...`);
   try {
@@ -204,22 +406,13 @@ export async function installDependencies(
 
     if (exitCode !== 0) {
       sysLog(`Dependency installation failed with exit code ${exitCode}`);
-      return;
+      return { ok: false, exitCode };
     }
     sysLog("Dependencies installed successfully.");
-
-    if (shared) {
-      try {
-        if (await persistEnv(wtPath, shared)) {
-          sysLog(`Prepared environment saved at ${shared}`);
-        }
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : String(err);
-        sysLog(`Could not keep the prepared environment: ${message}`);
-      }
-    }
+    return { ok: true, exitCode };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     sysLog(`Error auto-installing dependencies: ${message}`);
+    return { ok: false, exitCode: -1 };
   }
 }

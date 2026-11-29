@@ -7,6 +7,7 @@ import type {
   CreateRepoRequest,
   CreateTaskRequest,
   EngineEffectiveness,
+  Environment,
   GitProvider,
   Label,
   PromptTemplate,
@@ -127,6 +128,7 @@ interface RunRow {
   exit_code: number | null;
   error_message: string | null;
   session_id: string | null;
+  environment_id: string | null;
   litellm_token_id: string | null;
   matched_skills: string | null;
   state_snapshot: string | null;
@@ -143,6 +145,24 @@ interface LogRow {
   stream: string;
   content: string;
   timestamp: string;
+}
+
+interface EnvironmentRow {
+  id: string;
+  repo_id: string;
+  key_hash: string;
+  base_image: string;
+  lockfile: string;
+  lockfile_hash: string;
+  package_manager: string;
+  package_manager_version: string | null;
+  path: string;
+  status: string;
+  error_message: string | null;
+  size_bytes: number | null;
+  created_at: string;
+  updated_at: string;
+  last_used_at: string;
 }
 
 interface ArtifactRow {
@@ -243,6 +263,7 @@ function mapRun(row: RunRow): AgentRun {
     exitCode: row.exit_code,
     errorMessage: row.error_message,
     sessionId: row.session_id,
+    environmentId: row.environment_id ?? null,
     litellmTokenId: row.litellm_token_id,
     matchedSkills: row.matched_skills,
     stateSnapshot: row.state_snapshot,
@@ -251,6 +272,26 @@ function mapRun(row: RunRow): AgentRun {
     checkpoint: row.checkpoint ?? null,
     rewoundAt: row.rewound_at ?? null,
     createdAt: row.created_at,
+  };
+}
+
+function mapEnvironment(row: EnvironmentRow): Environment {
+  return {
+    id: row.id,
+    repoId: row.repo_id,
+    keyHash: row.key_hash,
+    baseImage: row.base_image,
+    lockfile: row.lockfile,
+    lockfileHash: row.lockfile_hash,
+    packageManager: row.package_manager,
+    packageManagerVersion: row.package_manager_version,
+    path: row.path,
+    status: row.status as Environment["status"],
+    errorMessage: row.error_message,
+    sizeBytes: row.size_bytes,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    lastUsedAt: row.last_used_at,
   };
 }
 
@@ -947,7 +988,8 @@ export function createRunQueries(db: Database) {
           | "exit_code"
           | "error_message"
           | "worktree_path"
-          | "current_status",
+          | "current_status"
+          | "environment_id",
           string | number | null
         >
       >
@@ -959,6 +1001,7 @@ export function createRunQueries(db: Database) {
         "error_message",
         "worktree_path",
         "current_status",
+        "environment_id",
       ] as const;
       const sets = ["status = ?"];
       const values: (string | number | null)[] = [status];
@@ -998,6 +1041,9 @@ export function createRunQueries(db: Database) {
     },
     updateSessionId: (id: string, sessionId: string | null): void => {
       db.prepare("UPDATE agent_runs SET session_id = ? WHERE id = ?").run(sessionId, id);
+    },
+    setEnvironment: (id: string, environmentId: string | null): void => {
+      db.prepare("UPDATE agent_runs SET environment_id = ? WHERE id = ?").run(environmentId, id);
     },
     updateMatchedSkills: (id: string, skills: string[]): void => {
       db.prepare("UPDATE agent_runs SET matched_skills = ? WHERE id = ?").run(
@@ -1040,6 +1086,97 @@ export function createRunQueries(db: Database) {
         JSON.stringify(tokenUsage),
         id
       );
+    },
+  };
+}
+
+// ─── Environment Queries ─────────────────────────────────────────────────────
+
+export function createEnvironmentQueries(db: Database) {
+  return {
+    upsert: (params: {
+      repoId: string;
+      keyHash: string;
+      baseImage: string;
+      lockfile: string;
+      lockfileHash: string;
+      packageManager: string;
+      packageManagerVersion: string | null;
+      path: string;
+      status: Environment["status"];
+      errorMessage?: string | null;
+    }): Environment => {
+      const row = db
+        .prepare(
+          `INSERT INTO environments (
+             repo_id, key_hash, base_image, lockfile, lockfile_hash,
+             package_manager, package_manager_version, path, status, error_message
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(repo_id, key_hash) DO UPDATE SET
+             base_image = excluded.base_image,
+             lockfile = excluded.lockfile,
+             lockfile_hash = excluded.lockfile_hash,
+             package_manager = excluded.package_manager,
+             package_manager_version = excluded.package_manager_version,
+             path = excluded.path,
+             status = excluded.status,
+             error_message = excluded.error_message,
+             updated_at = datetime('now'),
+             last_used_at = datetime('now')
+           RETURNING *`
+        )
+        .get(
+          params.repoId,
+          params.keyHash,
+          params.baseImage,
+          params.lockfile,
+          params.lockfileHash,
+          params.packageManager,
+          params.packageManagerVersion,
+          params.path,
+          params.status,
+          params.errorMessage ?? null
+        ) as EnvironmentRow | null;
+      if (!row) throw new Error("Failed to upsert environment");
+      return mapEnvironment(row);
+    },
+    getById: (id: string): Environment | null => {
+      const row = db
+        .prepare("SELECT * FROM environments WHERE id = ?")
+        .get(id) as EnvironmentRow | null;
+      return row ? mapEnvironment(row) : null;
+    },
+    getByKey: (repoId: string, keyHash: string): Environment | null => {
+      const row = db
+        .prepare("SELECT * FROM environments WHERE repo_id = ? AND key_hash = ?")
+        .get(repoId, keyHash) as EnvironmentRow | null;
+      return row ? mapEnvironment(row) : null;
+    },
+    listByRepo: (repoId: string): Environment[] => {
+      const rows = db
+        .prepare("SELECT * FROM environments WHERE repo_id = ? ORDER BY last_used_at DESC")
+        .all(repoId) as EnvironmentRow[];
+      return rows.map(mapEnvironment);
+    },
+    listAll: (): Environment[] => {
+      const rows = db
+        .prepare("SELECT * FROM environments ORDER BY last_used_at DESC")
+        .all() as EnvironmentRow[];
+      return rows.map(mapEnvironment);
+    },
+    touch: (id: string): void => {
+      db.prepare(
+        "UPDATE environments SET last_used_at = datetime('now'), updated_at = datetime('now') WHERE id = ?"
+      ).run(id);
+    },
+    setStatus: (
+      id: string,
+      status: Environment["status"],
+      errorMessage: string | null = null
+    ): void => {
+      db.prepare(
+        "UPDATE environments SET status = ?, error_message = ?, updated_at = datetime('now') WHERE id = ?"
+      ).run(status, errorMessage, id);
     },
   };
 }

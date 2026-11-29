@@ -1,6 +1,7 @@
 import type { Database, Statement } from "bun:sqlite";
 import {
   createArtifactQueries,
+  createEnvironmentQueries,
   createFindingsQueries,
   createLabelQueries,
   createLogQueries,
@@ -70,6 +71,7 @@ export function createDb(dbPath: string) {
     repos: createRepoQueries(tracked),
     tasks: createTaskQueries(tracked),
     runs: createRunQueries(tracked),
+    environments: createEnvironmentQueries(tracked),
     logs: createLogQueries(tracked),
     toolItems: createToolItemQueries(tracked),
     settings: createSettingsQueries(tracked),

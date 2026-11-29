@@ -24,7 +24,7 @@ import { deleteVirtualKey, generateVirtualKey, getLiteLLMBaseUrl } from "../lite
 import { MemoryService } from "../memory-service";
 import { runBaselineCheck } from "./baseline-check";
 import { captureCheckpoint } from "./checkpoints";
-import { installDependencies } from "./dependency-install";
+import { type EnvironmentOutcome, installDependencies } from "./dependency-install";
 import { runPostRunEvaluator } from "./evaluator";
 import { handleAgentEvent } from "./event-handler";
 import { captureFrontendScreenshotIfNeeded } from "./frontend-shot";
@@ -312,9 +312,9 @@ async function buildPRBody(
 export async function autoInstallDependencies(
   wtPath: string,
   sysLog: (msg: string) => void,
-  barePath?: string
-): Promise<void> {
-  await installDependencies(wtPath, sysLog, { barePath });
+  options: { barePath?: string; repoName?: string } = {}
+): Promise<EnvironmentOutcome | null> {
+  return installDependencies(wtPath, sysLog, options);
 }
 
 export function escalateModel(currentModel?: string): string | undefined {
@@ -662,7 +662,30 @@ export async function executeAgent(
 
     if (!reusableWorkspacePath) {
       // Auto-install dependencies when the repo pins them with a lockfile.
-      await autoInstallDependencies(wtPath, sysLog, barePath);
+      const environment = await autoInstallDependencies(wtPath, sysLog, {
+        barePath,
+        repoName: repo.name,
+      });
+      if (environment) {
+        try {
+          const record = db.environments.upsert({
+            repoId: repo.id,
+            keyHash: environment.keyHash,
+            baseImage: environment.key.baseImage,
+            lockfile: environment.key.lockfile,
+            lockfileHash: environment.key.lockfileHash,
+            packageManager: environment.key.packageManager,
+            packageManagerVersion: environment.key.packageManagerVersion,
+            path: environment.path,
+            status: environment.status,
+            errorMessage: environment.errorMessage ?? null,
+          });
+          db.runs.setEnvironment(run.id, record.id);
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
+          sysLog(`Could not record the prepared environment: ${message}`);
+        }
+      }
 
       // M4: Baseline verification — detect pre-existing breakage before autonomous runs.
       // Skip on interactive remote sessions so the first turn starts immediately.
