@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GitService } from "./git-service";
+import { GitService, isGitAuthFailure } from "./git-service";
 
 // ─── Pure utility tests (no filesystem) ──────────────────────────────────────
 
@@ -47,6 +47,18 @@ describe("GitService.gitEnv", () => {
     expect(env.GIT_CONFIG_VALUE_0).toBe("gh:");
     expect(env.GIT_CONFIG_KEY_1).toBe("http.extraHeader");
     expect(env.GIT_CONFIG_VALUE_1).toBe("Authorization: Bearer tok");
+  });
+});
+
+describe("isGitAuthFailure", () => {
+  it("recognizes git and GitHub auth errors, but not a missing repository", () => {
+    expect(
+      isGitAuthFailure(
+        "fatal: could not read Username for 'https://github.com': terminal prompts disabled"
+      )
+    ).toBe(true);
+    expect(isGitAuthFailure("remote: Invalid username or token.")).toBe(true);
+    expect(isGitAuthFailure("fatal: repository 'x' not found")).toBe(false);
   });
 });
 
