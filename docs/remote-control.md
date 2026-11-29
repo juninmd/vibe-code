@@ -60,13 +60,16 @@ Conversational sessions retain uncommitted work between turns and across server
 restarts. They stay out of the automatic backlog/retry loops. A completed turn
 means the agent finished responding; it does **not** certify deterministic
 validation. Ask the agent to run checks and review **Changes & validation**.
-The harness does not automatically commit, push or create a PR after each turn.
+The harness does not automatically commit, push or create a PR after every turn.
 **Create PR** (next to the session status) does it on demand, like Claude Code on
 the web: it commits what the agent left in the workspace, pushes the session
 branch and opens the PR (`POST /api/tasks/:id/pull-request`). Once a PR exists
 the button becomes **Update PR** and later turns are pushed to the same PR. The
-workspace and CLI session stay intact, so the conversation continues. The agent
-can also open PRs itself when asked (GitHub MCP is injected when a token is set).
+workspace and CLI session stay intact, so the conversation continues. Asking for
+the PR in the conversation ("abra um PR", "create a pull request") records an
+explicit grant and publishes it as soon as that turn ends, so no second click is
+needed; the button and the automatic publish are serialized. The agent can also
+open PRs itself when asked (GitHub MCP is injected when a token is set).
 Existing autonomous tasks retain their validation/review/publication pipeline.
 
 History stays visible on desktop and opens as a drawer on phones. The context
@@ -173,6 +176,11 @@ Models come from the gateway's `/v1/models`, plus the optional fixed list
 
 ### Choosing models
 
+- **Searchable picker:** the model control in the composer, the terminal and
+  Settings opens a search field. Type to filter by provider, id or display name
+  (several terms work: `go glm`), move with ↑/↓, confirm with Enter and dismiss
+  with Esc; the list is grouped by provider, OpenCode Go first, and has a
+  **Atualizar lista** action when the harness catalog changed.
 - **Per project:** pick a harness and model on the new-session composer and tap
   **Definir padrão**. New sessions in that project start with it (stored on the
   repository as `default_engine` / `default_model`, `PATCH /api/repos/:id`). The

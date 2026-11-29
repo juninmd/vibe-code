@@ -6,10 +6,11 @@
   .rw-tabs button > svg { display: none; }
   /* The session title needs the room; the avatar is decorative and logout stays a button. */
   .rw-topbar-user { display: none; }
-  /* The model row scrolls sideways; the fade says there is more. */
-  .rw-composer-model { mask-image: linear-gradient(to right, #000 85%, transparent); }
 }
 @media (max-width: 767px) {
+  /* The picker sits at the right of a sideways-scrolling row: anchor the popover to the right edge. */
+  .rw-model-popover { left: auto; right: 0; width: min(340px, 88vw); max-height: 55dvh; }
+  .rw-model-trigger { max-width: 56vw; }
   .rw-settings-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 14px; }
   .rw-settings-group { flex-shrink: 0; }
   .rw-settings-group-tabs { flex-wrap: nowrap; }
@@ -24,6 +25,6 @@
   .rw-live-stream-tag { display: none; }
 }
 @media (pointer: coarse) {
-  .rw-root :is(.rw-management-nav button, .rw-settings-tabs button, .rw-inline-button, .rw-composer-model select, .rw-default-toggle, .rw-branch select, .rw-sidebar-search, .rw-text-button, .rw-kanban-foot button, .rw-terminal-mode-toggle button, .rw-live-follow-btn, .rw-live-copy-btn) { min-height: 44px; }
+  .rw-root :is(.rw-management-nav button, .rw-settings-tabs button, .rw-inline-button, .rw-composer-model select, .rw-model-trigger, .rw-default-toggle, .rw-branch select, .rw-sidebar-search, .rw-text-button, .rw-kanban-foot button, .rw-terminal-mode-toggle button, .rw-live-follow-btn, .rw-live-copy-btn) { min-height: 44px; }
   .rw-root :is(input[type="checkbox"], input[type="radio"]) { width: 22px; height: 22px; }
 }

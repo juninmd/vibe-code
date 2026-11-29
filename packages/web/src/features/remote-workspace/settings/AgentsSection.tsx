@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../../api/client";
 import { Button } from "../../../ui/Button";
+import { ModelPicker } from "../ModelPicker";
 import type { useRemoteWorkspace } from "../useRemoteWorkspace";
 import { ActionFeedback, useServerSettings } from "./feedback";
 
@@ -105,24 +106,24 @@ export function AgentsSection({ workspace }: { workspace: Workspace }) {
               ))}
             </select>
           </label>
-          <label>
-            Modelo
-            <select
-              aria-label="Modelo padrão do harness"
+          <div className="rw-settings-field">
+            <span>Modelo</span>
+            <ModelPicker
+              ariaLabel="Modelo padrão do harness"
+              placement="down"
+              wide
               value={workspace.model}
-              onChange={(event) => {
-                workspace.setModel(event.target.value);
+              models={models.data ?? []}
+              loading={models.isFetching}
+              onRefresh={() => void models.refetch()}
+              refreshing={models.isFetching && models.data !== undefined}
+              defaultLabel="Padrão do harness"
+              onChange={(next) => {
+                workspace.setModel(next);
                 workspace.setEffort("");
               }}
-            >
-              <option value="">Padrão do harness</option>
-              {models.data?.map((model) => (
-                <option value={model.id} key={model.id}>
-                  {model.id}
-                </option>
-              ))}
-            </select>
-          </label>
+            />
+          </div>
           <label>
             Effort / raciocínio
             <select
