@@ -1045,6 +1045,31 @@ export function createRunQueries(db: Database) {
     setEnvironment: (id: string, environmentId: string | null): void => {
       db.prepare("UPDATE agent_runs SET environment_id = ? WHERE id = ?").run(environmentId, id);
     },
+    /** Environments a queued/running run is using right now. */
+    activeEnvironmentIds: (): Set<string> => {
+      const rows = db
+        .prepare(
+          "SELECT DISTINCT environment_id FROM agent_runs WHERE environment_id IS NOT NULL AND status IN ('queued', 'running')"
+        )
+        .all() as Array<{ environment_id: string }>;
+      return new Set(rows.map((row) => row.environment_id));
+    },
+    /** Environments backing an unfinished terminal or remote session worktree. */
+    protectedEnvironmentIds: (): Set<string> => {
+      const rows = db
+        .prepare(
+          `SELECT DISTINCT r.environment_id
+             FROM agent_runs r
+             JOIN tasks t ON t.id = r.task_id
+            WHERE r.environment_id IS NOT NULL
+              AND (r.current_status = 'terminal' OR EXISTS (
+                SELECT 1 FROM json_each(t.tags) WHERE value = 'remote-session'
+              ))
+              AND t.status NOT IN ('done', 'archived')`
+        )
+        .all() as Array<{ environment_id: string }>;
+      return new Set(rows.map((row) => row.environment_id));
+    },
     updateMatchedSkills: (id: string, skills: string[]): void => {
       db.prepare("UPDATE agent_runs SET matched_skills = ? WHERE id = ?").run(
         JSON.stringify(skills),
