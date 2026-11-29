@@ -6,6 +6,7 @@
 - **PR pedido na conversa**: escrever "abra um PR" em uma sessão conversacional autoriza e publica o PR automaticamente ao fim do turno (commit, push e abertura/atualização), sem exigir um segundo clique. O botão Criar PR continua disponível e as duas chamadas são serializadas para não empurrar a mesma branch duas vezes.
 
 ### Fixed
+- **Runner do deploy**: o manifesto roda o OpenCode no próprio pod (`VIBE_AGENT_RUNNER=local`). O cluster não tem namespace de runner, PVC de runner nem RBAC, e o padrão in-cluster fazia todo turno falhar com "Runner Kubernetes indisponível" antes de chegar ao agente.
 - **Catálogo de modelos do OpenCode**: `/api/model` pode responder vazio enquanto o servidor do OpenCode carrega os provedores, o que deixava o seletor sem modelos (inclusive `opencode-go/…`). O catálogo agora tenta novamente e cai para `opencode models`, aceita `modelID` do payload V2 e remove duplicatas.
 - **OpenCode (serve)**: recusar uma aprovação envia ao agente uma nota para não repetir o pedido, em vez de parar a run inteira; uma resposta que não chega ao OpenCode encerra o turno com erro em vez de deixá-lo esperando para sempre; estouro de contexto deixa o OpenCode compactar e seguir; parar uma run conta como parada (130), não como falha; comando com exit diferente de zero aparece como falha; ferramentas em andamento são fechadas como interrompidas quando o turno termina antes; o `opencode serve` é encerrado com todo o grupo de processos.
 
