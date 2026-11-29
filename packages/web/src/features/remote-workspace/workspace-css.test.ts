@@ -24,4 +24,8 @@ describe("workspace.css readability guards", () => {
       /@media \(max-width: 480px\) \{[^@]*\.rw-tabs button > svg \{ display: none; \}/
     );
   });
+
+  it("folds harness, model and permission behind one chip on phones", () => {
+    expect(mobileCss).toMatch(/\.rw-composer-settings:not\(\.is-open\) \{ display: none; \}/);
+  });
 });

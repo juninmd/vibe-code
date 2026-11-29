@@ -796,6 +796,9 @@ export function Composer({
     return true;
   };
   const field = useRef<HTMLTextAreaElement>(null);
+  // Phone: harness/model/permission live behind one chip instead of a tall settings block.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const modelLabel = (selected ? workspace.nextModel : workspace.model) || "padrão";
   // Grows with the draft up to 40% of the viewport; CSS keeps the same cap on resize.
   const fitComposer = () => {
     const el = field.current;
@@ -885,6 +888,19 @@ export function Composer({
                 >
                   <Icon name="plus" />
                 </button>
+                <button
+                  type="button"
+                  className="rw-settings-chip"
+                  aria-expanded={settingsOpen}
+                  aria-controls="rw-composer-settings"
+                  title="Harness, modelo e permissão"
+                  onClick={() => setSettingsOpen((open) => !open)}
+                >
+                  <span>
+                    {engineName(selectedEngine)} · {modelLabel.split("/").pop()}
+                  </span>
+                  <Icon name="chevron" size={10} />
+                </button>
                 <span className="rw-composer-hint" id="rw-composer-hint">
                   {working || workspace.sending ? (
                     <>
@@ -930,7 +946,10 @@ export function Composer({
                 )}
               </div>
             </form>
-            <div className="rw-composer-settings">
+            <div
+              className={`rw-composer-settings ${settingsOpen ? "is-open" : ""}`}
+              id="rw-composer-settings"
+            >
               <div className="rw-composer-target">
                 <button type="button" onClick={onRepository} className="rw-inline-button">
                   <Icon name="folder" size={14} />
