@@ -8,6 +8,9 @@
 - **Token do GitHub por usuário**: com login GitHub configurado, não há token compartilhado nem fallback para `GITHUB_TOKEN`. Cada requisição usa a sessão da própria conta; runs e verificadores em segundo plano usam a sessão ativa do dono do workspace. Após logout ou expiração ficam sem GitHub. PAT em Settings e o fluxo "conectar GitHub" deixam de valer nesse modo; o token antigo é apagado no boot. Repositórios sem workspace com dono não recebem token. Sem OAuth (uso local), nada muda.
 - **Login por chave de operador desligável**: `VIBE_CODE_API_KEY_ENABLED=false` recusa a chave na API e no WebSocket e esconde o campo na tela de acesso. A autenticação continua ligada, mesmo sem OAuth configurado. O manifesto k8s passa a desligar a chave.
 
+### Changed
+- **Layout do workspace**: a barra lateral agrupa as sessões por dia (Hoje, Ontem, datas), com ícone de PR e estado em cada linha. O painel de contexto virou uma pilha de cartões (Ambiente, Sessão, Conectores, Alterações e Tarefas em segundo plano), e o cartão Conectores lê os MCPs conectados no servidor. O tema escuro ficou em cinza neutro com destaque menta, e a marca ganhou um ícone próprio. Skills e plugins abrem em "Personalização" na navegação.
+
 ### Tests
 - **Histórico de prompts**: teste de integração verifica que dois envios em conversas diferentes persistem no navegador quando as respostas chegam fora da ordem de envio.
 

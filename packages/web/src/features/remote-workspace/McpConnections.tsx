@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api } from "../../api/client";
 import { Button } from "../../ui/Button";
 
-const LABELS: Record<McpConnection["id"], string> = {
+export const MCP_LABELS: Record<McpConnection["id"], string> = {
   github: "GitHub",
   gitlab: "GitLab",
   playwright: "Playwright",
@@ -74,8 +74,8 @@ export function McpAuthNotice({
   return (
     <div className="rw-mcp-notice" role="note">
       <span>
-        Autentique {pending.map((item) => LABELS[item.id]).join(" e ")} para os agentes usarem o MCP
-        padrão.
+        Autentique {pending.map((item) => MCP_LABELS[item.id]).join(" e ")} para os agentes usarem o
+        MCP padrão.
       </span>
       <Button onClick={onOpen}>Autenticar</Button>
       <Button
@@ -114,7 +114,8 @@ export function McpConnections({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(() => {
     if (!connectResult) return null;
-    const name = LABELS[connectResult.provider as McpConnection["id"]] ?? connectResult.provider;
+    const name =
+      MCP_LABELS[connectResult.provider as McpConnection["id"]] ?? connectResult.provider;
     return connectResult.ok
       ? { ok: true, text: `${name} autenticado. O MCP entra no próximo turno.` }
       : { ok: false, text: `Não foi possível autenticar no ${name}. Tente de novo.` };
@@ -182,7 +183,7 @@ export function McpConnections({
           <div className="rw-plugin-row">
             <span className={`rw-status-dot ${item.connected ? "waiting" : "failed"}`} />
             <div>
-              <strong>{LABELS[item.id]} MCP</strong>
+              <strong>{MCP_LABELS[item.id]} MCP</strong>
               <small>{describe(item)}</small>
             </div>
             <span className="rw-pr-actions">
@@ -210,7 +211,7 @@ export function McpConnections({
                   onClick={() =>
                     run(async () => {
                       await api.integrations.disconnect(item.id);
-                      return `${LABELS[item.id]} desconectado.`;
+                      return `${MCP_LABELS[item.id]} desconectado.`;
                     })
                   }
                 >
@@ -218,10 +219,10 @@ export function McpConnections({
                 </Button>
               )}
               <label className="rw-setting-toggle">
-                <span className="rw-sr-only">Usar {LABELS[item.id]} MCP</span>
+                <span className="rw-sr-only">Usar {MCP_LABELS[item.id]} MCP</span>
                 <input
                   type="checkbox"
-                  aria-label={`Usar ${LABELS[item.id]} MCP`}
+                  aria-label={`Usar ${MCP_LABELS[item.id]} MCP`}
                   checked={item.enabled}
                   disabled={busy}
                   onChange={(event) =>

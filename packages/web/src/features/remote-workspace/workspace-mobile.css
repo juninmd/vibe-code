@@ -4,6 +4,8 @@
   .rw-source-badge > .rw-status-dot { display: inline-block; width: 8px; height: 8px; flex-basis: 8px; }
   .rw-source-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .rw-tabs button > svg { display: none; }
+  /* The session title needs the room; the avatar is decorative and logout stays a button. */
+  .rw-topbar-user { display: none; }
   /* The model row scrolls sideways; the fade says there is more. */
   .rw-composer-model { mask-image: linear-gradient(to right, #000 85%, transparent); }
 }
