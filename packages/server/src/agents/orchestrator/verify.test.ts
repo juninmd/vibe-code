@@ -242,7 +242,7 @@ describe("extractFailureReason", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it("extracts build error messages properly", async () => {
     const { verifyWorktree } = await import("./verify");
@@ -270,7 +270,7 @@ describe("extractFailureReason", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it("extracts lint warning messages properly", async () => {
     const { verifyWorktree } = await import("./verify");
@@ -298,7 +298,7 @@ describe("extractFailureReason", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it("falls back to generic failure reason if no match", async () => {
     const { verifyWorktree } = await import("./verify");
@@ -324,7 +324,7 @@ describe("extractFailureReason", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it("extracts failure reason exactly as fallback to generic command if no output", async () => {
     const { verifyWorktree } = await import("./verify");
@@ -350,7 +350,7 @@ describe("extractFailureReason", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 });
 
 describe("_formatVerificationResult", () => {

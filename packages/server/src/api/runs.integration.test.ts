@@ -131,3 +131,20 @@ describe("GET /api/runs/:id/environment", () => {
     expect((await buildApp(db).request("/api/runs/missing/environment")).status).toBe(404);
   });
 });
+
+describe("GET /api/runs/:id/phases", () => {
+  it("returns the phase timeline and 404s on unknown runs", async () => {
+    const db = makeDb();
+    const { run } = seedRunWithLogs(db);
+    db.runPhases.switch(run.id, "setup");
+    db.runPhases.switch(run.id, "generating");
+
+    const app = buildApp(db);
+    const res = await app.request(`/api/runs/${run.id}/phases`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<{ phase: string; status: string }> };
+    expect(body.data.map((phase) => phase.phase)).toEqual(["setup", "generating"]);
+    expect(body.data[0].status).toBe("completed");
+    expect((await app.request("/api/runs/missing/phases")).status).toBe(404);
+  });
+});
