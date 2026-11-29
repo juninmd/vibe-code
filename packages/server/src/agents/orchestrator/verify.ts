@@ -1,5 +1,7 @@
 import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { agentProcessEnv } from "../../utils/agent-env";
+import { detectInstallPlan } from "./dependency-install";
 
 type ValidationCommandSource = "workflow" | "package_json" | "detected";
 
@@ -172,14 +174,10 @@ export async function discoverValidationCommands(wtPath: string): Promise<Valida
         .then(() => true)
         .catch(() => false);
       if (!hasModules) {
-        const parsed = JSON.parse(packageJsonText) as { packageManager?: string };
-        const installCmd = parsed.packageManager?.startsWith("pnpm")
-          ? "pnpm install --frozen-lockfile"
-          : parsed.packageManager?.startsWith("yarn")
-            ? "yarn install --frozen-lockfile"
-            : "bun install";
+        const plan = await detectInstallPlan(wtPath);
+        if (!plan) return packageJsonCommands;
         return [
-          { name: "install", command: installCmd, source: "package_json" as const },
+          { name: "install", command: plan.command.join(" "), source: "package_json" as const },
           ...packageJsonCommands,
         ];
       }
@@ -209,7 +207,7 @@ async function runValidationCommand(
     stdout: "pipe",
     stderr: "pipe",
     stdin: "ignore",
-    env: process.env,
+    env: agentProcessEnv(),
   });
 
   const stdout = (await new Response(proc.stdout).text()).trim();

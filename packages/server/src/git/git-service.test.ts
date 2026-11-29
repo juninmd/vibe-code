@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GitService, isGitAuthFailure } from "./git-service";
@@ -383,6 +383,22 @@ describe("Git integration operations", () => {
 
     const hasChangesAfter = await git.hasChanges(wtPath);
     expect(hasChangesAfter).toBe(false);
+  });
+
+  it("commitAll() never commits .vibe-code", async () => {
+    await mkdir(join(wtPath, ".vibe-code", "context"), { recursive: true });
+    await writeFile(join(wtPath, ".vibe-code", "context", "TASK.md"), "temporary");
+    await writeFile(join(wtPath, "safe-change.txt"), "kept");
+
+    await git.commitAll(wtPath, "keep temporary files out");
+
+    const proc = Bun.spawn(["git", "ls-tree", "-r", "--name-only", "HEAD"], {
+      cwd: wtPath,
+      stdout: "pipe",
+    });
+    const files = (await new Response(proc.stdout).text()).split("\n");
+    expect(files).toContain("safe-change.txt");
+    expect(files.some((file) => file.startsWith(".vibe-code/"))).toBe(false);
   });
 
   it("push() pushes branch to origin", async () => {

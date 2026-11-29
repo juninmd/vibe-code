@@ -129,7 +129,7 @@ POST /api/tasks/{id}/launch
 The three `*_SESSIONS_DIR` variables accept a comma-separated list and are only
 needed when a CLI stores its sessions somewhere other than the defaults.
 
-Data is stored at `~/.vibe-code/`: SQLite DB, bare repos (`repos/`), and task worktrees (`workspaces/`).
+Data is stored at `~/.vibe-code/`: SQLite DB, bare repos (`repos/`), task worktrees (`workspaces/`), and the prepared dependencies each bare repo keeps under `repos/<repo>.git/vibe-deps/` (reused by worktrees whose lockfile matches).
 
 ## Custom Commands (`.claude/commands/`)
 

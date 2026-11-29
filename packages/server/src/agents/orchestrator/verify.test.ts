@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { computeRunQualityScore, discoverValidationCommands } from "./verify";
+import { computeRunQualityScore, discoverValidationCommands, verifyWorktree } from "./verify";
 
 describe("discoverValidationCommands", () => {
   it("prefers WORKFLOW.md quality gate commands when present", async () => {
@@ -110,6 +110,83 @@ describe("discoverValidationCommands - extra", () => {
       await expect(discoverValidationCommands(dir)).rejects.toThrow(
         "Verification failed: unable to discover validation commands from WORKFLOW.md or package.json"
       );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("verifyWorktree environment", () => {
+  it("does not expose server-only secrets to validation commands", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "vibe-verify-env-"));
+    const previousApiKey = process.env.VIBE_CODE_API_KEY;
+    const previousOAuthSecret = process.env.GITHUB_OAUTH_CLIENT_SECRET;
+    process.env.VIBE_CODE_API_KEY = "super-secret";
+    process.env.GITHUB_OAUTH_CLIENT_SECRET = "oauth-secret";
+    try {
+      const run =
+        process.platform === "win32" ? `& "${process.execPath}"` : `"${process.execPath}"`;
+      await writeFile(
+        join(dir, "WORKFLOW.md"),
+        `## Current Quality Gate\n\n\`\`\`bash\n${run} leak.ts\n\`\`\`\n`,
+        "utf8"
+      );
+      await writeFile(
+        join(dir, "leak.ts"),
+        [
+          'import { writeFileSync } from "node:fs";',
+          "const seen = [process.env.VIBE_CODE_API_KEY, process.env.GITHUB_OAUTH_CLIENT_SECRET];",
+          'writeFileSync("leak.txt", seen.filter(Boolean).join("|"));',
+          "",
+        ].join("\n"),
+        "utf8"
+      );
+
+      const result = await verifyWorktree(dir, () => {});
+      expect(result.passed).toBe(true);
+      expect(await readFile(join(dir, "leak.txt"), "utf8")).toBe("");
+    } finally {
+      if (previousApiKey === undefined) delete process.env.VIBE_CODE_API_KEY;
+      else process.env.VIBE_CODE_API_KEY = previousApiKey;
+      if (previousOAuthSecret === undefined) delete process.env.GITHUB_OAUTH_CLIENT_SECRET;
+      else process.env.GITHUB_OAUTH_CLIENT_SECRET = previousOAuthSecret;
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("discoverValidationCommands install plan", () => {
+  it("installs in frozen mode when a lockfile exists and node_modules is missing", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "vibe-verify-install-"));
+    try {
+      await writeFile(
+        join(dir, "package.json"),
+        JSON.stringify({ scripts: { test: "bun test" } }),
+        "utf8"
+      );
+      await writeFile(join(dir, "bun.lock"), "", "utf8");
+
+      const commands = await discoverValidationCommands(dir);
+      expect(commands.map((command) => command.command)).toEqual([
+        "bun install --frozen-lockfile",
+        "bun run test",
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not invent an install when the repository has no lockfile", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "vibe-verify-install-"));
+    try {
+      await writeFile(
+        join(dir, "package.json"),
+        JSON.stringify({ scripts: { test: "bun test" } }),
+        "utf8"
+      );
+
+      const commands = await discoverValidationCommands(dir);
+      expect(commands.map((command) => command.command)).toEqual(["bun run test"]);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

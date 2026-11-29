@@ -13,7 +13,6 @@ import {
   normalizeAsciiText,
   normalizeRepoWebUrl,
   rewriteDocsAssetLinks,
-  runWorkspaceScripts,
   taskSlug,
 } from "./executor";
 
@@ -56,17 +55,6 @@ describe("executor helper functions", () => {
       spyOn(fsPromises, "access").mockImplementation(() => Promise.reject(new Error("enoent")));
       let logged = false;
       await autoInstallDependencies("/path/to/wt", () => {
-        logged = true;
-      });
-      expect(logged).toBe(false);
-    });
-  });
-
-  describe("runWorkspaceScripts", () => {
-    it("skips if no config file exists", async () => {
-      spyOn(fsPromises, "access").mockImplementation(() => Promise.reject(new Error("enoent")));
-      let logged = false;
-      await runWorkspaceScripts("setup", "/path/to/wt", "repoName", () => {
         logged = true;
       });
       expect(logged).toBe(false);
@@ -371,7 +359,7 @@ describe("executor additional coverage", () => {
     expect(escalateModel("something-else")).toBe("something-else");
   });
 
-  it("autoInstallDependencies runs npm install if package.json exists", async () => {
+  it("autoInstallDependencies runs npm ci if package-lock.json exists", async () => {
     const accessSpy = spyOn(fsPromises, "access").mockImplementation((path) => {
       if (String(path).endsWith("package.json")) return Promise.resolve();
       if (String(path).endsWith("package-lock.json")) return Promise.resolve();
@@ -387,7 +375,7 @@ describe("executor additional coverage", () => {
     );
 
     await autoInstallDependencies("/path/to/wt", () => {});
-    expect((spawnSpy as any).mock.calls[0][0]).toEqual(["npm", "install"]);
+    expect((spawnSpy as any).mock.calls[0][0]).toEqual(["npm", "ci", "--ignore-scripts"]);
     accessSpy.mockRestore();
     spawnSpy.mockRestore();
   });
@@ -408,7 +396,7 @@ describe("executor additional coverage", () => {
     );
 
     await autoInstallDependencies("/path/to/wt", () => {});
-    expect((spawnSpy as any).mock.calls[0][0]).toEqual(["bun", "install"]);
+    expect((spawnSpy as any).mock.calls[0][0]).toEqual(["bun", "install", "--frozen-lockfile"]);
     accessSpy.mockRestore();
     spawnSpy.mockRestore();
   });
@@ -429,12 +417,17 @@ describe("executor additional coverage", () => {
     );
 
     await autoInstallDependencies("/path/to/wt", () => {});
-    expect((spawnSpy as any).mock.calls[0][0]).toEqual(["pnpm", "install"]);
+    expect((spawnSpy as any).mock.calls[0][0]).toEqual([
+      "pnpm",
+      "install",
+      "--frozen-lockfile",
+      "--ignore-scripts",
+    ]);
     accessSpy.mockRestore();
     spawnSpy.mockRestore();
   });
 
-  it("autoInstallDependencies defaults to bun install", async () => {
+  it("autoInstallDependencies skips a package.json without a lockfile", async () => {
     const accessSpy = spyOn(fsPromises, "access").mockImplementation((path) => {
       if (String(path).endsWith("package.json")) return Promise.resolve();
       return Promise.reject(new Error("enoent"));
@@ -448,8 +441,12 @@ describe("executor additional coverage", () => {
         }) as any
     );
 
-    await autoInstallDependencies("/path/to/wt", () => {});
-    expect((spawnSpy as any).mock.calls[0][0]).toEqual(["bun", "install"]);
+    let message = "";
+    await autoInstallDependencies("/path/to/wt", (line) => {
+      message = line;
+    });
+    expect(spawnSpy).not.toHaveBeenCalled();
+    expect(message).toContain("No lockfile");
     accessSpy.mockRestore();
     spawnSpy.mockRestore();
   });
@@ -467,103 +464,6 @@ describe("executor additional coverage", () => {
 
     let logged = false;
     await autoInstallDependencies("/path/to/wt", () => {
-      logged = true;
-    });
-    expect(logged).toBe(true);
-  });
-
-  it("runWorkspaceScripts reads and executes scripts if config exists", async () => {
-    spyOn(fsPromises, "access").mockImplementation((path) => {
-      if (String(path).replaceAll(String.fromCharCode(92), "/").includes(".superset/config.json"))
-        return Promise.resolve();
-      return Promise.reject(new Error("enoent"));
-    });
-    spyOn(fsPromises, "readFile").mockResolvedValue(
-      JSON.stringify({
-        setup: ["npm run build"],
-      })
-    );
-    spyOn(Bun, "spawn").mockImplementation(
-      () =>
-        ({
-          exited: Promise.resolve(0),
-          stdout: new Blob([]).stream(),
-          stderr: new Blob([]).stream(),
-        }) as any
-    );
-
-    let logged = false;
-    await runWorkspaceScripts("setup", "/path/to/wt", "repoName", () => {
-      logged = true;
-    });
-    expect(logged).toBe(true);
-  });
-
-  it("runWorkspaceScripts handles missing setup script array gracefully", async () => {
-    spyOn(fsPromises, "access").mockImplementation((path) => {
-      if (String(path).replaceAll(String.fromCharCode(92), "/").includes(".superset/config.json"))
-        return Promise.resolve();
-      return Promise.reject(new Error("enoent"));
-    });
-    spyOn(fsPromises, "readFile").mockResolvedValue(JSON.stringify({}));
-    let logged = false;
-    await runWorkspaceScripts("setup", "/path/to/wt", "repoName", () => {
-      logged = true;
-    });
-    expect(logged).toBe(false);
-  });
-
-  it("runWorkspaceScripts handles script execution failure", async () => {
-    spyOn(fsPromises, "access").mockImplementation((path) => {
-      if (String(path).replaceAll(String.fromCharCode(92), "/").includes(".superset/config.json"))
-        return Promise.resolve();
-      return Promise.reject(new Error("enoent"));
-    });
-    spyOn(fsPromises, "readFile").mockResolvedValue(
-      JSON.stringify({
-        setup: ["npm run build"],
-      })
-    );
-    spyOn(Bun, "spawn").mockImplementation(
-      () =>
-        ({
-          exited: Promise.resolve(1),
-          stdout: new Blob([]).stream(),
-          stderr: new Blob(["error"]).stream(),
-        }) as any
-    );
-
-    let logged = false;
-    await runWorkspaceScripts("setup", "/path/to/wt", "repoName", () => {
-      logged = true;
-    });
-    expect(logged).toBe(true);
-  });
-
-  it("runWorkspaceScripts reads and executes scripts if vibe-code config exists", async () => {
-    spyOn(fsPromises, "access").mockImplementation((path) => {
-      if (String(path).replaceAll(String.fromCharCode(92), "/").includes(".superset/config.json"))
-        return Promise.reject(new Error("enoent"));
-      if (String(path).replaceAll(String.fromCharCode(92), "/").includes(".vibe-code/config.json"))
-        return Promise.resolve();
-      return Promise.reject(new Error("enoent"));
-    });
-    spyOn(fsPromises, "readFile").mockResolvedValue(
-      JSON.stringify({
-        setup: ["npm run build"],
-      })
-    );
-    spyOn(Bun, "spawn").mockImplementation(
-      () =>
-        ({
-          exited: Promise.resolve(0),
-          stdout: new Blob([]).stream(),
-          stderr: new Blob([]).stream(),
-        }) as any
-    );
-
-    let logged = false;
-    await runWorkspaceScripts("setup", "/path/to/wt", "repoName", () => {
       logged = true;
     });
     expect(logged).toBe(true);
