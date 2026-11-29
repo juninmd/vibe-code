@@ -51,6 +51,7 @@ import {
   startSession,
 } from "./oauth/sessions";
 import { openOAuthToken } from "./security/oauth-token";
+import { gitHubTokenStatus } from "./security/token-health";
 
 export { isSecureCookie, publicBaseUrl };
 
@@ -237,7 +238,25 @@ export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
   // once by the public callback. E-mails alone never link two accounts.
   const linkFlows = new PendingFlows<{ accountId: string; provider: "github" | "google" }>();
 
-  app.get("/me", (c: Context) => c.json({ data: authStatus(db, c) }));
+  app.get("/me", async (c: Context) => {
+    const cookie = getCookie(c, SESSION_COOKIE);
+    const row = getSession(db, cookie);
+    let tokenExpired = false;
+    if (row?.provider === "github" && row.access_token) {
+      const token = openOAuthToken(row.access_token, row.account_id ?? "session");
+      if ((await gitHubTokenStatus(token)) === "invalid") {
+        deleteSession(db, cookie);
+        deleteCookie(c, SESSION_COOKIE, { path: "/" });
+        tokenExpired = true;
+      }
+    }
+    const status = authStatus(db, c);
+    return c.json({
+      data: tokenExpired
+        ? { ...status, authenticated: false, user: null, tokenExpired: true }
+        : status,
+    });
+  });
 
   app.get("/link/:provider/start", (c: Context) => {
     const provider = c.req.param("provider");

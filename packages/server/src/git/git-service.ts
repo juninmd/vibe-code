@@ -7,6 +7,14 @@ import { gitHubGitConfigEnv } from "./github-credentials";
 import { hookGuardEnv } from "./hook-guard";
 import type { ProviderRegistry } from "./providers/registry";
 
+/** Git/GitHub auth failures that mean the stored token must be replaced. */
+const GIT_AUTH_FAILURE =
+  /could not read Username|Authentication failed|Invalid username or password|HTTP 401|remote: Invalid username or token|terminal prompts disabled/i;
+
+export function isGitAuthFailure(message: string): boolean {
+  return GIT_AUTH_FAILURE.test(message);
+}
+
 export class GitService {
   private basePath: string;
   private _providers: ProviderRegistry | null = null;
@@ -94,7 +102,7 @@ export class GitService {
 
   async detectDefaultBranch(url: string): Promise<string> {
     try {
-      const result = await this.exec([
+      const result = await this.execRead([
         "git",
         "ls-remote",
         "--symref",
@@ -120,7 +128,7 @@ export class GitService {
 
   async isRepoSource(source: string): Promise<boolean> {
     try {
-      await this.exec(["git", "ls-remote", this.injectToken(source), "HEAD"]);
+      await this.execRead(["git", "ls-remote", this.injectToken(source), "HEAD"]);
       return true;
     } catch {
       return false;
@@ -700,16 +708,43 @@ export class GitService {
       "origin",
       ...(options.refspecs ?? ["+refs/heads/*:refs/remotes/origin/*"])
     );
-    await this.exec(args, { cwd: options.cwd });
+    await this.execRead(args, { cwd: options.cwd });
+  }
+
+  /**
+   * Read-only git command with an anonymous retry. An expired session token
+   * makes GitHub answer 401 and git stop at "could not read Username", even for
+   * a public repository; without the invalid header the same fetch succeeds.
+   * Writes (push) never take this path.
+   */
+  private async execRead(
+    cmd: string[],
+    options?: { cwd?: string; stdin?: string }
+  ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+    try {
+      return await this.exec(cmd, options);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!isGitAuthFailure(message)) throw error;
+      try {
+        return await this.exec(cmd, { ...options, auth: false });
+      } catch (anonymousError) {
+        const detail =
+          anonymousError instanceof Error ? anonymousError.message : String(anonymousError);
+        throw new Error(
+          `${detail}\nGitHub rejected the stored token (expired or revoked). Sign in again.`
+        );
+      }
+    }
   }
 
   private async exec(
     cmd: string[],
-    options?: { cwd?: string; stdin?: string }
+    options?: { cwd?: string; stdin?: string; auth?: boolean }
   ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
     const proc = Bun.spawn(cmd, {
       cwd: options?.cwd,
-      env: this.authedGitEnv(),
+      env: options?.auth === false ? GitService.gitEnv() : this.authedGitEnv(),
       stdin: options?.stdin === undefined ? undefined : Buffer.from(options.stdin),
       stdout: "pipe",
       stderr: "pipe",

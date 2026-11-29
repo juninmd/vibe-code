@@ -19,6 +19,7 @@
 - **PR pedido na conversa**: escrever "abra um PR" em uma sessão conversacional autoriza e publica o PR automaticamente ao fim do turno (commit, push e abertura/atualização), sem exigir um segundo clique. O botão Criar PR continua disponível e as duas chamadas são serializadas para não empurrar a mesma branch duas vezes.
 
 ### Fixed
+- **Token GitHub expirado**: `/api/auth/me` valida o token da sessão contra o GitHub (cache de 5 min); em 401 a sessão é encerrada e a tela volta ao login. Operações git de leitura (fetch/ls-remote) tentam de novo sem o header inválido, então repositórios públicos continuam funcionando; repositórios privados mostram "GitHub rejected the stored token (expired or revoked). Sign in again."
 - **Agente isolado em pod próprio**: `VIBE_AGENT_RUNNER=k8s` com um pod por tarefa, que monta só o worktree, o repositório bare e a sessão OpenCode — nunca o banco do servidor. Role/RoleBinding restritos a pods e secrets do namespace e NetworkPolicies (só o servidor alcança `:4096`; egress limitado a DNS, internet e LiteLLM, sem cluster/LAN/metadata).
 - **Pod do servidor endurecido**: `runAsNonRoot`, `runAsUser/Group 10001`, `seccompProfile: RuntimeDefault`, `allowPrivilegeEscalation: false` e `capabilities.drop: ALL`.
 - **Tokens OAuth cifrados em repouso**: `auth_sessions.access_token` passa a ser selado com AES-256-GCM (`VIBE_CODE_CREDENTIAL_KEY`); a cópia em `account_identities` deixa de ser gravada e linhas antigas são migradas no boot.
