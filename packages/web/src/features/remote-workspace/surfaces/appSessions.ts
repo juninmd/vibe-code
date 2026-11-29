@@ -25,7 +25,7 @@ export function appSessionCards(
         status: s.status === "working" ? "active" : "idle",
         project: projects.find((p) => p.id === s.projectId)?.name ?? "",
         branch: s.branch || null,
-        messageCount: s.messages.length,
+        messageCount: 0,
         createdAt: s.updatedAt,
         updatedAt: s.updatedAt,
       },

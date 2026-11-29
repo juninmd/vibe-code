@@ -28,3 +28,16 @@
   .rw-root :is(.rw-management-nav button, .rw-settings-tabs button, .rw-inline-button, .rw-composer-model select, .rw-model-trigger, .rw-default-toggle, .rw-branch select, .rw-sidebar-search, .rw-text-button, .rw-kanban-foot button, .rw-terminal-mode-toggle button, .rw-live-follow-btn, .rw-live-copy-btn) { min-height: 44px; }
   .rw-root :is(input[type="checkbox"], input[type="radio"]) { width: 22px; height: 22px; }
 }
+/* Composer on phones: the text box is the last thing above the safe area; harness, model and permission fold into one chip. */
+.rw-settings-chip { display: none; }
+@media (max-width: 767px) {
+  .rw-composer-dock { padding-bottom: env(safe-area-inset-bottom); }
+  .rw-composer-wrap { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .rw-composer-hint, .rw-composer-caption { display: none; }
+  .rw-composer-tools { gap: 8px; }
+  .rw-settings-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 62vw; margin-right: auto; padding: 4px 10px; border: 1px solid var(--rw-border); border-radius: 999px; color: var(--rw-secondary); font-size: 12px; min-height: 32px; }
+  .rw-settings-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rw-settings-chip[aria-expanded="true"] { border-color: var(--rw-accent-line); color: var(--rw-text); }
+  .rw-composer-settings:not(.is-open) { display: none; }
+  .rw-composer-settings { margin-top: 6px; }
+}

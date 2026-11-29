@@ -27,7 +27,6 @@ export function ManagementViews({
   inspector,
   setInspector,
   onPage,
-  onSource,
   settingsSection,
   connectResult,
 }: {
@@ -40,7 +39,6 @@ export function ManagementViews({
   inspector: boolean;
   setInspector: (value: boolean) => void;
   onPage: (page: ManagementPage) => void;
-  onSource: (source: "demo" | "server") => void;
 }) {
   return (
     <div className="rw-management">
@@ -102,7 +100,6 @@ export function ManagementViews({
             setCompact={setCompact}
             inspector={inspector}
             setInspector={setInspector}
-            onSource={onSource}
           />
         )}
       </div>
@@ -118,7 +115,7 @@ function SkillsPage({ workspace }: { workspace: Workspace }) {
   const query = useQuery({
     queryKey: ["prototype-skills", scope, workspace.project?.id],
     queryFn: () =>
-      scope === "project" && workspace.server && workspace.project
+      scope === "project" && workspace.project
         ? api.repos.skills(workspace.project.id)
         : api.skills.index(),
     retry: false,
@@ -170,14 +167,12 @@ function SkillsPage({ workspace }: { workspace: Workspace }) {
           }}
         >
           <option value="global">Ambiente do servidor</option>
-          {workspace.server && workspace.project && (
-            <option value="project">Projeto: {workspace.project.name}</option>
-          )}
+          {workspace.project && <option value="project">Projeto: {workspace.project.name}</option>}
         </select>
         <Button
           onClick={async () => {
             // The server caches the skill index; reload it so skills added on disk show up.
-            if (scope === "global" && workspace.server) await api.skills.refresh().catch(() => {});
+            if (scope === "global") await api.skills.refresh().catch(() => {});
             void query.refetch();
           }}
         >

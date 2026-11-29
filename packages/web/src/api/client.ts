@@ -315,6 +315,7 @@ export const api = {
     list: () => request<Project[]>("/projects"),
     create: (data: { name: string; description?: string; repoIds?: string[] }) =>
       request<Project>("/projects", { method: "POST", body: JSON.stringify(data) }),
+    remove: (id: string) => request<{ ok: boolean }>(`/projects/${id}`, { method: "DELETE" }),
     addRepo: (id: string, repoId: string) =>
       request<Project>(`/projects/${id}/repos`, {
         method: "POST",

@@ -5,13 +5,15 @@ import { Button } from "../../../ui/Button";
 import { Skeleton } from "../../../ui/Skeleton";
 import { Icon } from "../Icon";
 import type { useRemoteWorkspace } from "../useRemoteWorkspace";
-import { ErrorNotice, useAction } from "./feedback";
+import { DeleteProject } from "./DeleteProject";
+import { ActionFeedback, ErrorNotice, useAction } from "./feedback";
 
 type Workspace = ReturnType<typeof useRemoteWorkspace>;
 
 export function ProjectsSection({ workspace }: { workspace: Workspace }) {
   const [url, setUrl] = useState("");
   const action = useAction();
+  const removal = useAction();
   const [projectName, setProjectName] = useState("");
   const [projectRepoIds, setProjectRepoIds] = useState<string[]>([]);
   const queryClient = useQueryClient();
@@ -29,8 +31,19 @@ export function ProjectsSection({ workspace }: { workspace: Workspace }) {
         ? 3000
         : false,
   });
+  const reload = () =>
+    Promise.all([
+      projects.refetch(),
+      groups.refetch(),
+      workspace.data.refetch(),
+      queryClient.invalidateQueries({ queryKey: ["remote-projects"] }),
+    ]);
+  const sessionCount = (repoId: string) =>
+    [...workspace.sessions, ...workspace.archivedSessions].filter((s) => s.projectId === repoId)
+      .length;
   return (
     <>
+      <ActionFeedback action={removal} />
       <section className="rw-settings-card">
         <div className="rw-card-heading">
           <h2>Projetos do workspace</h2>
@@ -118,6 +131,22 @@ export function ProjectsSection({ workspace }: { workspace: Workspace }) {
                     .join(", ")}
                 </small>
               </div>
+              <DeleteProject
+                name={group.name}
+                consequence="O agrupamento é removido. Repositórios e sessões continuam."
+                busy={removal.busy === `group-${group.id}`}
+                disabled={!!removal.busy}
+                onConfirm={() =>
+                  void removal.run(
+                    `group-${group.id}`,
+                    async () => {
+                      await api.projects.remove(group.id);
+                      await reload();
+                    },
+                    `Projeto ${group.name} excluído.`
+                  )
+                }
+              />
             </div>
           ))}
           {groups.isLoading && <Skeleton label="Carregando projetos do workspace." rows={2} />}
@@ -144,7 +173,7 @@ export function ProjectsSection({ workspace }: { workspace: Workspace }) {
                 await api.repos.create({ url: url.trim() });
                 setUrl("");
                 await projects.refetch();
-                if (workspace.server) await workspace.data.refetch();
+                await workspace.data.refetch();
               },
               "Projeto adicionado ao ambiente."
             );
@@ -211,7 +240,7 @@ export function ProjectsSection({ workspace }: { workspace: Workspace }) {
                           defaultModel: null,
                         });
                         await projects.refetch();
-                        if (workspace.server) await workspace.data.refetch();
+                        await workspace.data.refetch();
                       },
                       "Padrão do projeto removido."
                     )
@@ -220,6 +249,22 @@ export function ProjectsSection({ workspace }: { workspace: Workspace }) {
                   Limpar padrão
                 </Button>
               )}
+              <DeleteProject
+                name={repo.name}
+                consequence={`Exclui daqui o projeto e ${sessionCount(repo.id)} sessão(ões), com conversas e histórico. Nada é apagado no GitHub ou no provedor Git.`}
+                busy={removal.busy === `repo-${repo.id}`}
+                disabled={!!removal.busy}
+                onConfirm={() =>
+                  void removal.run(
+                    `repo-${repo.id}`,
+                    async () => {
+                      await api.repos.remove(repo.id);
+                      await reload();
+                    },
+                    `Projeto ${repo.name} excluído.`
+                  )
+                }
+              />
             </div>
           ))}
           {projects.isLoading && <Skeleton label="Carregando projetos." rows={3} />}

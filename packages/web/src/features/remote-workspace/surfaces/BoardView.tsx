@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../../api/client";
-import { EmptyState } from "../../../ui/EmptyState";
 import { Icon } from "../Icon";
 import { sessionTitle } from "../model";
 import type { Workspace } from "../WorkspaceViews";
@@ -31,7 +30,7 @@ export function BoardView({
   const prs = useQuery({
     queryKey: ["pr-status", withPr],
     queryFn: () => api.prStatus.list(withPr),
-    enabled: !!workspace.server && withPr.length > 0,
+    enabled: withPr.length > 0,
     refetchInterval: PR_REFRESH_MS,
     staleTime: PR_REFRESH_MS / 2,
   });
@@ -43,19 +42,6 @@ export function BoardView({
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
-
-  if (!workspace.server)
-    return (
-      <div className="rw-overview">
-        <SurfaceHeading title="Quadro" description="Sessões por etapa." count={0} />
-        <EmptyState
-          className="rw-empty-slot"
-          icon={<Icon name="grid" size={26} />}
-          title="Disponível com o servidor"
-          description="Conecte ao servidor em Configurações para ver as sessões reais."
-        />
-      </div>
-    );
 
   const total = BOARD_COLUMNS.reduce((sum, c) => sum + columns[c.id].length, 0);
   return (

@@ -31,7 +31,7 @@ export const SETTINGS_SECTIONS: {
   { id: "mcp", label: "MCPs conectados", hint: "Autenticar e ligar MCPs", icon: "grid" },
   { id: "agents", label: "Agentes", hint: "Harness e modelo padrão", icon: "terminal" },
   { id: "projects", label: "Projetos", hint: "Repositórios das sessões", icon: "folder" },
-  { id: "interface", label: "Interface", hint: "Origem e layout", icon: "settings" },
+  { id: "interface", label: "Interface", hint: "Layout", icon: "settings" },
 ];
 
 /** Older deep links (`github`, `providers`, `harness`, `runner`, `general`) keep working. */
@@ -43,8 +43,8 @@ const ALIASES: Record<string, SettingsSectionId> = {
   general: "interface",
 };
 
-export function normalizeSection(id: string | undefined, server: boolean): SettingsSectionId {
+export function normalizeSection(id: string | undefined): SettingsSectionId {
   if (id && SETTINGS_SECTIONS.some((section) => section.id === id)) return id as SettingsSectionId;
   if (id && ALIASES[id]) return ALIASES[id];
-  return server ? "setup" : "interface";
+  return "setup";
 }

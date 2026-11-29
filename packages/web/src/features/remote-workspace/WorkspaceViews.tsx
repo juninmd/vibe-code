@@ -25,7 +25,7 @@ import { Icon } from "./Icon";
 import { ErrorNotice } from "./ManagementViews";
 import { McpAuthNotice } from "./McpConnections";
 import { ModelPicker } from "./ModelPicker";
-import { type Change, STATUS } from "./model";
+import { STATUS } from "./model";
 import { GROUP_LABELS, type GroupBy, groupSessions } from "./surfaces/grouping";
 import type { useRemoteWorkspace } from "./useRemoteWorkspace";
 import { WorkLog } from "./WorkLog";
@@ -76,13 +76,12 @@ function useSessionDiff(workspace: Workspace) {
     queryKey: ["unified-prototype", "diff", workspace.selected?.id],
     queryFn: () => api.tasks.diff(workspace.selected?.id ?? ""),
     enabled:
-      workspace.server &&
       !!workspace.selected?.conversational &&
       workspace.selected.reviewAvailable !== false &&
       !!workspace.selected?.branch &&
       workspace.selected.branch !== "—",
     retry: false,
-    refetchInterval: workspace.server ? 5_000 : false,
+    refetchInterval: 5_000,
   });
 }
 
@@ -115,7 +114,7 @@ function DiffSummaryStrip({
 }) {
   const diff = useSessionDiff(workspace);
   const files = diff.data?.files ?? [];
-  if (!workspace.server || !workspace.selected?.conversational || files.length === 0) return null;
+  if (!workspace.selected?.conversational || files.length === 0) return null;
   const additions = diff.data?.totalAdditions ?? 0;
   const deletions = diff.data?.totalDeletions ?? 0;
   return (
@@ -157,7 +156,7 @@ export function Conversation({
   const previousCount = useRef(0);
   const [behind, setBehind] = useState(false);
   const [unseen, setUnseen] = useState(false);
-  const { selected, messages, server } = workspace;
+  const { selected, messages } = workspace;
   const engineLabel = (name: string) =>
     workspace.engines.data?.find((engine) => engine.name === name)?.displayName ??
     (name === "opencode" ? "OpenCode" : name);
@@ -232,7 +231,7 @@ export function Conversation({
               <Icon name="code" size={30} />
             </span>
             <p className="rw-eyebrow">
-              {server && workspace.project ? (
+              {workspace.project ? (
                 <>
                   NOVA SESSÃO EM <strong>{workspace.project.name.toUpperCase()}</strong> ·{" "}
                   {workspace.branch}
@@ -242,18 +241,17 @@ export function Conversation({
               )}
             </p>
             <h1>O que vamos construir?</h1>
-            {server && onOpenSettings && (
+            {onOpenSettings && (
               <McpAuthNotice
                 onOpen={() => onOpenSettings("mcp")}
                 providers={workspace.data.data?.repos.map((repo) => repo.provider)}
               />
             )}
             <p>
-              {server
-                ? "Descreva a tarefa. O agente trabalha num workspace isolado, você acompanha a conversa e abre o PR quando quiser."
-                : "Do primeiro prompt à revisão do código.\nTudo na mesma sessão, de onde você estiver."}
+              Descreva a tarefa. O agente trabalha num workspace isolado, você acompanha a conversa
+              e abre o PR quando quiser.
             </p>
-            {(!server || workspace.project) && (
+            {workspace.project && (
               <div className="rw-suggestions">
                 <button
                   type="button"
@@ -380,7 +378,7 @@ export function Conversation({
                       )}
                       <CopyButton text={first.text} label="Copiar mensagem" hideLabel />
                     </div>
-                    {first.runId && server && selected.conversational && !working && (
+                    {first.runId && selected.conversational && !working && (
                       <RewindButton
                         onRewind={async () => {
                           const text = await workspace.rewind(first.runId ?? "");
@@ -472,9 +470,7 @@ export function Conversation({
                 <span>
                   {workspace.approvals.awaiting.has(selected.id)
                     ? "Aguardando sua aprovação"
-                    : server
-                      ? "Sessão em execução no servidor"
-                      : "Preparando uma resposta de demonstração…"}
+                    : "Sessão em execução no servidor"}
                 </span>
                 <ElapsedTimer active={working} />
               </div>
@@ -737,16 +733,16 @@ export function Composer({
   onTerminal: () => void;
   onChanges?: () => void;
 }) {
-  const { selected, project, server } = workspace;
+  const { selected, project } = workspace;
   const working = selected?.status === "working";
   // A conversational session can switch model for its next turn, like Claude Code.
-  const canSwitchModel = !!selected?.conversational && server;
+  const canSwitchModel = !!selected?.conversational;
   const modelEngine = selected ? workspace.nextEngine || selected.engine : workspace.engine;
   const models = useQuery({
     queryKey: ["prototype-harness-models", modelEngine],
     queryFn: () => api.engines.harnessModels(modelEngine),
     // Only these harnesses publish a model catalog; others run with their default model.
-    enabled: server && HARNESS_CATALOG.has(modelEngine) && (!selected || canSwitchModel),
+    enabled: HARNESS_CATALOG.has(modelEngine) && (!selected || canSwitchModel),
     staleTime: 60_000,
     retry: false,
   });
@@ -760,19 +756,12 @@ export function Composer({
     !!projectDefault &&
     projectDefault === composedModel &&
     (project?.defaultEngine ?? workspace.engine) === workspace.engine;
-  const efforts = server
-    ? (models.data?.find((model) => model.id === workspace.model)?.efforts ?? [])
-    : ["low", "medium", "high"];
-  const engineOptions = server
-    ? (workspace.engines.data ?? []).filter(
-        (engine) =>
-          engine.available &&
-          (engine.supportsResume || engine.name === "opencode" || engine.name === "claude-code")
-      )
-    : [
-        { name: "opencode", displayName: "OpenCode" },
-        { name: "claude-code", displayName: "Claude Code" },
-      ];
+  const efforts = models.data?.find((model) => model.id === workspace.model)?.efforts ?? [];
+  const engineOptions = (workspace.engines.data ?? []).filter(
+    (engine) =>
+      engine.available &&
+      (engine.supportsResume || engine.name === "opencode" || engine.name === "claude-code")
+  );
   const selectedEngine = selected ? workspace.nextEngine || selected.engine : workspace.engine;
   const engineName = (name: string) =>
     workspace.engines.data?.find((engine) => engine.name === name)?.displayName ?? name;
@@ -796,6 +785,9 @@ export function Composer({
     return true;
   };
   const field = useRef<HTMLTextAreaElement>(null);
+  // Phone: harness/model/permission live behind one chip instead of a tall settings block.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const modelLabel = (selected ? workspace.nextModel : workspace.model) || "padrão";
   // Grows with the draft up to 40% of the viewport; CSS keeps the same cap on resize.
   const fitComposer = () => {
     const el = field.current;
@@ -821,7 +813,7 @@ export function Composer({
             workspace.engines.error
           }
         />
-        {server && selected && !selected.conversational ? (
+        {selected && !selected.conversational ? (
           <div className="rw-readonly-note">
             <Icon name="terminal" /> Continue a sessão no harness atual.
             <Button variant="primary" onClick={onTerminal}>
@@ -885,6 +877,19 @@ export function Composer({
                 >
                   <Icon name="plus" />
                 </button>
+                <button
+                  type="button"
+                  className="rw-settings-chip"
+                  aria-expanded={settingsOpen}
+                  aria-controls="rw-composer-settings"
+                  title="Harness, modelo e permissão"
+                  onClick={() => setSettingsOpen((open) => !open)}
+                >
+                  <span>
+                    {engineName(selectedEngine)} · {modelLabel.split("/").pop()}
+                  </span>
+                  <Icon name="chevron" size={10} />
+                </button>
                 <span className="rw-composer-hint" id="rw-composer-hint">
                   {working || workspace.sending ? (
                     <>
@@ -908,7 +913,7 @@ export function Composer({
                     onClick={workspace.stop}
                     disabled={workspace.sending}
                     title="Parar"
-                    aria-label={server ? "Parar execução" : "Parar demonstração"}
+                    aria-label="Parar execução"
                   >
                     {workspace.sending ? <Spinner size={12} /> : <Icon name="stop" size={14} />}
                   </button>
@@ -920,17 +925,20 @@ export function Composer({
                       !composedText.trim() ||
                       workspace.sending ||
                       !project ||
-                      (server && !selected && !workspace.engines.data)
+                      (!selected && !workspace.engines.data)
                     }
-                    title={server && !selected ? "Criar sessão (Enter)" : "Enviar (Enter)"}
-                    aria-label={server && !selected ? "Criar sessão" : "Enviar mensagem"}
+                    title={!selected ? "Criar sessão (Enter)" : "Enviar (Enter)"}
+                    aria-label={!selected ? "Criar sessão" : "Enviar mensagem"}
                   >
                     {workspace.sending ? <Spinner size={13} /> : <Icon name="arrow" size={18} />}
                   </button>
                 )}
               </div>
             </form>
-            <div className="rw-composer-settings">
+            <div
+              className={`rw-composer-settings ${settingsOpen ? "is-open" : ""}`}
+              id="rw-composer-settings"
+            >
               <div className="rw-composer-target">
                 <button type="button" onClick={onRepository} className="rw-inline-button">
                   <Icon name="folder" size={14} />
@@ -955,7 +963,7 @@ export function Composer({
                         <option value={project?.branch ?? "main"}>
                           {project?.branch ?? "main"}
                         </option>
-                        {(server ? (workspace.branches.data ?? []) : ["demo/interface-preview"])
+                        {(workspace.branches.data ?? [])
                           .filter((branch) => branch !== project?.branch)
                           .map((branch) => (
                             <option key={branch} value={branch}>
@@ -966,7 +974,7 @@ export function Composer({
                     </>
                   )}
                 </span>
-                {!selected && server && workspace.repoProjects.length > 0 && (
+                {!selected && workspace.repoProjects.length > 0 && (
                   <span className="rw-branch">
                     <Icon name="folder" size={12} />
                     <select
@@ -983,7 +991,7 @@ export function Composer({
                     </select>
                   </span>
                 )}
-                {!selected && server && (
+                {!selected && (
                   <span className="rw-branch">
                     <span className="rw-branch-label">PR →</span>
                     <select
@@ -1028,9 +1036,7 @@ export function Composer({
                     <option value={selectedEngine}>{engineName(selectedEngine)}</option>
                   )}
                   {(selected
-                    ? engineOptions.filter(
-                        (engine) => !server || ("supportsResume" in engine && engine.supportsResume)
-                      )
+                    ? engineOptions.filter((engine) => engine.supportsResume)
                     : engineOptions
                   ).map((engine) => (
                     <option value={engine.name} key={engine.name}>
@@ -1044,17 +1050,12 @@ export function Composer({
                   align="end"
                   value={selected ? workspace.nextModel : workspace.model}
                   disabled={!!selected && !canSwitchModel}
-                  models={
-                    server
-                      ? (models.data ?? []).filter(
-                          (model) =>
-                            !selected || workspace.nextEngine || model.id !== selected.model
-                        )
-                      : [{ id: "demo/modelo-exemplo", name: "demo/modelo-exemplo", efforts: [] }]
-                  }
-                  loading={!!server && models.isFetching}
-                  onRefresh={server ? () => void models.refetch() : undefined}
-                  refreshing={!!server && models.isFetching && models.data !== undefined}
+                  models={(models.data ?? []).filter(
+                    (model) => !selected || workspace.nextEngine || model.id !== selected.model
+                  )}
+                  loading={models.isFetching}
+                  onRefresh={() => void models.refetch()}
+                  refreshing={models.isFetching && models.data !== undefined}
                   unavailableSuffix={models.isFetching ? "" : " (indisponível agora)"}
                   defaultLabel={
                     selected
@@ -1077,7 +1078,6 @@ export function Composer({
                 {selectedEngine === "opencode" && (!selected || selected.conversational) && (
                   <AccessModeSelect
                     supervised={selected ? !!selected.supervised : workspace.supervised}
-                    disabled={!server && !!selected}
                     onChange={(on) =>
                       selected
                         ? void workspace.setSessionSupervised(on)
@@ -1098,7 +1098,7 @@ export function Composer({
                     </option>
                   ))}
                 </select>
-                {server && !selected && project && (
+                {!selected && project && (
                   <button
                     type="button"
                     className={`rw-default-toggle ${isProjectDefault ? "is-default" : ""}`}
@@ -1120,121 +1120,19 @@ export function Composer({
           </>
         )}
         <p className="rw-composer-caption">
-          {server
-            ? selected
-              ? selected.conversational
-                ? workspace.nextEngine
-                  ? `${engineName(workspace.nextEngine)} assume no próximo turno, com a conversa até aqui e o mesmo workspace.`
-                  : workspace.nextModel
-                    ? `Próximo turno com ${workspace.nextModel}, na mesma conversa e workspace.`
-                    : "Sua mensagem continua a mesma conversa e o mesmo workspace."
-                : "O terminal mantém o contexto e a conversa do harness."
-              : (workspace.engines.data?.find((engine) => engine.name === workspace.engine)
-                    ?.supportsResume ?? workspace.engine === "opencode")
-                ? "Enviar inicia o agente no workspace isolado."
-                : "Crie a sessão e abra o terminal para iniciar este harness."
-            : "Protótipo interativo · respostas e comandos demonstrativos"}
+          {selected
+            ? selected.conversational
+              ? workspace.nextEngine
+                ? `${engineName(workspace.nextEngine)} assume no próximo turno, com a conversa até aqui e o mesmo workspace.`
+                : workspace.nextModel
+                  ? `Próximo turno com ${workspace.nextModel}, na mesma conversa e workspace.`
+                  : "Sua mensagem continua a mesma conversa e o mesmo workspace."
+              : "O terminal mantém o contexto e a conversa do harness."
+            : (workspace.engines.data?.find((engine) => engine.name === workspace.engine)
+                  ?.supportsResume ?? workspace.engine === "opencode")
+              ? "Enviar inicia o agente no workspace isolado."
+              : "Crie a sessão e abra o terminal para iniciar este harness."}
         </p>
-      </div>
-    </div>
-  );
-}
-
-export function TerminalView({ workspace }: { workspace: Workspace }) {
-  const [lines, setLines] = useState([
-    "Terminal de demonstração",
-    "Experimente: help, pwd, git status, clear",
-    "",
-  ]);
-  const [command, setCommand] = useState("");
-  const [copied, setCopied] = useState(false);
-  const output = useRef<HTMLPreElement>(null);
-  const lineCount = lines.length;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll after a simulated terminal command adds output.
-  useEffect(() => {
-    if (output.current) output.current.scrollTop = output.current.scrollHeight;
-  }, [lineCount]);
-  const text = workspace.server
-    ? workspace.logs.map((log) => `[${log.stream}] ${log.content}`).join("\n")
-    : lines.join("\n");
-  const run = () => {
-    const input = command.trim();
-    if (!input) return;
-    const result =
-      input === "pwd"
-        ? `/demo/workspaces/${workspace.project?.name ?? "project"}`
-        : input === "git status"
-          ? `On branch ${workspace.selected?.branch ?? "main"}\n${workspace.selected?.changes.length ?? 0} arquivos na revisão demonstrativa.`
-          : input === "help"
-            ? "Comandos disponíveis: help, pwd, git status, clear\nNenhum comando é executado no servidor."
-            : `Comando não disponível na demonstração: ${input}\nDigite help para ver as opções.`;
-    setLines((previous) => (input === "clear" ? [] : [...previous, `$ ${input}`, result, ""]));
-    setCommand("");
-  };
-  return (
-    <div className="rw-terminal-view">
-      <div className="rw-view-heading">
-        <div>
-          <h2>{workspace.server ? "Logs da sessão" : "Terminal"}</h2>
-          <p>
-            {workspace.server
-              ? "Saída persistida pelo servidor. Esta visualização é somente leitura."
-              : "Um terminal no contexto da mesma sessão. Comandos locais simulados."}
-          </p>
-        </div>
-        <Button
-          variant="subtle"
-          iconStart={<Icon name={copied ? "check" : "copy"} />}
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(text);
-              setCopied(true);
-            } catch {
-              setCopied(false);
-            }
-          }}
-        >
-          {copied ? "Copiado" : "Copiar saída"}
-        </Button>
-      </div>
-      <div className="rw-terminal">
-        <div className="rw-terminal-bar">
-          <span className="rw-status-dot waiting" />
-          <span>
-            {workspace.project?.name} <span className="rw-dim">—</span> {workspace.selected?.branch}
-          </span>
-          <span className="rw-terminal-label">
-            {workspace.server ? "HISTÓRICO" : "DEMONSTRAÇÃO"}
-          </span>
-        </div>
-        <section aria-label="Saída do terminal" className="rw-code-output">
-          <pre ref={output}>{text || "Sem saída disponível."}</pre>
-        </section>
-        {!workspace.server && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              run();
-            }}
-          >
-            <span aria-hidden="true">❯</span>
-            <input
-              aria-label="Comando de demonstração"
-              value={command}
-              onChange={(e) => setCommand(e.target.value)}
-              placeholder="Digite um comando…"
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <button
-              type="submit"
-              className="rw-icon-button"
-              aria-label="Executar comando demonstrativo"
-            >
-              <Icon name="arrow" size={15} />
-            </button>
-          </form>
-        )}
       </div>
     </div>
   );
@@ -1242,9 +1140,9 @@ export function TerminalView({ workspace }: { workspace: Workspace }) {
 
 /** Claude Code–style "Create PR" / "View PR" for a conversational session. */
 export function PullRequestActions({ workspace }: { workspace: Workspace }) {
-  const { selected, server } = workspace;
+  const { selected } = workspace;
   const diff = useSessionDiff(workspace);
-  if (!server || !selected?.conversational) return null;
+  if (!selected?.conversational) return null;
   const action = resolvePublishAction({
     working: selected.status === "working",
     publishing: workspace.publishing,
@@ -1298,18 +1196,16 @@ export function ChangesView({ workspace }: { workspace: Workspace }) {
   const [filter, setFilter] = useState("");
   const [copied, setCopied] = useState(false);
   const diff = useSessionDiff(workspace);
-  const changes: Change[] = workspace.server
-    ? (diff.data?.files ?? []).map((file) => ({ ...file, patch: "" }))
-    : (workspace.selected?.changes ?? []);
+  const changes = diff.data?.files ?? [];
   const current = changes.find((file) => file.path === path) ?? changes[0];
   const patch = useQuery({
     queryKey: ["unified-prototype", "patch", workspace.selected?.id, current?.path],
     queryFn: () => api.tasks.diffFile(workspace.selected?.id ?? "", current?.path ?? ""),
-    enabled: workspace.server && !!current,
-    refetchInterval: workspace.server ? 5_000 : false,
+    enabled: !!current,
+    refetchInterval: 5_000,
     retry: false,
   });
-  const content = workspace.server ? (patch.data?.patch ?? "") : (current?.patch ?? "");
+  const content = patch.data?.patch ?? "";
   const total = changes.reduce(
     (sum, file) => ({ add: sum.add + file.additions, remove: sum.remove + file.deletions }),
     { add: 0, remove: 0 }
@@ -1321,18 +1217,14 @@ export function ChangesView({ workspace }: { workspace: Workspace }) {
           <h2>
             Revisar alterações <Badge>{changes.length}</Badge>
           </h2>
-          <p>
-            {workspace.server
-              ? "Alterações disponíveis na API do servidor."
-              : "Exemplos de diff para explorar a experiência de revisão."}
-          </p>
+          <p>Alterações disponíveis na API do servidor.</p>
         </div>
         <span className="rw-change-totals">
           <span>+{total.add}</span>
           <span>−{total.remove}</span>
         </span>
       </div>
-      {diff.isLoading && workspace.server ? (
+      {diff.isLoading ? (
         <Skeleton label="Carregando alterações." rows={4} />
       ) : diff.isError ? (
         <div className="rw-alert" role="alert">

@@ -26,7 +26,6 @@ import {
   Conversation,
   PullRequestActions,
   SessionOverview,
-  TerminalView,
 } from "./WorkspaceViews";
 import "./workspace.css";
 import "./workspace-console.css";
@@ -91,7 +90,7 @@ export default function RemoteWorkspace({
   const userLabel = user?.displayName || user?.username || "Operador";
   const userInitial = userLabel.trim().charAt(0).toUpperCase() || "O";
   const refetchWorkspace = workspace.data.refetch;
-  const mcp = useMcpConnections(workspace.server);
+  const mcp = useMcpConnections();
   const mcpReady = (mcp.data ?? []).filter(
     (item) => item.enabled && (item.connected || item.authless)
   );
@@ -213,19 +212,15 @@ export default function RemoteWorkspace({
       section: "Ações",
       title: "Nova sessão",
       shortcut: SHORTCUTS.newSession,
-      run: () => (workspace.server && !workspace.projects.length ? addProject() : newSession()),
+      run: () => (!workspace.projects.length ? addProject() : newSession()),
     },
-    ...(workspace.server
-      ? [
-          {
-            id: "add-project",
-            section: "Ações" as const,
-            title: "Adicionar projeto",
-            keywords: "repositório github clonar",
-            run: addProject,
-          },
-        ]
-      : []),
+    {
+      id: "add-project",
+      section: "Ações" as const,
+      title: "Adicionar projeto",
+      keywords: "repositório github clonar",
+      run: addProject,
+    },
     ...workspace.projects.map((project) => ({
       id: `new-${project.id}`,
       section: "Ações" as const,
@@ -409,16 +404,13 @@ export default function RemoteWorkspace({
           >
             <Icon name="close" />
           </button>
-          {!workspace.server && <span className="rw-prototype-label">DEMO</span>}
         </div>
         <button
           type="button"
           className="rw-new-session"
-          disabled={workspace.server && workspace.data.isError}
+          disabled={workspace.data.isError}
           onClick={() =>
-            workspace.server && !workspace.data.isLoading && !workspace.projects.length
-              ? addProject()
-              : newSession()
+            !workspace.data.isLoading && !workspace.projects.length ? addProject() : newSession()
           }
         >
           <Icon name="plus" size={16} />
@@ -496,23 +488,19 @@ export default function RemoteWorkspace({
           >
             <Icon name="folder" size={13} />
           </button>
-          {workspace.server && (
-            <button
-              type="button"
-              className="rw-icon-button"
-              aria-label="Adicionar projeto"
-              title="Adicionar projeto"
-              onClick={addProject}
-            >
-              <Icon name="plus" size={13} />
-            </button>
-          )}
+          <button
+            type="button"
+            className="rw-icon-button"
+            aria-label="Adicionar projeto"
+            title="Adicionar projeto"
+            onClick={addProject}
+          >
+            <Icon name="plus" size={13} />
+          </button>
         </div>
         <nav className="rw-project-tree" aria-label="Projetos e sessões">
-          {workspace.server && workspace.data.isLoading && (
-            <Skeleton label="Carregando projetos." rows={2} />
-          )}
-          {(!workspace.server || workspace.projects.length > 0) && (
+          {workspace.data.isLoading && <Skeleton label="Carregando projetos." rows={2} />}
+          {workspace.projects.length > 0 && (
             <SessionList
               sessions={filtered}
               projectName={(id) => workspace.projects.find((p) => p.id === id)?.name ?? ""}
@@ -524,7 +512,7 @@ export default function RemoteWorkspace({
               onArchive={(id) => void workspace.archiveSession(id)}
             />
           )}
-          {!workspace.data.isLoading && workspace.server && workspace.projects.length === 0 && (
+          {!workspace.data.isLoading && workspace.projects.length === 0 && (
             <div className="rw-project-empty-state">
               <p className="rw-inline-state">Nenhum projeto ainda.</p>
               <button type="button" className="rw-button" onClick={addProject}>
@@ -535,14 +523,8 @@ export default function RemoteWorkspace({
         </nav>
         <div className="rw-sidebar-footer">
           <div className="rw-source-status">
-            <span
-              className={`rw-status-dot ${workspace.server && workspace.data.isError ? "failed" : "waiting"}`}
-            />
-            {workspace.server
-              ? workspace.data.isLoading
-                ? "Consultando servidor…"
-                : "Consulta ao servidor"
-              : "Demonstração interativa"}
+            <span className={`rw-status-dot ${workspace.data.isError ? "failed" : "waiting"}`} />
+            {workspace.data.isLoading ? "Consultando servidor…" : "Consulta ao servidor"}
             <span className="rw-version">v3</span>
           </div>
         </div>
@@ -586,11 +568,7 @@ export default function RemoteWorkspace({
           >
             <span className="rw-status-dot waiting" />
             <span className="rw-source-label">
-              {management
-                ? "Recursos do servidor"
-                : workspace.server
-                  ? "Servidor conectado"
-                  : "Demonstração"}
+              {management ? "Recursos do servidor" : "Servidor conectado"}
             </span>
           </button>
           <div className="rw-topbar-user" title={user?.username ?? userLabel}>
@@ -665,14 +643,11 @@ export default function RemoteWorkspace({
         </header>
         <div className="rw-work-area">
           <main ref={mainRef} className="rw-main" aria-label="Área de desenvolvimento">
-            {workspace.server && workspace.data.isError && (
+            {workspace.data.isError && (
               <div className="rw-alert" role="alert">
                 Não foi possível consultar o servidor. Verifique a conexão e a autenticação.{" "}
                 <button type="button" onClick={() => void workspace.data.refetch()}>
                   Tentar novamente
-                </button>
-                <button type="button" onClick={() => workspace.changeSource("demo")}>
-                  Voltar à demonstração
                 </button>
               </div>
             )}
@@ -687,11 +662,6 @@ export default function RemoteWorkspace({
                 onPage={(page) => openManagement(page)}
                 settingsSection={settingsSection}
                 connectResult={connectResult}
-                onSource={(source) => {
-                  workspace.changeSource(source);
-                  setView(source === "server" ? "overview" : "session");
-                  setTab("conversation");
-                }}
               />
             ) : surface ? (
               <SurfaceViews
@@ -754,9 +724,6 @@ export default function RemoteWorkspace({
                       >
                         <Icon name={item.icon} size={15} />
                         {item.label}
-                        {item.value === "changes" && !!selected?.changes.length && (
-                          <span className="rw-tab-count">{selected.changes.length}</span>
-                        )}
                       </button>
                     ))}
                   </div>
@@ -766,9 +733,7 @@ export default function RemoteWorkspace({
                         <span className={`rw-status-dot ${selected.status}`} />
                         {STATUS[selected.status]}
                       </span>
-                      {workspace.server && selected.conversational && (
-                        <VsCodeButton taskId={selected.id} />
-                      )}
+                      {selected.conversational && <VsCodeButton taskId={selected.id} />}
                       <PullRequestActions workspace={workspace} />
                       <button
                         type="button"
@@ -826,11 +791,7 @@ export default function RemoteWorkspace({
                       aria-labelledby="rw-tab-terminal"
                       hidden={tab !== "terminal"}
                     >
-                      {workspace.server ? (
-                        <HarnessTerminal key={selected.id} workspace={workspace} />
-                      ) : (
-                        <TerminalView key={selected.id} workspace={workspace} />
-                      )}
+                      <HarnessTerminal key={selected.id} workspace={workspace} />
                     </div>
                     <div
                       className="rw-tab-panel"
@@ -885,10 +846,8 @@ export default function RemoteWorkspace({
                     <Icon name="terminal" size={19} />
                   </span>
                   <div>
-                    <strong>{workspace.server ? "Servidor atual" : "Development"}</strong>
-                    <span>
-                      {workspace.server ? "Consulta autenticada" : "Ambiente demonstrativo"}
-                    </span>
+                    <strong>Servidor atual</strong>
+                    <span>Consulta autenticada</span>
                   </div>
                   <span className="rw-status-dot waiting" />
                 </div>
@@ -908,7 +867,7 @@ export default function RemoteWorkspace({
                   </div>
                   <div>
                     <dt>Workspace</dt>
-                    <dd>{workspace.server ? "Do servidor" : "Isolado por sessão"}</dd>
+                    <dd>Do servidor</dd>
                   </div>
                 </dl>
               </section>
@@ -940,65 +899,36 @@ export default function RemoteWorkspace({
                     </dd>
                   </div>
                 </dl>
-                {!workspace.server && selected?.status === "working" && (
-                  <Button
-                    variant="subtle"
-                    iconStart={<Icon name="stop" size={13} />}
-                    onClick={workspace.stop}
-                  >
-                    Parar demonstração
-                  </Button>
-                )}
               </section>
-              {workspace.server && (
-                <section>
-                  <h3>
-                    <Icon name="grid" size={14} />
-                    Conectores
-                    <span>{mcp.data ? `${mcpReady.length} conectados` : "—"}</span>
-                  </h3>
-                  <button
-                    type="button"
-                    className="rw-text-button"
-                    onClick={() => openManagement("settings", "mcp")}
-                  >
-                    {mcpReady.map((item) => MCP_LABELS[item.id]).join(", ") || "Configurar MCP"}
-                    <Icon name="chevron" size={12} />
-                  </button>
-                </section>
-              )}
+              <section>
+                <h3>
+                  <Icon name="grid" size={14} />
+                  Conectores
+                  <span>{mcp.data ? `${mcpReady.length} conectados` : "—"}</span>
+                </h3>
+                <button
+                  type="button"
+                  className="rw-text-button"
+                  onClick={() => openManagement("settings", "mcp")}
+                >
+                  {mcpReady.map((item) => MCP_LABELS[item.id]).join(", ") || "Configurar MCP"}
+                  <Icon name="chevron" size={12} />
+                </button>
+              </section>
               <section>
                 <h3>
                   <Icon name="code" size={14} />
-                  Alterações<span>{selected?.changes.length ?? "—"}</span>
+                  Alterações
                 </h3>
-                {selected?.changes.length ? (
-                  <>
-                    <div className="rw-inspector-files">
-                      {selected.changes.map((file) => (
-                        <button key={file.path} type="button" onClick={() => selectTab("changes")}>
-                          <Icon name="file" size={13} />
-                          <span title={file.path}>{file.path.split("/").pop()}</span>
-                          <small>+{file.additions}</small>
-                        </button>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      className="rw-text-button"
-                      onClick={() => selectTab("changes")}
-                    >
-                      Revisar alterações
-                      <Icon name="chevron" size={12} />
-                    </button>
-                  </>
-                ) : (
-                  <p className="rw-section-note">
-                    {workspace.server
-                      ? "Consulte a aba Alterações para carregar o diff."
-                      : "Os arquivos da mudança aparecerão aqui."}
-                  </p>
-                )}
+                <p className="rw-section-note">Consulte a aba Alterações para carregar o diff.</p>
+                <button
+                  type="button"
+                  className="rw-text-button"
+                  onClick={() => selectTab("changes")}
+                >
+                  Revisar alterações
+                  <Icon name="chevron" size={12} />
+                </button>
               </section>
               <section>
                 <h3>
@@ -1085,6 +1015,15 @@ export default function RemoteWorkspace({
               `${project.owner}/${project.name}`.toLowerCase().includes(pickerSearch.toLowerCase())
             ) && <p className="rw-inline-state">Nenhum repositório encontrado.</p>}
           </div>
+          <Button
+            variant="subtle"
+            onClick={() => {
+              setDialog(null);
+              openManagement("settings", "projects");
+            }}
+          >
+            Gerenciar e excluir projetos
+          </Button>
         </Modal>
       )}
       <section className="rw-notices" aria-live="polite" aria-label="Avisos de sessões">
