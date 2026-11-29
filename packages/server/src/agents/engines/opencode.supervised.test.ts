@@ -28,7 +28,10 @@ async function run(engine: OpenCodeEngine, supervised: boolean) {
 }
 
 const permissionOf = (input: ServeTurnInput) =>
-  JSON.parse(String(input.env.OPENCODE_CONFIG_CONTENT)).permission as Record<string, string>;
+  JSON.parse(String(input.env.OPENCODE_CONFIG_CONTENT)).permission as Record<
+    string,
+    string | Record<string, string>
+  >;
 
 afterEach(() => {
   delete process.env.VIBE_OPENCODE_TRANSPORT;
@@ -59,7 +62,10 @@ describe("OpenCode supervised sessions", () => {
     const engine = new CapturingEngine(60_000);
     await run(engine, false);
     const [input] = engine.inputs;
-    expect(Object.values(permissionOf(input)).every((action) => action === "allow")).toBe(true);
+    // Full access except secrets: `.env` reads are the one denied action.
+    const { read, ...rest } = permissionOf(input);
+    expect(Object.values(rest).every((action) => action === "allow")).toBe(true);
+    expect(read).toMatchObject({ "*": "allow", "*.env": "deny" });
     expect(input.decide).toBeUndefined();
   });
 

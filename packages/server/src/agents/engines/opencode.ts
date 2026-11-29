@@ -164,20 +164,29 @@ export const OPENCODE_FALLBACK_MODELS = [DEFAULT_OPENCODE_MODEL];
 /** OpenCode's tool error when the operator refused the call. */
 const REJECTED_BY_OPERATOR = /user rejected permission/i;
 
+export type OpencodePermission = Record<string, string | Record<string, string>>;
+
+/** `.env` files hold secrets: unattended runs never read them, supervised runs ask first. */
+function envFileRule(action: "ask" | "deny"): Record<string, string> {
+  return { "*": "allow", "*.env": action, "*.env.*": action, "*.env.example": "allow" };
+}
+
 /** Permissions for non-interactive runs (the agent never waits on a prompt). */
-export const OPENCODE_RUN_PERMISSION: Record<string, string> = {
+export const OPENCODE_RUN_PERMISSION: OpencodePermission = {
   "*": "allow",
   question: "allow",
   plan_enter: "allow",
   plan_exit: "allow",
+  read: envFileRule("deny"),
 };
 
 /**
  * Supervised sessions ask before changing or reaching outside the workspace. Order
  * matters: OpenCode applies the last matching rule, so the catch-all comes first.
  */
-export const OPENCODE_SUPERVISED_PERMISSION: Record<string, string> = {
+export const OPENCODE_SUPERVISED_PERMISSION: OpencodePermission = {
   ...OPENCODE_RUN_PERMISSION,
+  read: envFileRule("ask"),
   edit: "ask",
   bash: "ask",
   webfetch: "ask",
@@ -1151,7 +1160,9 @@ export class OpenCodeEngine implements AgentEngine {
             results.push({ type: "log", stream: "stdout", content: label });
           } else if (status === "completed" || status === "success" || status === "done") {
             const metadata = (state.metadata ?? part.metadata ?? {}) as Record<string, unknown>;
-            const exitCode = metadata.exitCode ?? metadata.exit ?? metadata.code;
+            // OpenCode reports a shell command as completed whatever its exit code.
+            const exit = Number(metadata.exitCode ?? metadata.exit);
+            const commandFailed = Number.isFinite(exit) && exit !== 0;
             const callLabel = humanizeToolCall(toolName, input as Record<string, unknown>);
             const label = humanizeToolResult(toolName, output);
 
@@ -1161,16 +1172,16 @@ export class OpenCodeEngine implements AgentEngine {
               toolResult: {
                 toolId: callId,
                 output: typeof output === "string" ? output : JSON.stringify(output ?? ""),
-                status: error ? "error" : "success",
+                status: error || commandFailed ? "error" : "success",
               },
             });
             if (label) results.push({ type: "log", stream: "stdout", content: label });
 
-            if (exitCode != null && Number(exitCode) !== 0) {
+            if (commandFailed) {
               results.push({
                 type: "log",
                 stream: "stderr",
-                content: `  Command exited with code ${exitCode}`,
+                content: `  Command exited with code ${exit}`,
               });
             }
           } else if (status === "failed" || status === "error" || error) {

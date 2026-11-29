@@ -42,14 +42,18 @@ export async function startOpencodeServe(options: StartServeOptions): Promise<Se
   const env = { ...options.env, OPENCODE_SERVER_PASSWORD: password };
   const proc = options.spawn
     ? options.spawn(args, options.cwd, env)
-    : Bun.spawn(args, { cwd: options.cwd, env, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-  const close = () => {
-    try {
-      proc.kill();
-    } catch {
-      // Already gone.
-    }
-  };
+    : Bun.spawn(args, {
+        cwd: options.cwd,
+        env,
+        stdout: "pipe",
+        stderr: "pipe",
+        stdin: "ignore",
+        // Own process group: the CLI is often a wrapper (shim, node) whose children outlive a plain kill.
+        detached: process.platform !== "win32",
+      });
+  live.add(proc);
+  void proc.exited.then(() => live.delete(proc));
+  const close = () => stopProcessGroup(proc);
   try {
     const stderr = drainTail(proc.stderr as ReadableStream<Uint8Array> | undefined);
     const url = await waitForUrl(proc, options.timeoutMs ?? 30_000, stderr);
@@ -58,6 +62,46 @@ export async function startOpencodeServe(options: StartServeOptions): Promise<Se
     close();
     throw error;
   }
+}
+
+const FORCE_KILL_AFTER_MS = 1000;
+
+/** Servers still running; their own group no longer dies with vibe-code's, so exit takes them down. */
+const live = new Set<Pick<Subprocess, "pid" | "kill">>();
+process.once("exit", () => {
+  for (const proc of live) {
+    try {
+      if (process.platform === "win32" || proc.pid <= 0) proc.kill("SIGKILL");
+      else process.kill(-proc.pid, "SIGKILL");
+    } catch {
+      // Already gone.
+    }
+  }
+});
+
+/** SIGTERM the server's whole group, then SIGKILL whatever is left after a grace period. */
+export function stopProcessGroup(
+  proc: Pick<Subprocess, "pid" | "kill">,
+  signal: (pid: number, sig: NodeJS.Signals) => void = process.kill
+): void {
+  live.delete(proc);
+  const send = (sig: NodeJS.Signals) => {
+    try {
+      // pid 0 would signal vibe-code's own group.
+      if (process.platform === "win32" || proc.pid <= 0) proc.kill(sig);
+      else signal(-proc.pid, sig);
+    } catch {
+      // No such group (already gone, or not a group leader): fall back to the process itself.
+      try {
+        proc.kill(sig);
+      } catch {
+        // Already gone.
+      }
+    }
+  };
+  send("SIGTERM");
+  // Not cancelled when the wrapper exits: its children may still hold the group.
+  setTimeout(() => send("SIGKILL"), FORCE_KILL_AFTER_MS).unref?.();
 }
 
 /** Keeps the last few KB of stderr so a failed start can say why. */

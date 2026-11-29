@@ -29,6 +29,49 @@ export interface ServeTurnInput {
 
 const allowOnce = async (): Promise<PermissionReply> => "once";
 
+const REPLY_TIMEOUT_MS = 10_000;
+
+/**
+ * Sent with a refusal. Without a message OpenCode stops the whole run; with one the agent
+ * keeps going, and naming the call stops it from asking for the same thing again.
+ */
+export function declinedNote(request: PermissionAsk): string {
+  const target = request.patterns?.length ? ` (${request.patterns.join(", ")})` : "";
+  return `The user declined the ${request.permission} request${target}. Do not retry it; continue without it or ask the user how to proceed.`;
+}
+
+function isNotFound(error: unknown): boolean {
+  const name = (error as { name?: string } | undefined)?.name ?? "";
+  return /notfound/i.test(name) || /not found/i.test(JSON.stringify(error));
+}
+
+/** One retry, each attempt bounded: OpenCode waits forever on a request nobody answers. */
+export async function deliverReply(
+  send: () => Promise<{ error?: unknown } | unknown>,
+  timeoutMs = REPLY_TIMEOUT_MS
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), timeoutMs);
+    });
+    try {
+      const result = await Promise.race([send(), timeout]);
+      if (result !== "timeout") {
+        const error = (result as { error?: unknown } | undefined)?.error;
+        if (!error) return true;
+        // A first attempt that timed out may still have landed: the request is then gone.
+        if (attempt > 0 && isNotFound(error)) return true;
+      }
+    } catch {
+      // Retried below.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return false;
+}
+
 function connectClient(server: ServeHandle, workdir: string): OpencodeClient {
   return createOpencodeClient({
     baseUrl: server.url,
@@ -56,6 +99,8 @@ export async function* runServeTurn(input: ServeTurnInput): AsyncGenerator<Agent
   let client: OpencodeClient | undefined;
   let sessionID: string | undefined;
   let exitCode = 0;
+  let mapper: ServeEventMapper | undefined;
+  const turn: TurnControl = { abandoned: undefined, done: false, stop: () => onAbort() };
   const onAbort = () => {
     if (client && sessionID) void client.session.abort({ sessionID }).catch(() => {});
     events.abort();
@@ -82,19 +127,29 @@ export async function* runServeTurn(input: ServeTurnInput): AsyncGenerator<Agent
     });
     if (sent.error) throw new Error(`OpenCode rejected the prompt: ${JSON.stringify(sent.error)}`);
 
-    const mapper = new ServeEventMapper(sessionID);
+    mapper = new ServeEventMapper(sessionID);
     stream: for await (const raw of untilAborted(subscription.stream, events.signal)) {
       for (const mapped of mapper.map(raw as ServeEvent)) {
-        const outcome = yield* handle(mapped, input, client, decide);
+        const outcome = yield* handle(mapped, input, client, decide, turn);
         if (outcome === "idle") break stream;
+        if (outcome === "aborted") {
+          exitCode = 130;
+          break stream;
+        }
         if (outcome === "error") {
           exitCode = 1;
           break stream;
         }
       }
     }
-    if (input.signal?.aborted) exitCode = exitCode || 130;
+    yield* closeOpenTools(mapper, input);
+    if (turn.abandoned && !input.signal?.aborted) {
+      yield { type: "log", stream: "stderr", content: `[opencode] ${turn.abandoned}` };
+      yield { type: "error", content: turn.abandoned };
+      exitCode = 1;
+    } else if (input.signal?.aborted) exitCode = exitCode || 130;
   } catch (error) {
+    yield* closeOpenTools(mapper, input);
     if (!input.signal?.aborted) {
       const message = error instanceof Error ? error.message : String(error);
       yield { type: "log", stream: "stderr", content: `[opencode] ${message}` };
@@ -102,6 +157,7 @@ export async function* runServeTurn(input: ServeTurnInput): AsyncGenerator<Agent
     }
     exitCode = 1;
   } finally {
+    turn.done = true;
     input.signal?.removeEventListener("abort", onAbort);
     events.abort();
     server?.close();
@@ -131,12 +187,31 @@ export async function* untilAborted<T>(
   }
 }
 
+/** A turn that stops early leaves tools mid-call; close them so none stays "running". */
+function* closeOpenTools(
+  mapper: ServeEventMapper | undefined,
+  input: ServeTurnInput
+): Generator<AgentEvent> {
+  for (const mapped of mapper?.interruptedTools() ?? []) {
+    if (mapped.kind === "line") yield* input.parse(mapped.line);
+  }
+}
+
+interface TurnControl {
+  /** Set when a request could not be answered; the turn then ends with this error. */
+  abandoned: string | undefined;
+  /** The turn already ended: a late delivery failure has nothing left to stop. */
+  done: boolean;
+  stop: () => void;
+}
+
 async function* handle(
   mapped: MappedEvent,
   input: ServeTurnInput,
   client: OpencodeClient,
-  decide: (request: PermissionAsk) => Promise<PermissionReply>
-): AsyncGenerator<AgentEvent, "idle" | "error" | undefined> {
+  decide: (request: PermissionAsk) => Promise<PermissionReply>,
+  turn: TurnControl
+): AsyncGenerator<AgentEvent, "idle" | "error" | "aborted" | undefined> {
   switch (mapped.kind) {
     case "line":
       yield* input.parse(mapped.line);
@@ -148,8 +223,21 @@ async function* handle(
       const { request } = mapped;
       // Answer off the stream loop so other events keep flowing while a person decides.
       void decide(request)
-        .then((reply) => client.permission.reply({ requestID: request.id, reply }))
-        .catch(() => {});
+        .then((reply) =>
+          deliverReply(() =>
+            client.permission.reply({
+              requestID: request.id,
+              reply,
+              ...(reply === "reject" ? { message: declinedNote(request) } : {}),
+            })
+          )
+        )
+        .catch(() => false)
+        .then((delivered) => {
+          if (delivered || turn.abandoned || turn.done || input.signal?.aborted) return;
+          turn.abandoned = "OpenCode is waiting on an approval vibe-code could not deliver.";
+          turn.stop();
+        });
       return;
     }
     case "question":
@@ -165,6 +253,9 @@ async function* handle(
       yield { type: "log", stream: "stderr", content: `[opencode] ${mapped.message}` };
       yield { type: "error", content: mapped.message };
       return "error";
+    case "aborted":
+      yield { type: "log", stream: "system", content: "[opencode] stopped" };
+      return "aborted";
     case "idle":
       return "idle";
   }
