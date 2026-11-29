@@ -1,5 +1,11 @@
-import type { ApprovalReply, PermissionMode, SkillPayload } from "@vibe-code/shared";
+import type {
+  ApprovalReply,
+  PermissionMode,
+  QuestionAnswers,
+  SkillPayload,
+} from "@vibe-code/shared";
 import type { ApprovalAsk } from "./approvals";
+import type { QuestionAsk } from "./questions";
 
 export interface AgentEvent {
   type:
@@ -84,6 +90,8 @@ export interface EngineOptions {
   permissionMode?: PermissionMode;
   /** Resolves a supervised tool call; engines without approvals ignore it. */
   decidePermission?: (ask: ApprovalAsk) => Promise<ApprovalReply>;
+  /** Hands an agent question to the operator; null means skipped. Only interactive sessions set it. */
+  askQuestion?: (ask: QuestionAsk) => Promise<QuestionAnswers | null>;
 }
 
 export interface AgentEngine {

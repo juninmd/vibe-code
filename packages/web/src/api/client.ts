@@ -20,9 +20,11 @@ import type {
   LaunchTaskRequest,
   McpCatalogEntry,
   McpConnection,
+  PendingQuestion,
   Project,
   PromptTemplate,
   PrStatus,
+  QuestionAnswers,
   RegistryAssetRecord,
   RemotePluginCatalog,
   RemoteRepo,
@@ -415,6 +417,13 @@ export const api = {
       request<{ ok: boolean }>(`/tasks/${id}/approvals/${encodeURIComponent(approvalId)}`, {
         method: "POST",
         body: JSON.stringify({ reply }),
+      }),
+    /** Questions the agent asked mid-turn and is waiting on. */
+    questions: (id: string) => request<PendingQuestion[]>(`/tasks/${id}/questions`),
+    answerQuestion: (id: string, questionId: string, reply: QuestionAnswers | "skip") =>
+      request<{ ok: boolean }>(`/tasks/${id}/questions/${encodeURIComponent(questionId)}`, {
+        method: "POST",
+        body: JSON.stringify(reply === "skip" ? { skip: true } : { answers: reply }),
       }),
     unblock: (id: string) => request<{ ok: boolean }>(`/tasks/${id}/unblock`, { method: "POST" }),
     retry: (id: string, data?: LaunchTaskRequest) =>

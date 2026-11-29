@@ -151,6 +151,17 @@ session's socket, shows the live part as a trailing reply (reasoning muted), and
 finished part once the log holds the same text. The prompt echo (no `time`) never streams.
 The `cli` transport has no live text.
 
+**Agent questions.** OpenCode's `question` tool asks mid-turn and waits forever. In a
+conversation (`remote-session`) the serve transport hands the ask to `QuestionBroker`
+(`agents/questions.ts`), which publishes `question_requested` and serves
+`GET /api/tasks/:id/questions`; the card answers with `POST …/questions/:questionId`
+(`{answers: string[][]}`, one list per question, checked against the options unless the
+question allows free text; or `{skip: true}`). The server then calls `question.reply`
+(or `question.reject` for a skip). A run that ends drops its open questions, and a question
+counts as activity for the inactivity watchdog, but is skipped after 30 minutes unanswered. An ask that cannot be shown as is (more than 10 questions, an empty question, an option label over 200 characters) is rejected, so answers never misalign. Non-conversation runs have no one to
+answer, so they keep rejecting the question and the agent carries on. The agent's plan
+(`todowrite`) is read from the stored tool items; no new storage.
+
 **Engine handoff.** `POST /api/tasks/:id/messages` accepts `engine` (any
 available engine with `supportsResume`). The task's engine changes, its model is
 cleared unless `model` is also sent, and the turn starts a fresh CLI session of

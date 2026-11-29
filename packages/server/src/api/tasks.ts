@@ -692,6 +692,43 @@ export function createTasksRouter(
     return c.json({ data: { ok: true } });
   });
 
+  router.get("/:id/questions", async (c) => {
+    const denied = await taskAccessDenied(c, db, c.req.param("id"));
+    if (denied) return denied;
+    return c.json({ data: orchestrator.questions.listByTask(c.req.param("id")) });
+  });
+
+  router.post("/:id/questions/:questionId", async (c) => {
+    const id = c.req.param("id");
+    const denied = await taskAccessDenied(c, db, id);
+    if (denied) return denied;
+    const parsed = z
+      .union([
+        z.object({ answers: z.array(z.array(z.string()).max(20)).max(10) }),
+        z.object({ skip: z.literal(true) }),
+      ])
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      return c.json({ error: "invalid_input", message: "send answers or skip" }, 400);
+    const questionId = c.req.param("questionId");
+    const gone = {
+      error: "not_found",
+      message: "This question was already answered or the turn ended.",
+    };
+    if ("skip" in parsed.data) {
+      if (!orchestrator.questions.skip(id, questionId)) return c.json(gone, 404);
+      return c.json({ data: { ok: true } });
+    }
+    const outcome = orchestrator.questions.answer(id, questionId, parsed.data.answers);
+    if (outcome === "unknown") return c.json(gone, 404);
+    if (outcome === "invalid")
+      return c.json(
+        { error: "invalid_input", message: "The answers do not fit the questions." },
+        400
+      );
+    return c.json({ data: { ok: true } });
+  });
+
   // A remote turn is an explicit user action; it never relies on a closed CLI stdin.
   router.post("/:id/messages", async (c) => {
     const access = await resolveAccessContext(c, db);

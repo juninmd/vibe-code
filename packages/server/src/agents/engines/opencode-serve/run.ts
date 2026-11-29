@@ -1,9 +1,11 @@
 import { createOpencodeClient, type OpencodeClient } from "@opencode-ai/sdk/v2/client";
+import type { QuestionAnswers } from "@vibe-code/shared";
 import type { AgentEvent } from "../../engine";
 import {
   type MappedEvent,
   type PermissionAsk,
   promptModel,
+  type QuestionAsk,
   type ServeEvent,
   ServeEventMapper,
 } from "./events";
@@ -23,6 +25,11 @@ export interface ServeTurnInput {
   parse: (line: Record<string, unknown>) => AgentEvent[];
   /** Decides a permission request; the default keeps the non-interactive "allow" contract. */
   decide?: (request: PermissionAsk) => Promise<PermissionReply>;
+  /**
+   * Answers an agent question: the chosen answers, or null to skip. Without it the turn is
+   * non-interactive and questions are rejected so the agent carries on.
+   */
+  ask?: (request: QuestionAsk) => Promise<QuestionAnswers | null>;
   start?: (options: StartServeOptions) => Promise<ServeHandle>;
   connect?: (server: ServeHandle, workdir: string) => OpencodeClient;
 }
@@ -205,6 +212,15 @@ interface TurnControl {
   stop: () => void;
 }
 
+/** A reply OpenCode never got leaves it waiting forever, so the turn is ended instead. */
+function abandonUndelivered(turn: TurnControl, input: ServeTurnInput, what: string) {
+  return (delivered: boolean): void => {
+    if (delivered || turn.abandoned || turn.done || input.signal?.aborted) return;
+    turn.abandoned = `OpenCode is waiting on ${what} vibe-code could not deliver.`;
+    turn.stop();
+  };
+}
+
 async function* handle(
   mapped: MappedEvent,
   input: ServeTurnInput,
@@ -244,22 +260,34 @@ async function* handle(
           )
         )
         .catch(() => false)
-        .then((delivered) => {
-          if (delivered || turn.abandoned || turn.done || input.signal?.aborted) return;
-          turn.abandoned = "OpenCode is waiting on an approval vibe-code could not deliver.";
-          turn.stop();
-        });
+        .then(abandonUndelivered(turn, input, "an approval"));
       return;
     }
-    case "question":
-      // No one can answer mid-turn yet; reject so the agent proceeds instead of hanging.
+    case "question": {
+      const { request } = mapped;
       yield {
         type: "log",
         stream: "system",
-        content: `[opencode] question skipped: ${mapped.request.text}`,
+        content: `[opencode] question${input.ask && request.questions.length ? "" : " skipped"}: ${request.text}`,
       };
-      void client.question.reject({ requestID: mapped.request.id }).catch(() => {});
+      // Non-interactive turns cannot wait for a person, so the agent is told to carry on.
+      // An ask that could not be parsed has nothing to show: answering it would misalign.
+      const answered =
+        input.ask && request.questions.length > 0
+          ? input.ask(request).catch(() => null)
+          : Promise.resolve<QuestionAnswers | null>(null);
+      void answered
+        .then((answers) =>
+          deliverReply(() =>
+            answers
+              ? client.question.reply({ requestID: request.id, answers })
+              : client.question.reject({ requestID: request.id })
+          )
+        )
+        .catch(() => false)
+        .then(abandonUndelivered(turn, input, "an answer"));
       return;
+    }
     case "error":
       yield { type: "log", stream: "stderr", content: `[opencode] ${mapped.message}` };
       yield { type: "error", content: mapped.message };

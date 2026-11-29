@@ -1,4 +1,4 @@
-import type { ApprovalReply, ToolApproval } from "./approvals";
+import type { ApprovalReply, PendingQuestion, ToolApproval } from "./approvals";
 import type { LaneLabelMap } from "./lanes";
 
 // ─── Enums ───────────────────────────────────────────────────────────────────
@@ -770,6 +770,8 @@ export type WsClientMessage =
 export type WsServerMessage =
   | { type: "tool_approval_requested"; approval: ToolApproval }
   | { type: "tool_approval_resolved"; taskId: string; approvalId: string; reply: ApprovalReply }
+  | { type: "question_requested"; question: PendingQuestion }
+  | { type: "question_resolved"; taskId: string; questionId: string; answered: boolean }
   | { type: "task_created"; task: Task }
   | { type: "task_updated"; task: Task }
   | { type: "repo_updated"; repo: Repository }
