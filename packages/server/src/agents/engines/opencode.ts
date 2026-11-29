@@ -1140,7 +1140,7 @@ export class OpenCodeEngine implements AgentEngine {
           part.type === "function_call"
         ) {
           const toolName = String(part.tool ?? part.name ?? part.function ?? "unknown");
-          const callId = String(part.callId ?? part.id ?? part.call_id ?? "");
+          const callId = String(part.callId ?? part.callID ?? part.id ?? part.call_id ?? "");
           const state = (part.state ?? part.arguments ?? part.input ?? {}) as Record<
             string,
             unknown
@@ -1173,6 +1173,9 @@ export class OpenCodeEngine implements AgentEngine {
                 toolId: callId,
                 output: typeof output === "string" ? output : JSON.stringify(output ?? ""),
                 status: error || commandFailed ? "error" : "success",
+                toolName,
+                parameters: input as Record<string, unknown>,
+                ...(Number.isFinite(exit) ? { exitCode: exit } : {}),
               },
             });
             if (label) results.push({ type: "log", stream: "stdout", content: label });
@@ -1188,7 +1191,13 @@ export class OpenCodeEngine implements AgentEngine {
             const msg = error ? String(error) : String(part.errorMessage ?? "Failed");
             results.push({
               type: "tool_result",
-              toolResult: { toolId: callId, output: msg, status: "error" },
+              toolResult: {
+                toolId: callId,
+                output: msg,
+                status: "error",
+                toolName,
+                parameters: input as Record<string, unknown>,
+              },
             });
             if (REJECTED_BY_OPERATOR.test(msg)) {
               // A refusal is the operator's decision, not a harness error: keep it in the work log.

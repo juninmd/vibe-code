@@ -63,4 +63,28 @@ describe("OpenCode shell exit codes", () => {
     );
     expect(events.find((e) => e.type === "tool_result")?.toolResult?.status).toBe("success");
   });
+
+  it("hands the stored tool item the name, input and exit code of a finished call", () => {
+    const events = new OpenCodeEngine().parseLine(
+      JSON.stringify({
+        type: "tool_use",
+        part: {
+          tool: "bash",
+          callID: "c9",
+          state: {
+            status: "completed",
+            input: { command: "bun test" },
+            output: "1 fail",
+            metadata: { exit: 2 },
+          },
+        },
+      })
+    );
+    expect(events.find((e) => e.type === "tool_result")?.toolResult).toMatchObject({
+      toolId: "c9",
+      toolName: "bash",
+      parameters: { command: "bun test" },
+      exitCode: 2,
+    });
+  });
 });

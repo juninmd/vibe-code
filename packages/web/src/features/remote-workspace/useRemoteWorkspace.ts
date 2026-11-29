@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { MANUAL_TASK_TAG, REMOTE_SESSION_TAG, SUPERVISED_TAG } from "@vibe-code/shared";
+import {
+  MANUAL_TASK_TAG,
+  REMOTE_SESSION_TAG,
+  type RunToolItem,
+  SUPERVISED_TAG,
+} from "@vibe-code/shared";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { withSupervised } from "./approvals";
@@ -7,6 +12,25 @@ import { messagesFromLogs, projectFromRepo, sessionFromTask } from "./model";
 import { useApprovals } from "./useApprovals";
 
 const SUPERVISED_KEY = "rw-supervised";
+const TOOL_ITEM_PAGE = 200;
+const MAX_TOOL_ITEM_PAGES = 10;
+
+/** Every typed tool call of a run, page by page. Older runs have none, so a failure is not an error. */
+async function allToolItems(runId: string): Promise<RunToolItem[]> {
+  const items: RunToolItem[] = [];
+  try {
+    for (let after = 0, pages = 0; pages < MAX_TOOL_ITEM_PAGES; pages++) {
+      const page = await api.runs.toolItems(runId, after, TOOL_ITEM_PAGE);
+      items.push(...page);
+      if (page.length < TOOL_ITEM_PAGE) break;
+      after = page[page.length - 1].id;
+    }
+  } catch {
+    return [];
+  }
+  return items;
+}
+
 function readSupervised(): boolean {
   try {
     return localStorage.getItem(SUPERVISED_KEY) === "1";
@@ -121,22 +145,25 @@ export function useRemoteWorkspace() {
   const history = useQuery({
     queryKey: ["unified-prototype", "logs", selectedId],
     queryFn: async () => {
-      if (!selectedId) return [];
+      if (!selectedId) return { logs: [], toolItems: [] };
       // Rewound turns were undone: they leave the conversation.
-      const runs = (await api.tasks.runs(selectedId)).filter((run) => !run.rewoundAt);
-      const logs = await Promise.all(
-        runs
-          .slice(0, 5)
-          .reverse()
-          .map((run) => api.runs.logs(run.id))
-      );
-      return logs.flat();
+      const runs = (await api.tasks.runs(selectedId))
+        .filter((run) => !run.rewoundAt)
+        .slice(0, 5)
+        .reverse();
+      const [logs, toolItems] = await Promise.all([
+        Promise.all(runs.map((run) => api.runs.logs(run.id))),
+        Promise.all(runs.map((run) => allToolItems(run.id))),
+      ]);
+      return { logs: logs.flat(), toolItems: toolItems.flat() };
     },
     enabled: !!selected,
     refetchInterval: selected?.status === "working" ? 1_000 : 5_000,
     retry: false,
   });
-  const messages = selected ? messagesFromLogs(selected, history.data ?? []) : [];
+  const messages = selected
+    ? messagesFromLogs(selected, history.data?.logs ?? [], history.data?.toolItems)
+    : [];
 
   // A new session starts with the project's default engine/model, like CC's per-repo default.
   const projectDefaultKey = `${project?.id ?? ""}|${project?.defaultEngine ?? ""}|${project?.defaultModel ?? ""}`;
@@ -432,7 +459,7 @@ export function useRemoteWorkspace() {
     prTargetBranch,
     setPrTargetBranch,
     messages,
-    logs: history.data ?? [],
+    logs: history.data?.logs ?? [],
     historyLoading: history.isLoading,
     historyError: history.error,
     refreshHistory: history.refetch,

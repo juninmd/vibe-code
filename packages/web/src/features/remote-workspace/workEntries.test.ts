@@ -117,6 +117,101 @@ describe("messagesFromLogs", () => {
   });
 });
 
+describe("messagesFromLogs with typed tool items", () => {
+  const session = {
+    id: "s",
+    projectId: "p",
+    title: "t",
+    description: "Faça X",
+    status: "waiting" as const,
+    engine: "opencode",
+    model: "m",
+    branch: "b",
+    updatedAt: new Date(0).toISOString(),
+    messages: [],
+    changes: [],
+  };
+  const log = (content: string, i: number, runId = "r") => ({
+    id: i,
+    runId,
+    stream: "stdout" as const,
+    content,
+    timestamp: new Date(1_000 + i).toISOString(),
+  });
+  const item = (toolId: string, status: "completed" | "failed" | "interrupted", runId = "r") => ({
+    id: 1,
+    runId,
+    toolId,
+    toolName: "bash",
+    kind: "command" as const,
+    status,
+    input: {},
+    output: null,
+    truncated: false,
+    exitCode: null,
+    startedAt: "2026-01-01",
+    completedAt: null,
+  });
+  // The text never says the first command failed; only the stored item knows.
+  const lines = [
+    "  Running: bun test",
+    "    Command completed",
+    "  Running: ls",
+    "    Command completed",
+  ];
+
+  it("marks a call failed when the stored item says so, though the text looks fine", async () => {
+    const { messagesFromLogs } = await import("./model");
+    const messages = messagesFromLogs(
+      session,
+      lines.map((l, i) => log(l, i)),
+      [item("a", "failed"), item("b", "completed")]
+    );
+    const entries = messages.flatMap((m) => m.work ?? []);
+    expect(entries.map((e) => [e.kind, !!e.failed])).toEqual([
+      ["command", true],
+      ["command", false],
+    ]);
+  });
+
+  it("leaves the text-derived entries alone when the counts disagree", async () => {
+    const { messagesFromLogs } = await import("./model");
+    const messages = messagesFromLogs(
+      session,
+      lines.map((l, i) => log(l, i)),
+      [item("a", "failed")]
+    );
+    expect(messages.flatMap((m) => m.work ?? []).some((e) => e.failed)).toBe(false);
+  });
+
+  it("keeps the text entries when a pair disagrees on kind, even with equal counts", async () => {
+    const { messagesFromLogs } = await import("./model");
+    // Two entries, two items, but the first entry reads a file and the first item is a command.
+    const messages = messagesFromLogs(
+      session,
+      [
+        "  Reading a.ts",
+        "    Read 3 non-empty lines",
+        "  Running: ls",
+        "    Command completed",
+      ].map((l, i) => log(l, i)),
+      [item("a", "failed"), item("b", "completed")]
+    );
+    expect(messages.flatMap((m) => m.work ?? []).some((e) => e.failed)).toBe(false);
+  });
+
+  it("pairs items with the right run", async () => {
+    const { messagesFromLogs } = await import("./model");
+    const messages = messagesFromLogs(
+      session,
+      [log("  Running: a", 1, "r1"), log("  Running: b", 2, "r2")],
+      [item("x", "completed", "r1"), item("y", "interrupted", "r2")]
+    );
+    const entries = messages.flatMap((m) => m.work ?? []);
+    expect(entries.map((e) => !!e.failed)).toEqual([false, true]);
+  });
+});
+
 describe("engine handoff", () => {
   it("credits each reply to the engine that wrote it and marks the takeover", async () => {
     const { messagesFromLogs } = await import("./model");

@@ -1,9 +1,20 @@
 import type { LogStream } from "@vibe-code/shared";
 import type { Db } from "../../db";
 import { sanitizeRunForExternal } from "../../security/access-control";
+import { redactSecrets } from "../../utils/secret-redactor";
 import type { BroadcastHub } from "../../ws/broadcast";
 import type { AgentEvent } from "../engine";
+import { clipOutput, toolKind, toolStatus } from "../tool-items";
 import { logAgentEvent } from "./terminal-logger";
+
+/** Tool items are a read model: a failed write must never stop the run. */
+function saveToolItem(write: () => unknown): void {
+  try {
+    write();
+  } catch (error) {
+    console.error("[tool-items] could not save a tool call:", error);
+  }
+}
 
 export async function handleAgentEvent(
   event: AgentEvent,
@@ -98,6 +109,18 @@ export async function handleAgentEvent(
     }
   } else if (event.type === "tool_use" && event.toolUse) {
     onActivity?.();
+    // A call with no id cannot be matched to its result: skip it rather than store an orphan.
+    if (event.toolUse.toolId)
+      saveToolItem(() =>
+        db.toolItems.upsert({
+          runId,
+          toolId: event.toolUse?.toolId ?? "",
+          toolName: event.toolUse?.toolName ?? "",
+          kind: toolKind(event.toolUse?.toolName ?? ""),
+          status: "running",
+          input: event.toolUse?.parameters,
+        })
+      );
     const ts = new Date().toISOString();
     hub.broadcastToTask(taskId, {
       type: "agent_tool_use",
@@ -115,6 +138,23 @@ export async function handleAgentEvent(
       metadata: { parameters: event.toolUse.parameters },
     });
   } else if (event.type === "tool_result" && event.toolResult) {
+    const result = event.toolResult;
+    // Redact first so a secret cut by the size bound cannot survive half-masked.
+    const clipped = clipOutput(redactSecrets(result.output));
+    if (result.toolId)
+      saveToolItem(() =>
+        db.toolItems.upsert({
+          runId,
+          toolId: result.toolId,
+          toolName: result.toolName ?? "",
+          kind: toolKind(result.toolName ?? ""),
+          status: toolStatus(result),
+          input: result.parameters,
+          output: clipped.text,
+          truncated: clipped.truncated,
+          exitCode: result.exitCode,
+        })
+      );
     const ts = new Date().toISOString();
     hub.broadcastToTask(taskId, {
       type: "agent_tool_result",

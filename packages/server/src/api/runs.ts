@@ -35,5 +35,27 @@ export function createRunsRouter(db: Db) {
     return c.json({ data: logs });
   });
 
+  router.get("/:id/tool-items", async (c) => {
+    const access = await resolveAccessContext(c, db);
+    if (!access.ok || !access.context) {
+      const decision = access.error;
+      if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+      return c.json({ error: "unauthorized", message: "Access denied" }, 403);
+    }
+
+    const runId = c.req.param("id");
+    const decision = enforceRunAccess(db, access.context, runId);
+    if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+    if (!db.runs.getById(runId)) {
+      return c.json({ error: "not_found", message: "Run not found" }, 404);
+    }
+
+    // Cursor pagination by item id keeps a long run from loading in one response.
+    const after = Math.max(0, Number(c.req.query("after")) || 0);
+    const limit = Math.min(Math.max(1, Number(c.req.query("limit")) || 200), 500);
+    // Fewer than `limit` items means the client has everything; otherwise it asks after the last id.
+    return c.json({ data: db.toolItems.listByRun(runId, after, limit) });
+  });
+
   return router;
 }

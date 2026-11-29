@@ -131,6 +131,16 @@ early are closed as interrupted. The server is spawned in its own process group,
 which gets SIGTERM and then SIGKILL after 1 s, so a CLI wrapper cannot leave an
 orphaned `opencode serve` behind.
 
+**Typed tool calls.** Every `tool_use`/`tool_result` an engine emits is also stored in
+`run_tool_items` (one row per `(run, toolId)`, kind from the tool name: command,
+file_change, file_read, file_search, web, subagent, todo, mcp, other). A result that
+arrives without a prior `tool_use` (OpenCode serve reports finished calls only) carries
+its own name, input and exit code. Output is clipped to 8 000 characters and redacted;
+runs that end with calls still `running` close them as `interrupted`. The conversation
+reads `GET /api/runs/:id/tool-items` and, when a run's stored calls match the log's work
+entries one for one, takes `failed` and the kind from them; otherwise it keeps parsing
+the log text, which is also what runs from before this table get.
+
 **Engine handoff.** `POST /api/tasks/:id/messages` accepts `engine` (any
 available engine with `supportsResume`). The task's engine changes, its model is
 cleared unless `model` is also sent, and the turn starts a fresh CLI session of

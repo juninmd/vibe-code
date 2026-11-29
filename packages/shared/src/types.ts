@@ -273,6 +273,38 @@ export interface AgentLog {
   timestamp: string;
 }
 
+// ─── Run tool items ─────────────────────────────────────────────────────────
+
+/** What a tool call did, whatever the engine called it. */
+export type RunToolKind =
+  | "command"
+  | "file_change"
+  | "file_read"
+  | "file_search"
+  | "web"
+  | "subagent"
+  | "todo"
+  | "mcp"
+  | "other";
+export type RunToolStatus = "running" | "completed" | "failed" | "interrupted";
+
+/** One tool call of a run, stored once and updated as it progresses (idea from T3 Code's turn items, MIT). */
+export interface RunToolItem {
+  id: number;
+  runId: string;
+  toolId: string;
+  toolName: string;
+  kind: RunToolKind;
+  status: RunToolStatus;
+  input: Record<string, unknown>;
+  output: string | null;
+  /** The stored output is cut at a size bound. */
+  truncated: boolean;
+  exitCode: number | null;
+  startedAt: string;
+  completedAt: string | null;
+}
+
 // ─── Prompt Template ────────────────────────────────────────────────────────
 
 export interface PromptTemplate {
