@@ -13,6 +13,7 @@ import { Icon } from "./Icon";
 import { type ManagementPage, ManagementViews } from "./ManagementViews";
 import { MCP_LABELS, takeConnectResult, useMcpConnections } from "./McpConnections";
 import { STATUS } from "./model";
+import { NavGroup } from "./NavGroup";
 import { SessionList } from "./SessionList";
 import { isSurface, SURFACES, type SurfacePage, SurfaceViews } from "./surfaces/SurfaceViews";
 import { useAttention } from "./useAttention";
@@ -99,9 +100,9 @@ export default function RemoteWorkspace({
   const [settingsSection, setSettingsSection] = useState<string | undefined>(
     connectResult ? "mcp" : undefined
   );
-  const [view, setView] = useState<
-    "session" | "overview" | "activity" | ManagementPage | SurfacePage
-  >(connectResult ? "settings" : "session");
+  const [view, setView] = useState<"session" | "overview" | ManagementPage | SurfacePage>(
+    connectResult ? "settings" : "session"
+  );
   const [tab, setTab] = useState<Tab>("conversation");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [search, setSearch] = useState("");
@@ -127,7 +128,6 @@ export default function RemoteWorkspace({
   const focusComposer = () =>
     document.querySelector<HTMLTextAreaElement>(".rw-composer textarea")?.focus();
   const active = workspace.sessions.filter((s) => s.status === "working");
-  const reviews = workspace.sessions.filter((s) => s.status === "review");
   const selected = workspace.selected;
   const filtered = workspace.sessions.filter((s) =>
     `${s.title} ${workspace.projects.find((p) => p.id === s.projectId)?.name}`
@@ -186,6 +186,10 @@ export default function RemoteWorkspace({
     setMobileNav(false);
     setMobileContext(false);
     setDialog(null);
+  };
+  const openOverview = () => {
+    setView("overview");
+    setMobileNav(false);
   };
   const openManagement = (page: ManagementPage, section?: string) => {
     setSettingsSection(section);
@@ -420,32 +424,7 @@ export default function RemoteWorkspace({
           <Icon name="plus" size={16} />
           Nova sessão<span aria-hidden="true">↗</span>
         </button>
-        <button
-          type="button"
-          className={`rw-nav-item ${view === "overview" ? "selected" : ""}`}
-          onClick={() => {
-            setView("overview");
-            setMobileNav(false);
-          }}
-        >
-          <Icon name="grid" />
-          Todas as sessões<span className="rw-nav-count">{workspace.sessions.length}</span>
-        </button>
-        <button
-          type="button"
-          className={`rw-nav-item ${view === "activity" ? "selected" : ""}`}
-          onClick={() => {
-            setView("activity");
-            setMobileNav(false);
-          }}
-        >
-          <Icon name="activity" />
-          Atividade
-          {active.length + reviews.length > 0 && (
-            <span className="rw-nav-count">{active.length + reviews.length}</span>
-          )}
-        </button>
-        {SURFACES.map(({ page, label, icon }) => (
+        {SURFACES.filter(({ page }) => page === "board").map(({ page, label, icon }) => (
           <button
             type="button"
             key={page}
@@ -456,6 +435,25 @@ export default function RemoteWorkspace({
             {label}
           </button>
         ))}
+        <NavGroup
+          label="Sessões e terminais"
+          icon="grid"
+          current={view}
+          items={[
+            {
+              id: "overview" as const,
+              label: "Todas as sessões",
+              icon: "grid" as const,
+              count: workspace.sessions.length,
+            },
+            ...SURFACES.filter(({ page }) => page !== "board").map(({ page, label, icon }) => ({
+              id: page,
+              label,
+              icon,
+            })),
+          ]}
+          onSelect={(id) => (id === "overview" ? openOverview() : openSurface(id))}
+        />
         <button
           type="button"
           className={`rw-nav-item ${["skills", "plugins", "agents"].includes(view) ? "selected" : ""}`}
@@ -578,9 +576,7 @@ export default function RemoteWorkspace({
                   ? SURFACES.find((s) => s.page === view)?.label
                   : view === "overview"
                     ? "Todas as sessões"
-                    : view === "activity"
-                      ? "Atividade"
-                      : (selected?.title ?? "Nova sessão")}
+                    : (selected?.title ?? "Nova sessão")}
             </span>
           </div>
           <button
@@ -849,12 +845,7 @@ export default function RemoteWorkspace({
                 )}
               </>
             ) : (
-              <SessionOverview
-                workspace={workspace}
-                activity={view === "activity"}
-                query={search}
-                onOpen={openSession}
-              />
+              <SessionOverview workspace={workspace} query={search} onOpen={openSession} />
             )}
           </main>
           {!fullWidth && mobileContext && inspector && (

@@ -49,6 +49,7 @@ test("drives a real shell from the session terminal and survives a reload", asyn
 
   // The Terminais surface lists the live shell; its card opens the session terminal.
   await page.goto("/");
+  await page.getByRole("button", { name: "Sessões e terminais" }).click();
   await page.getByRole("button", { name: "Terminais", exact: true }).click();
   await page.locator(".rw-terminal-card", { hasText: title }).click();
 

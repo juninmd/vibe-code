@@ -82,6 +82,7 @@ test("a running remote conversation appears in Terminais and the 3D office", asy
   await request.patch(`${E2E.serverUrl}/api/tasks/${taskId}`, { data: { status: "in_progress" } });
 
   await page.goto("/");
+  await page.getByRole("button", { name: "Sessões e terminais" }).click();
   await page.getByRole("button", { name: "Terminais", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Conversas em andamento" })).toBeVisible();
   await expect(page.locator(".rw-session-table").getByRole("button", { name: new RegExp(title) })).toBeVisible();
