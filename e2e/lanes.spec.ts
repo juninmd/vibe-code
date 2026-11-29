@@ -187,7 +187,7 @@ test("lanes follow issue labels in both directions", async ({ page, request }) =
   await page.goto("/");
   await page.getByRole("button", { name: "Quadro", exact: true }).click();
   await expect(
-    page.getByRole("region", { name: /^Bloqueadas/ }).getByText("Login redirect loops", { exact: true })
+    page.getByRole("region", { name: /^Precisa de você/ }).getByText("Login redirect loops", { exact: true })
   ).toBeVisible();
 
   // ── Delete a card: it stays gone and its issue leaves the lanes ───────────
