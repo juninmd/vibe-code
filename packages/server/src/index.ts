@@ -16,7 +16,7 @@ import { useDbForOpenCodeProviders } from "./agents/opencode-providers";
 import { Orchestrator } from "./agents/orchestrator";
 import { EngineRegistry } from "./agents/registry";
 import { AgentRunner } from "./agents/runners/k8s";
-import { readRunnerSettings } from "./agents/runners/k8s/config";
+import { runnerSettings } from "./agents/runners/k8s/config";
 import { taskOwner } from "./agents/runners/k8s/owner";
 import { ScheduleRunner } from "./agents/schedule-runner";
 import { createAgentTemplatesRouter } from "./api/agent-templates";
@@ -141,7 +141,7 @@ git.providers = providerRegistry;
 const hub = new BroadcastHub(db);
 // Settings → Execução: OpenCode turns run here or in one pod per task, deleted after inactivity.
 const agentRunner = new AgentRunner({
-  settings: () => readRunnerSettings(db.settings),
+  settings: () => runnerSettings(),
   dataDir: DATA_DIR,
   ownerOf: (workdir) => taskOwner(db, workdir),
 });
@@ -363,7 +363,7 @@ api.route("/engines", createEnginesRouter(registry, orchestrator));
 api.route("/workspaces", createWorkspacesRouter(db));
 api.route(
   "/settings/runner",
-  createRunnerSettingsRouter(db.settings, () => agentRunner.clusterStatus())
+  createRunnerSettingsRouter(() => agentRunner.clusterStatus())
 );
 api.route("/integrations", createIntegrationsRouter(db, connectFlows));
 api.route("/providers/custom", createCustomProvidersRouter(db));

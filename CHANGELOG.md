@@ -9,6 +9,13 @@
 - **Login por chave de operador desligável**: `VIBE_CODE_API_KEY_ENABLED=false` recusa a chave na API e no WebSocket e esconde o campo na tela de acesso. A autenticação continua ligada, mesmo sem OAuth configurado. O manifesto k8s passa a desligar a chave.
 
 ### Changed
+- **Configurações por ação**: a tela virou uma lista lateral (Começar, Contas, Modelos, Marketplace MCP, MCPs conectados, Agentes, Projetos, Interface), uma seção por vez; o JSON de MCP ficou em "Avançado". Links antigos (`github`, `providers`, `harness`, `general`) continuam abrindo a seção certa.
+- **Onde os agentes rodam não é mais configurável**: no cluster é sempre pod por usuário; fora dele, no servidor. A aba Execução e o `PUT /api/settings/runner` saíram; os limites dos pods vêm só de `VIBE_K8S_*`. Rollback: `VIBE_AGENT_RUNNER=local`.
+
+### Added
+- **Marketplace MCP**: Filesystem, PostgreSQL, Slack, Sentry, Notion, Chrome DevTools, Brave Search, Firecrawl, Exa, Memory e Sequential Thinking com versão fixada, instalados em um clique no `mcp_servers` do usuário (GitHub, GitLab, Playwright e Context7 seguem como padrão).
+
+### Changed
 - **Layout do workspace**: a barra lateral agrupa as sessões por dia (Hoje, Ontem, datas), com ícone de PR e estado em cada linha. O painel de contexto virou uma pilha de cartões (Ambiente, Sessão, Conectores, Alterações e Tarefas em segundo plano), e o cartão Conectores lê os MCPs conectados no servidor. O tema escuro ficou em cinza neutro com destaque menta, e a marca ganhou um ícone próprio. Skills e plugins abrem em "Personalização" na navegação.
 
 ### Tests

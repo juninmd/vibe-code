@@ -1,17 +1,14 @@
 # Agent runner: local or one pod per task
 
-**Settings → Execução** decides where OpenCode turns execute. A change applies to
-the next turn of every session; no restart.
+The deployment decides where OpenCode turns execute; Settings has nothing to
+choose. Inside a cluster every user gets their own runner pods (one per task,
+capped per user); outside a cluster turns run in the server process.
+`VIBE_AGENT_RUNNER=local` is the rollback switch inside a cluster.
 
 | Mode | Where the agent runs |
 | --- | --- |
-| Dentro do servidor (default) | A loopback `opencode serve` child process inside the server pod, as before. |
-| Um pod por tarefa | One `opencode serve` pod per task, created on the task's first turn and deleted after the configured minutes without a turn. |
-
-The pod option is disabled when the server is not inside a cluster, and saving it
-is refused until the image and data PVC are set. Rollback: pick "Dentro do
-servidor". Pods already running are still reaped after the switch; by hand:
-`kubectl -n harness-remote delete pod -l app.kubernetes.io/component=agent-runner`.
+| In a cluster (default there) | One `opencode serve` pod per task, labeled with its user, created on the task's first turn and deleted after the configured minutes without a turn. |
+| Outside a cluster | A loopback `opencode serve` child process inside the server, as before. |
 
 ## How the k8s runner works
 
@@ -74,12 +71,11 @@ runtime user.
 
 ## Configuration
 
-Edited in Settings → Execução (`GET/PUT /api/settings/runner`, stored in the
-`agent_runner` setting). Env vars only seed the defaults before anything is saved.
+Env only. Settings → Agentes shows the mode read-only (`GET /api/settings/runner`).
 
 | Field | Default env | Default |
 | --- | --- | --- |
-| Mode | `VIBE_AGENT_RUNNER` | `local` |
+| Mode | `VIBE_AGENT_RUNNER` | `k8s` in a cluster, else `local` |
 | Runner image (needs `opencode` + `git`) | `VIBE_K8S_RUNNER_IMAGE` | — (required for pods) |
 | Data PVC (holds `VIBE_CODE_DATA_DIR`) | `VIBE_K8S_PVC` | — (required for pods) |
 | Skills PVC (mounted read-only) | `VIBE_K8S_SKILLS_PVC` | — |
@@ -120,7 +116,7 @@ one deployment or a task should not be able to touch the server.
 ```bash
 kubectl apply -f infrastructure/k8s/harness-remote.yaml
 kubectl -n harness-remote rollout status deploy/harness-remote
-# Settings → Execução → "Um pod por tarefa", save, send a turn, then:
+# Send a turn (pods are the default in the cluster), then:
 kubectl -n harness-remote get pods -l app.kubernetes.io/component=agent-runner -L vibe-code/owner
 kubectl -n harness-remote describe resourcequota harness-remote
 # From a runner pod: the API and the LAN are blocked, the internet is not.

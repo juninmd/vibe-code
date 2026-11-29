@@ -5,7 +5,8 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { Db } from "../db";
-import { type DefaultMcpId, mcpConnectionStatus } from "../mcp/default-servers";
+import { catalogItem, catalogProblems, catalogServerConfig, catalogView } from "../mcp/catalog";
+import { type DefaultMcpId, mcpConnectionStatus, readUserMcpServers } from "../mcp/default-servers";
 import { createLoginUrl, isGitHubOAuthConfigured } from "../oauth/github";
 import type { ConnectFlows } from "./connect-flows";
 import { fetchGitLabUsername, startGitLabConnect, storeGitLabPersonalToken } from "./gitlab-oauth";
@@ -28,6 +29,9 @@ const gitlabAppSchema = z.object({
   baseUrl: httpUrl.optional(),
 });
 const enabledSchema = z.object({ enabled: z.boolean() });
+const installSchema = z.object({
+  values: z.record(z.string().max(64), z.string().max(2048)).default({}),
+});
 const mcpId = z.enum(["github", "gitlab", "playwright", "context7"]);
 const authMcpId = z.enum(["github", "gitlab"]);
 
@@ -55,6 +59,30 @@ export function createIntegrationsRouter(
     if (!parsed.success) return invalid(c, parsed.error);
     db.settings.set(`mcp_default_${id.data}_enabled`, parsed.data.enabled ? "true" : "false");
     return c.json({ data: mcpConnectionStatus(db.settings) });
+  });
+
+  app.get("/mcp/catalog", (c) => c.json({ data: catalogView(readUserMcpServers(db.settings)) }));
+
+  app.put("/mcp/catalog/:id", async (c) => {
+    const item = catalogItem(c.req.param("id"));
+    if (!item) return c.json({ error: "not_found" }, 404);
+    const parsed = await body(c, installSchema);
+    if (!parsed.success) return invalid(c, parsed.error);
+    const problems = catalogProblems(item, parsed.data.values);
+    if (problems.length) return c.json({ error: "validation", message: problems.join("; ") }, 400);
+    const servers = readUserMcpServers(db.settings);
+    servers[item.id] = catalogServerConfig(item, parsed.data.values);
+    db.settings.set("mcp_servers", JSON.stringify(servers, null, 2));
+    return c.json({ data: catalogView(servers) });
+  });
+
+  app.delete("/mcp/catalog/:id", (c) => {
+    const item = catalogItem(c.req.param("id"));
+    if (!item) return c.json({ error: "not_found" }, 404);
+    const servers = readUserMcpServers(db.settings);
+    delete servers[item.id];
+    db.settings.set("mcp_servers", JSON.stringify(servers, null, 2));
+    return c.json({ data: catalogView(servers) });
   });
 
   app.post("/github/connect", (c) => {

@@ -1,7 +1,6 @@
 import type {
   AgentLog,
   AgentRun,
-  AgentRunnerSettings,
   AgentRunnerStatus,
   AgentTemplate,
   ApprovalReply,
@@ -19,6 +18,7 @@ import type {
   InboxItem,
   LaneSettings,
   LaunchTaskRequest,
+  McpCatalogEntry,
   McpConnection,
   Project,
   PromptTemplate,
@@ -228,6 +228,16 @@ export const api = {
       }),
     disconnect: (id: McpConnection["id"]) =>
       request<McpConnection[]>(`/integrations/${id}`, { method: "DELETE" }),
+    catalog: () => request<McpCatalogEntry[]>("/integrations/mcp/catalog"),
+    install: (id: string, values: Record<string, string>) =>
+      request<McpCatalogEntry[]>(`/integrations/mcp/catalog/${encodeURIComponent(id)}`, {
+        method: "PUT",
+        body: JSON.stringify({ values }),
+      }),
+    uninstall: (id: string) =>
+      request<McpCatalogEntry[]>(`/integrations/mcp/catalog/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }),
   },
 
   customProviders: {
@@ -597,11 +607,6 @@ export const api = {
       request<{ ok: boolean; baseUrl: string; models?: string[] }>("/settings/litellm/health"),
     runner: {
       get: () => request<AgentRunnerStatus>("/settings/runner"),
-      update: (data: Partial<AgentRunnerSettings>) =>
-        request<AgentRunnerStatus>("/settings/runner", {
-          method: "PUT",
-          body: JSON.stringify(data),
-        }),
     },
   },
 

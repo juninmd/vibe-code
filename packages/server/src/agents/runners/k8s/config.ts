@@ -3,8 +3,6 @@ import type { AgentRunnerMode, AgentRunnerSettings } from "@vibe-code/shared";
 
 export type { AgentRunnerMode };
 
-export const RUNNER_SETTINGS_KEY = "agent_runner";
-
 export interface K8sRunnerConfig {
   namespace: string;
   image: string;
@@ -31,9 +29,6 @@ export interface K8sRunnerConfig {
 }
 
 type Env = Record<string, string | undefined>;
-interface SettingsStore {
-  get(key: string): string | null;
-}
 
 const SA_NAMESPACE = "/var/run/secrets/kubernetes.io/serviceaccount/namespace";
 
@@ -54,10 +49,15 @@ export function isInCluster(env: Env = process.env): boolean {
   return !!env.KUBERNETES_SERVICE_HOST;
 }
 
-/** Defaults before an operator saves anything; the deployment can pre-fill them via env. */
-export function defaultRunnerSettings(env: Env = process.env): AgentRunnerSettings {
+/**
+ * The runner comes from the deployment, never from Settings: inside a cluster every
+ * user gets their own runner pods (`VIBE_AGENT_RUNNER=local` is the rollback switch);
+ * outside one, turns run in the server process.
+ */
+export function runnerSettings(env: Env = process.env): AgentRunnerSettings {
+  const mode = env.VIBE_AGENT_RUNNER;
   return {
-    runner: env.VIBE_AGENT_RUNNER === "k8s" ? "k8s" : "local",
+    runner: mode === "local" ? "local" : mode === "k8s" || isInCluster(env) ? "k8s" : "local",
     image: env.VIBE_K8S_RUNNER_IMAGE ?? "",
     pvc: env.VIBE_K8S_PVC ?? "",
     skillsPvc: env.VIBE_K8S_SKILLS_PVC ?? "",
@@ -73,21 +73,6 @@ export function defaultRunnerSettings(env: Env = process.env): AgentRunnerSettin
     ephemeralStorageLimit: env.VIBE_K8S_EPHEMERAL_STORAGE_LIMIT || "10Gi",
     maxPodsPerUser: positive(env.VIBE_K8S_MAX_PODS_PER_USER, 2),
   };
-}
-
-/** Saved settings over the defaults; a corrupt row falls back to the defaults. */
-export function readRunnerSettings(
-  store: SettingsStore,
-  env: Env = process.env
-): AgentRunnerSettings {
-  const defaults = defaultRunnerSettings(env);
-  const raw = store.get(RUNNER_SETTINGS_KEY);
-  if (!raw) return defaults;
-  try {
-    return { ...defaults, ...(JSON.parse(raw) as Partial<AgentRunnerSettings>) };
-  } catch {
-    return defaults;
-  }
 }
 
 /** What stops `k8s` from working with these settings, in words for the operator. */

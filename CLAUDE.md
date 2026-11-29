@@ -64,6 +64,7 @@ Repository contract entrypoints:
 - **`oauth/`** — login providers (GitHub, Google OIDC+PKCE) and the `auth_sessions` store; `auth.ts` keeps the middleware
 - **`integrations/`** — "connect" flows for the default MCPs (GitHub OAuth, GitLab PAT or OAuth2 with refresh); `mcp/default-servers.ts` adds GitHub/GitLab (once authenticated), Playwright and Context7 MCPs to every run
 - **`git/hook-guard.ts`** — every agent/server git call runs hooks from `scripts/git-hooks` (pre-push: gitleaks + repo tests, then the repo's own hooks); `orchestrator/pr-evidence.ts` puts `.vibe-code/evidence/` (EVIDENCE.md + Playwright screenshots, pushed to `refs/vibe-code/evidence/<branch>`) in the PR body
+- **`mcp/catalog.ts`** — Settings → Marketplace MCP: pinned popular servers installed into `mcp_servers` via `PUT/DELETE /api/integrations/mcp/catalog/:id` (client sends only field values)
 - **`agents/custom-providers.ts`** — user-defined OpenAI-compatible providers (bearer, custom header, OAuth2 client credentials) merged into the OpenCode overlay; API in `api/custom-providers.ts`
 - **`vscode/`** — one loopback `code-server` per session worktree behind the authenticated proxy `/vscode/<taskId>/` (one-time ticket → path-scoped cookie)
 - **`sessions/`** — read-only readers for the local CLI session stores (OpenCode, Claude Code, Antigravity) plus `SessionService`, which projects them onto kanban cards
@@ -108,7 +109,7 @@ POST /api/tasks/{id}/launch
 | `VIBE_CODE_DATA_DIR` | `~/.vibe-code` |
 | `VIBE_CODE_MAX_AGENTS` | `4` |
 | `VIBE_OPENCODE_TRANSPORT` | `serve` (`cli` = legacy `opencode run`, the rollback switch) |
-| `VIBE_AGENT_RUNNER` | `local` — default only; Settings → Execução decides (`k8s` = one pod per task, see `docs/k8s-runner.md`) |
+| `VIBE_AGENT_RUNNER` | `k8s` in a cluster (pods per user, see `docs/k8s-runner.md`), else `local`; not editable in Settings |
 | `VIBE_OPENCODE_SESSIONS_DIR` | `$XDG_DATA_HOME/opencode`, `~/.local/share/opencode` |
 | `VIBE_CLAUDE_SESSIONS_DIR` | `~/.claude/projects` |
 | `VIBE_ANTIGRAVITY_SESSIONS_DIR` | `~/.antigravity/sessions`, `~/.antigravity/cli/sessions`, `~/.config/antigravity/sessions` |

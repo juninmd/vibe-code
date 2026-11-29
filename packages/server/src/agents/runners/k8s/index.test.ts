@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { AgentRunnerSettings } from "@vibe-code/shared";
-import { defaultRunnerSettings } from "./config";
+import { runnerSettings } from "./config";
 import { FakeKube } from "./fake-kube";
 import { AgentRunner } from "./index";
 
@@ -13,7 +13,7 @@ const local = async () => ({
 });
 
 function runner(env: Record<string, string>, initial: Partial<AgentRunnerSettings>) {
-  let settings = { ...defaultRunnerSettings({}), image: "img", pvc: "data", ...initial };
+  let settings = { ...runnerSettings({}), image: "img", pvc: "data", ...initial };
   const kube = new FakeKube();
   kube.readyAfter = 0;
   const agent = new AgentRunner({
