@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### Changed (breaking com login configurado)
+- **Configurações e credenciais por usuário**: cada chave e preferência pertence à conta e é gravada cifrada (exige `VIBE_CODE_CREDENTIAL_KEY`). Não há valor global: o que já estava salvo é ignorado e precisa ser cadastrado de novo. Chaves de provedores em variáveis de ambiente são removidas no boot. Limites de agentes, runner, caminho de skills, auto sweep e flags de segurança vêm só do deploy. A chave de operador não lê nem grava configurações. Sem OAuth (uso local), nada muda.
+
 ### Security
 - **Token do GitHub por usuário**: com login GitHub configurado, não há token compartilhado nem fallback para `GITHUB_TOKEN`. Cada requisição usa a sessão da própria conta; runs e verificadores em segundo plano usam a sessão ativa do dono do workspace. Após logout ou expiração ficam sem GitHub. PAT em Settings e o fluxo "conectar GitHub" deixam de valer nesse modo; o token antigo é apagado no boot. Repositórios sem workspace com dono não recebem token. Sem OAuth (uso local), nada muda.
 - **Login por chave de operador desligável**: `VIBE_CODE_API_KEY_ENABLED=false` recusa a chave na API e no WebSocket e esconde o campo na tela de acesso. A autenticação continua ligada, mesmo sem OAuth configurado. O manifesto k8s passa a desligar a chave.

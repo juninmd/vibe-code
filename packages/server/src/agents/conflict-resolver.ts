@@ -45,7 +45,7 @@ export class ConflictResolver {
         const conflicting = await this.isPRConflicting(prUrl, token);
         if (conflicting) {
           console.log(`[conflict-resolver] PR conflict detected for task ${task.id}: ${prUrl}`);
-          await this.createConflictResolutionTask(task);
+          await runAsRepoOwner(this.db, task.repoId, () => this.createConflictResolutionTask(task));
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);

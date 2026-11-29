@@ -1,4 +1,5 @@
 import type { GitProvider } from "@vibe-code/shared";
+import { isPerUserMode } from "../../config/user-settings";
 import type { Db } from "../../db";
 import { resolveGitHubToken } from "../github-credentials";
 import { GitHubProvider } from "./github";
@@ -20,6 +21,9 @@ export class ProviderRegistry {
   }
 
   get(name: GitProvider): GitProviderAdapter | undefined {
+    if (name === "gitlab" && isPerUserMode()) {
+      return new GitLabProvider(this.db.settings.get("gitlab_base_url") || undefined);
+    }
     return this.providers.get(name);
   }
 
@@ -50,7 +54,7 @@ export class ProviderRegistry {
   ): { adapter: GitProviderAdapter; token: string; provider: GitProvider } | null {
     const provider = this.detectProvider(repoUrl);
     if (provider === "manual") return null;
-    const adapter = this.providers.get(provider);
+    const adapter = this.get(provider);
     const token = this.getToken(provider);
     if (!adapter || !token) return null;
     return { adapter, token, provider };

@@ -168,7 +168,8 @@ export class Orchestrator {
     if (task.tags?.includes(MANUAL_TASK_TAG) || task.tags?.includes(REMOTE_SESSION_TAG))
       return true;
     // With lane sync on, issue labels move cards around: that must never start an agent.
-    if (task.issueUrl && this.db.settings.get("lane_sync_enabled") === "true") return true;
+    const laneSyncOn = () => this.db.settings.get("lane_sync_enabled") === "true";
+    if (task.issueUrl && runAsRepoOwner(this.db, task.repoId, laneSyncOn)) return true;
     return this.db.runs.getLatestByTask(task.id)?.currentStatus === "terminal";
   }
 

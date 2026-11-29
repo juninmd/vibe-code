@@ -24,6 +24,7 @@ import type {
   TaskStatus,
   UpdateTaskRequest,
 } from "@vibe-code/shared";
+import { scopedSettings } from "../config/user-settings";
 import { redactSecrets } from "../utils/secret-redactor";
 
 interface RunResult {
@@ -1215,7 +1216,7 @@ export function createSettingsQueries(db: Database) {
   );
   const allStmt = db.query<{ key: string; value: string }, []>("SELECT key, value FROM settings");
 
-  return {
+  return scopedSettings(db, {
     get: (key: string): string | null => getStmt.get(key)?.value ?? null,
     set: (key: string, value: string): void => {
       setStmt.run(key, value);
@@ -1224,7 +1225,7 @@ export function createSettingsQueries(db: Database) {
       const rows = allStmt.all();
       return Object.fromEntries(rows.map((r) => [r.key, r.value]));
     },
-  };
+  });
 }
 
 // ─── Prompt Template Queries ─────────────────────────────────────────────────

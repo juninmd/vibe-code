@@ -8,6 +8,8 @@ import { accountStillAllowed, allowedLoginEmails } from "../accounts";
 import type { Db } from "../db";
 
 export interface GitHubActor {
+  /** Account whose settings and credentials apply. */
+  accountId?: string;
   token?: string;
   username?: string;
 }
@@ -32,7 +34,8 @@ function sessionActor(db: Db, accountId: string | null | undefined): GitHubActor
 }
 
 export function runAsAccount<T>(db: Db, accountId: string | null | undefined, fn: () => T): T {
-  return scope.run(sessionActor(db, accountId), fn);
+  const actor = { ...sessionActor(db, accountId), accountId: accountId ?? undefined };
+  return scope.run(actor, fn);
 }
 
 /** Background work has no requester: it acts as the owner of the repository's workspace. */

@@ -2,8 +2,8 @@ import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { config } from "dotenv";
+import { allAccountSecrets, stripSharedProviderEnv } from "./config/user-settings";
 import { activeSessionTokens, runAsRepoOwner } from "./git/github-actor";
-import { isGitHubOAuthConfigured } from "./oauth/github";
 
 config({ path: resolve(import.meta.dir, "../../../.env") });
 
@@ -105,6 +105,8 @@ if (isAuthEnabled() && allowedLoginEmails().size > 0) {
   const removed = pruneDisallowedSessions(db);
   if (removed > 0) console.info(`[auth] invalidated ${removed} session(s) on boot`);
 }
+// With a login, provider keys are per account: shared environment keys are dropped.
+stripSharedProviderEnv();
 try {
   const rotated = rotateAccountCredentials(db);
   if (rotated > 0) console.info(`[credentials] re-encrypted ${rotated} credential(s)`);
@@ -130,12 +132,8 @@ registerSecretSource(() =>
     .map((key) => db.settings.get(key))
     .concat(customProviderSecrets(db.settings).map((secret) => secret ?? null))
     .concat(activeSessionTokens(db))
+    .concat(allAccountSecrets(db))
 );
-// A shared token left by an earlier version must not survive per-user logins.
-if (isGitHubOAuthConfigured()) {
-  db.settings.set("github_token", "");
-  db.settings.set("github_username", "");
-}
 const git = new GitService(DATA_DIR);
 const providerRegistry = new ProviderRegistry(db);
 git.providers = providerRegistry;
@@ -206,7 +204,8 @@ if (process.env.VIBE_CODE_PR_AUTOMATION !== "false") {
       if (updated) hub.broadcastAll({ type: "task_updated", task: updated });
       await orchestrator.launch(updated ?? task, undefined, undefined, prompt);
     },
-    notify: (msg) => telegram.send(msg).catch(() => {}),
+    notify: (msg, task) =>
+      runAsRepoOwner(db, task.repoId, () => telegram.send(msg).catch(() => {})),
   }).start();
 }
 
