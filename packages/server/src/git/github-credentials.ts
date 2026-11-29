@@ -1,11 +1,15 @@
 /**
  * GitHub credentials for git and the agents.
  *
- * The token comes from the signed-in user's GitHub OAuth session (stored in
- * settings on login) or, as a fallback, GITHUB_TOKEN. It is handed to git as
+ * With GitHub login configured, the token is the one of the account in scope
+ * (see `github-actor.ts`). Without it (single-user local setups) it comes from
+ * settings or GITHUB_TOKEN. It is handed to git as
  * an `http.<github>.extraheader` through GIT_CONFIG_* env vars, so it never
  * lands in a remote URL, `.git/config` or the process argv.
  */
+
+import { isGitHubOAuthConfigured } from "../oauth/github";
+import { currentGitHubActor } from "./github-actor";
 
 interface SettingsReader {
   settings: { get(key: string): string | null | undefined };
@@ -17,6 +21,7 @@ export function resolveGitHubToken(
   db: SettingsReader,
   env: Record<string, string | undefined> = process.env
 ): string | undefined {
+  if (isGitHubOAuthConfigured()) return currentGitHubActor().token;
   return db.settings.get("github_token") || env.GITHUB_TOKEN || undefined;
 }
 

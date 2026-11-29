@@ -25,7 +25,7 @@ export interface PrAutomationDeps {
   listReviewTasks(): Task[];
   /** Repository URL for the task (used to resolve owner/repo). */
   getRepoUrl(task: Task): string | null;
-  getToken(repoUrl: string): string | null;
+  getToken(repoUrl: string, task: Task): string | null;
   isRunning(taskId: string): boolean;
   /** Re-runs the agent on the task with a recovery prompt. */
   relaunch(task: Task, prompt: string): Promise<void>;
@@ -112,7 +112,7 @@ export class PrAutomation {
   private async check(task: Task): Promise<void> {
     const repoUrl = this.deps.getRepoUrl(task);
     if (!task.prUrl || !task.branchName || !repoUrl || this.deps.isRunning(task.id)) return;
-    const token = this.deps.getToken(repoUrl);
+    const token = this.deps.getToken(repoUrl, task);
     const slug = parseGitHubSlug(task.prUrl);
     const prNumber = parsePrNumber(task.prUrl);
     if (!token || !slug || !prNumber) return; // GitHub only for now

@@ -16,6 +16,7 @@ import {
   resolveAccountForIdentity,
 } from "./accounts";
 import type { Db } from "./db";
+import { runAsAccount } from "./git/github-actor";
 import type { ConnectFlows } from "./integrations/connect-flows";
 import { finishGitLabConnect } from "./integrations/gitlab-oauth";
 import {
@@ -171,6 +172,9 @@ export function authMiddleware(db: Db): MiddlewareHandler {
       return c.json({ error: "not_allowed", message: "This account is no longer allowed" }, 403);
     }
 
+    // With GitHub login each request acts only as its own account.
+    if (isGitHubOAuthConfigured()) return runAsAccount(db, row.account_id, next);
+
     // A Google session carries no GitHub token: keep the one connected for the agents.
     // Reads are ~150x cheaper than a SQLite write; only write when the active user changed.
     if (row.access_token) {
@@ -289,11 +293,8 @@ export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
 
       const accessToken = await exchangeCodeForToken(c, code);
       const ghUser = await fetchGitHubUser(accessToken);
-      if (connect) {
-        db.settings.set("github_token", accessToken);
-        db.settings.set("github_username", ghUser.login);
-        return c.redirect("/?connected=github");
-      }
+      // A "connect" token has no owning session; only the login provides GitHub access.
+      if (connect) return c.redirect("/?connect_error=github");
 
       const email = isEmailLoginEnabled() ? await fetchVerifiedGitHubEmail(accessToken) : null;
       if (!isGitHubIdentityAllowed(ghUser, email)) return loginError(c, "not_allowed");
@@ -324,8 +325,6 @@ export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
         subject: String(ghUser.id),
         accountId: account.id,
       });
-      db.settings.set("github_token", accessToken);
-      db.settings.set("github_username", ghUser.login);
       return c.redirect("/");
     } catch (err) {
       if (err instanceof IdentityOwnedByAnotherAccountError) {

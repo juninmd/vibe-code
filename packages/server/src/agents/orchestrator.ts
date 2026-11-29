@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { type AgentRun, MANUAL_TASK_TAG, REMOTE_SESSION_TAG, type Task } from "@vibe-code/shared";
 import type { Db } from "../db";
 import type { GitService } from "../git/git-service";
+import { runAsRepoOwner } from "../git/github-actor";
 import type { SkillsLoader } from "../skills/loader";
 import type { BroadcastHub } from "../ws/broadcast";
 import { ApprovalBroker, approvalLogLine } from "./approvals";
@@ -220,7 +221,19 @@ export class Orchestrator {
     }));
   }
 
+  /** Every run acts on GitHub as the owner of its repository, whoever triggered it. */
   async launch(
+    task: Task,
+    engineOverride?: string,
+    modelOverride?: string,
+    remoteInput?: string
+  ): Promise<AgentRun> {
+    return runAsRepoOwner(this.db, task.repoId, () =>
+      this.launchScoped(task, engineOverride, modelOverride, remoteInput)
+    );
+  }
+
+  private async launchScoped(
     task: Task,
     engineOverride?: string,
     modelOverride?: string,
@@ -403,17 +416,21 @@ export class Orchestrator {
   }
 
   async retryPR(taskId: string): Promise<string> {
-    return retryPR(taskId, this.db, this.git, this.registry, this.hub);
+    return runAsRepoOwner(this.db, this.db.tasks.getById(taskId)?.repoId, () =>
+      retryPR(taskId, this.db, this.git, this.registry, this.hub)
+    );
   }
 
   /** Commit, push and open/update the PR of a conversational session. */
   async publishRemoteSession(taskId: string, input: RemotePullRequestInput = {}) {
-    return publishRemoteSession(taskId, input, {
-      db: this.db,
-      git: this.git,
-      hub: this.hub,
-      isRunning: (id) => this.activeRuns.has(id),
-    });
+    return runAsRepoOwner(this.db, this.db.tasks.getById(taskId)?.repoId, () =>
+      publishRemoteSession(taskId, input, {
+        db: this.db,
+        git: this.git,
+        hub: this.hub,
+        isRunning: (id) => this.activeRuns.has(id),
+      })
+    );
   }
 
   async triggerScheduled(templateTaskId: string): Promise<AgentRun> {

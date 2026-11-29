@@ -33,7 +33,7 @@ import {
   safeFileName,
   withDownloadUrl,
 } from "../artifacts/store";
-import { getCurrentUser } from "../auth";
+import { getCurrentUser, isAuthEnabled } from "../auth";
 import type { Db } from "../db";
 import type { GitService } from "../git/git-service";
 import type { LaneSyncService } from "../lanes/lane-sync";
@@ -268,6 +268,17 @@ export function createTasksRouter(
     }));
   }
 
+  // Runs act with the repository owner's GitHub token: only the owner may touch a task.
+  const guardTask = async (c: Context, next: () => Promise<void>) => {
+    const id = c.req.param("id");
+    const guarded = isAuthEnabled() && id && db.tasks.getById(id);
+    const denied = guarded ? await taskAccessDenied(c, db, id) : null;
+    if (denied) return denied;
+    await next();
+  };
+  router.use("/:id", guardTask);
+  router.use("/:id/*", guardTask);
+
   router.get("/", async (c) => {
     const access = await resolveAccessContext(c, db);
     if (!access.ok || !access.context) {
@@ -391,6 +402,7 @@ export function createTasksRouter(
     const failedTasks = db.tasks.list(repoId, "failed");
     let count = 0;
     for (const task of failedTasks) {
+      if (isAuthEnabled() && (await taskAccessDenied(c, db, task.id))) continue;
       try {
         await orchestrator.launch(task);
         count++;

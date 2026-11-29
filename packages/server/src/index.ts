@@ -2,6 +2,8 @@ import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { config } from "dotenv";
+import { activeSessionTokens, runAsRepoOwner } from "./git/github-actor";
+import { isGitHubOAuthConfigured } from "./oauth/github";
 
 config({ path: resolve(import.meta.dir, "../../../.env") });
 
@@ -127,7 +129,13 @@ registerSecretSource(() =>
   ]
     .map((key) => db.settings.get(key))
     .concat(customProviderSecrets(db.settings).map((secret) => secret ?? null))
+    .concat(activeSessionTokens(db))
 );
+// A shared token left by an earlier version must not survive per-user logins.
+if (isGitHubOAuthConfigured()) {
+  db.settings.set("github_token", "");
+  db.settings.set("github_username", "");
+}
 const git = new GitService(DATA_DIR);
 const providerRegistry = new ProviderRegistry(db);
 git.providers = providerRegistry;
@@ -190,7 +198,8 @@ if (process.env.VIBE_CODE_PR_AUTOMATION !== "false") {
   new PrAutomation({
     listReviewTasks: () => db.tasks.list().filter((t) => t.status === "review" && t.prUrl),
     getRepoUrl: (t) => db.repos.getById(t.repoId)?.url ?? t.prUrl,
-    getToken: (url) => providerRegistry.resolve(url)?.token ?? null,
+    getToken: (url, task) =>
+      runAsRepoOwner(db, task.repoId, () => providerRegistry.resolve(url)?.token ?? null),
     isRunning: (id) => orchestrator.getActiveRunEngines().has(id),
     relaunch: async (task, prompt) => {
       const updated = db.tasks.update(task.id, { status: "in_progress" });

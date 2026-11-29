@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import * as honoCookie from "hono/cookie";
 import {
   authMiddleware,
@@ -155,9 +155,8 @@ describe("auth utilities", () => {
 
     await middleware(c, next);
     expect(next).toHaveBeenCalled();
-    expect(db.settings.set).toHaveBeenCalledTimes(2);
-    expect(db.settings.set).toHaveBeenNthCalledWith(1, "github_token", "token123");
-    expect(db.settings.set).toHaveBeenNthCalledWith(2, "github_username", "user1");
+    // With GitHub login the session token is never copied into shared settings.
+    expect(db.settings.set).not.toHaveBeenCalled();
 
     // Also test getCurrentUser returning true when cookie valid
     spyOn(honoCookie, "getCookie").mockReturnValueOnce("valid-token");
@@ -488,6 +487,12 @@ describe("createAuthRouter", () => {
     expect(values.github_token).toBe("");
     expect(values.github_username).toBe("");
   });
+});
+
+// OAuth env switches GitHub tokens to per-account mode: never leak it to other test files.
+afterAll(() => {
+  delete process.env.GITHUB_OAUTH_CLIENT_ID;
+  delete process.env.GITHUB_OAUTH_CLIENT_SECRET;
 });
 
 describe("operator key toggle", () => {

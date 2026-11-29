@@ -22,6 +22,7 @@ import {
   validateLaneLabels,
 } from "@vibe-code/shared";
 import type { Db } from "../db";
+import { runAsRepoOwner } from "../git/github-actor";
 import type { ProviderRegistry } from "../git/providers/registry";
 import type { BroadcastHub } from "../ws/broadcast";
 
@@ -256,7 +257,11 @@ export class LaneSyncService {
     return this.status();
   }
 
-  async syncRepo(repo: Repository): Promise<LaneSyncRepoStatus> {
+  syncRepo(repo: Repository): Promise<LaneSyncRepoStatus> {
+    return runAsRepoOwner(this.deps.db, repo.id, () => this.syncOwnedRepo(repo));
+  }
+
+  private async syncOwnedRepo(repo: Repository): Promise<LaneSyncRepoStatus> {
     const result: LaneSyncRepoStatus = {
       repoId: repo.id,
       name: repo.name,
@@ -477,7 +482,9 @@ export class LaneSyncService {
     }
 
     const repo = db.repos.getById(task.repoId);
-    const resolved = repo ? this.deps.providers.resolve(repo.url) : null;
+    const resolved = repo
+      ? runAsRepoOwner(db, repo.id, () => this.deps.providers.resolve(repo.url))
+      : null;
     if (!repo || !resolved) return;
     const map = resolveLaneLabels(resolved.provider, this.overrides());
     try {
