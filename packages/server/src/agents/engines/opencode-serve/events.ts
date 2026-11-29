@@ -28,6 +28,8 @@ export type MappedEvent =
   | { kind: "permission"; request: PermissionAsk }
   | { kind: "question"; request: QuestionAsk }
   | { kind: "error"; message: string }
+  /** The run was stopped (MessageAbortedError): an interruption, not a failure. */
+  | { kind: "aborted" }
   | { kind: "idle" };
 
 const PART_LINE_TYPE: Record<string, string> = {
@@ -36,6 +38,10 @@ const PART_LINE_TYPE: Record<string, string> = {
   tool: "tool_use",
   text: "text",
 };
+
+function errorName(error: unknown): string | undefined {
+  return error && typeof error === "object" ? (error as { name?: string }).name : undefined;
+}
 
 function errorMessage(error: unknown): string {
   if (!error || typeof error !== "object") return String(error ?? "Unknown error");
@@ -47,6 +53,10 @@ function errorMessage(error: unknown): string {
 export class ServeEventMapper {
   private emitted = new Set<string>();
   private retries = new Set<string>();
+  /** Tool parts seen running and not finished yet, so a turn that ends early can close them. */
+  private running = new Map<string, Record<string, unknown>>();
+  /** OpenCode keeps working and compacts after an overflow; it only fails if it idles uncompacted. */
+  private overflow: string | undefined;
 
   constructor(private readonly sessionID: string) {}
 
@@ -64,21 +74,70 @@ export class ServeEventMapper {
       case "session.status":
         return own ? this.status(props.status as Record<string, unknown> | undefined) : [];
       case "session.idle":
-        return own ? [{ kind: "idle" }] : [];
+        return own ? this.idle() : [];
+      case "session.compacted":
+        if (!own) return [];
+        this.overflow = undefined;
+        return [{ kind: "log", stream: "system", content: "[opencode] context compacted" }];
       case "session.error":
-        return own || !props.sessionID
-          ? [{ kind: "error", message: errorMessage(props.error) }]
-          : [];
+        return own || !props.sessionID ? this.error(props.error) : [];
       default:
         return [];
     }
   }
 
+  /**
+   * Tools still running when the turn ends early, closed as interrupted so none stays
+   * open in the work log. Call once, after the stream stops.
+   */
+  interruptedTools(): MappedEvent[] {
+    const open = [...this.running.values()];
+    this.running.clear();
+    return open.map((part) => {
+      const state = (part.state ?? {}) as Record<string, unknown>;
+      return {
+        kind: "line",
+        line: {
+          type: "tool_use",
+          part: { ...part, state: { ...state, status: "error", error: "Tool interrupted" } },
+        },
+      };
+    });
+  }
+
+  private idle(): MappedEvent[] {
+    if (this.overflow === undefined) return [{ kind: "idle" }];
+    const message = `Context window exceeded and OpenCode did not compact: ${this.overflow}`;
+    this.overflow = undefined;
+    return [{ kind: "error", message }];
+  }
+
+  private error(error: unknown): MappedEvent[] {
+    const name = errorName(error);
+    if (name === "MessageAbortedError") return [{ kind: "aborted" }];
+    if (name === "ContextOverflowError") {
+      this.overflow = errorMessage(error);
+      return [
+        {
+          kind: "log",
+          stream: "system",
+          content: "[opencode] context window full; OpenCode is compacting",
+        },
+      ];
+    }
+    return [{ kind: "error", message: errorMessage(error) }];
+  }
+
   private part(part: Record<string, unknown> | undefined): MappedEvent[] {
     if (!part) return [];
     const lineType = PART_LINE_TYPE[String(part.type)];
-    if (!lineType || !this.finished(part)) return [];
+    if (!lineType) return [];
     const id = String(part.id ?? "");
+    if (!this.finished(part)) {
+      if (part.type === "tool" && !this.emitted.has(id)) this.running.set(id, part);
+      return [];
+    }
+    this.running.delete(id);
     if (this.emitted.has(id)) return [];
     this.emitted.add(id);
     return [{ kind: "line", line: { type: lineType, part } }];
@@ -99,7 +158,7 @@ export class ServeEventMapper {
 
   private status(status: Record<string, unknown> | undefined): MappedEvent[] {
     if (!status) return [];
-    if (status.type === "idle") return [{ kind: "idle" }];
+    if (status.type === "idle") return this.idle();
     if (status.type !== "retry") return [];
     // An action (e.g. free tier exhausted) needs the operator; retrying forever would hang the turn.
     const action = status.action as { title?: string; message?: string } | undefined;

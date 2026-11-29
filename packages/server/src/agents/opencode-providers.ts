@@ -134,7 +134,7 @@ export function resolveLiteLLMRuntime(
 }
 
 export interface OpenCodeOverlayInput {
-  permission?: Record<string, string>;
+  permission?: Record<string, string | Record<string, string>>;
   mcp?: Record<string, unknown>;
   litellm?: { baseUrl: string; models: string[] } | null;
   /** Ready-made `provider.<id>` entries (custom providers). */
@@ -190,7 +190,7 @@ export function providerEnv(
 export async function openCodeProviderLaunch(
   options: {
     model?: string;
-    permission?: Record<string, string>;
+    permission?: Record<string, string | Record<string, string>>;
     mcp?: Record<string, unknown>;
     skillDirs?: string[];
     litellmKey?: string;

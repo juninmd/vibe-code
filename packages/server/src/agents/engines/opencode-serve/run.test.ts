@@ -3,7 +3,7 @@ import type { OpencodeClient } from "@opencode-ai/sdk/v2/client";
 import type { AgentEvent } from "../../engine";
 import { OpenCodeEngine } from "../opencode";
 import type { ServeHandle } from "./process";
-import { runServeTurn, type ServeTurnInput } from "./run";
+import { deliverReply, runServeTurn, type ServeTurnInput } from "./run";
 
 const SID = "ses_fake";
 
@@ -13,6 +13,8 @@ interface FakeOptions {
   hang?: boolean;
   /** The SSE connection drops mid-turn. */
   dropStream?: boolean;
+  /** `permission.reply` fails every time. */
+  replyFails?: boolean;
 }
 
 function fakeClient(options: FakeOptions) {
@@ -37,7 +39,12 @@ function fakeClient(options: FakeOptions) {
         return { data: true };
       },
     },
-    permission: { reply: async (body: unknown) => calls.reply.push(body) },
+    permission: {
+      reply: async (body: unknown) => {
+        calls.reply.push(body);
+        if (options.replyFails) throw new Error("connection refused");
+      },
+    },
     question: { reject: async (body: unknown) => calls.reject.push(body) },
     event: {
       subscribe: async (_params: unknown, opts: { signal?: AbortSignal }) => {
@@ -209,5 +216,113 @@ describe("runServeTurn", () => {
     );
     expect(events.some((e) => e.content?.includes("boom"))).toBe(true);
     expect(events.at(-1)).toEqual({ type: "complete", exitCode: 1 });
+  });
+
+  const ask = {
+    type: "permission.asked",
+    properties: {
+      id: "per_1",
+      sessionID: SID,
+      permission: "bash",
+      patterns: ["rm -rf x"],
+      metadata: {},
+    },
+  };
+
+  it("declines with a note so the agent continues without retrying the call", async () => {
+    const fake = fakeClient({ events: [ask, idle] });
+    await collect(runServeTurn(input(fake, { decide: async () => "reject" }).value));
+    await Bun.sleep(0);
+    // A reject without a message stops OpenCode's whole run instead of only that call.
+    expect(fake.calls.reply).toEqual([
+      {
+        requestID: "per_1",
+        reply: "reject",
+        message: expect.stringContaining("Do not retry it"),
+      },
+    ]);
+    expect((fake.calls.reply[0] as { message: string }).message).toContain(
+      "bash request (rm -rf x)"
+    );
+  });
+
+  it("ends the turn instead of hanging when an answer cannot be delivered", async () => {
+    const fake = fakeClient({ events: [ask], hang: true, replyFails: true });
+    const events = await collect(runServeTurn(input(fake).value));
+    // One retry, then OpenCode would wait forever, so the session is stopped.
+    expect(fake.calls.reply).toHaveLength(2);
+    expect(fake.calls.abort).toEqual([{ sessionID: SID }]);
+    expect(events.some((e) => e.type === "error" && e.content?.includes("could not deliver"))).toBe(
+      true
+    );
+    expect(events.at(-1)).toEqual({ type: "complete", exitCode: 1 });
+  });
+
+  it("treats an aborted message as a stop, not a failure", async () => {
+    const aborted = {
+      type: "session.error",
+      properties: { sessionID: SID, error: { name: "MessageAbortedError", data: {} } },
+    };
+    const events = await collect(runServeTurn(input(fakeClient({ events: [aborted] })).value));
+    expect(events.some((e) => e.type === "error")).toBe(false);
+    expect(events.at(-1)).toEqual({ type: "complete", exitCode: 130 });
+  });
+
+  it("keeps the turn alive through a context overflow OpenCode compacts", async () => {
+    const overflow = {
+      type: "session.error",
+      properties: {
+        sessionID: SID,
+        error: { name: "ContextOverflowError", data: { message: "too long" } },
+      },
+    };
+    const compacted = { type: "session.compacted", properties: { sessionID: SID } };
+    const events = await collect(
+      runServeTurn(input(fakeClient({ events: [overflow, compacted, textDone, idle] })).value)
+    );
+    expect(events.some((e) => e.type === "error")).toBe(false);
+    expect(events.filter((e) => e.stream === "stdout").map((e) => e.content)).toContain("Pronto.");
+    expect(events.at(-1)).toEqual({ type: "complete", exitCode: 0 });
+  });
+
+  it("closes a tool that was still running when the turn stopped", async () => {
+    const running = {
+      type: "message.part.updated",
+      properties: {
+        sessionID: SID,
+        part: {
+          id: "p9",
+          type: "tool",
+          tool: "bash",
+          callID: "c9",
+          state: { status: "running", input: { command: "sleep 60" } },
+        },
+      },
+    };
+    const fake = fakeClient({ events: [running], hang: true });
+    const controller = new AbortController();
+    const done = collect(runServeTurn(input(fake, { signal: controller.signal }).value));
+    await Bun.sleep(10);
+    controller.abort();
+    const events = await done;
+    const result = events.find((e) => e.type === "tool_result");
+    expect(result?.toolResult).toMatchObject({ status: "error", output: "Tool interrupted" });
+    expect(events.at(-1)).toEqual({ type: "complete", exitCode: 130 });
+  });
+});
+
+describe("deliverReply", () => {
+  it("counts a retry that finds the request gone as delivered", async () => {
+    let calls = 0;
+    const ok = await deliverReply(async () => {
+      calls++;
+      if (calls === 1) await Bun.sleep(50);
+      return { error: { name: "NotFoundError" } };
+    }, 10);
+    expect(ok).toBe(true);
+  });
+
+  it("fails after two errors", async () => {
+    expect(await deliverReply(async () => ({ error: { name: "ServerError" } }), 10)).toBe(false);
   });
 });

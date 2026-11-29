@@ -113,7 +113,20 @@ next to the model) runs with OpenCode permissions `edit`, `bash`, `webfetch` and
 `tool_approval_requested`, listed by `GET /api/tasks/:id/approvals` and answered
 with `POST /api/tasks/:id/approvals/:approvalId` (`once`, `always`, `reject`).
 A stopped turn rejects what it was waiting on. The `cli` transport cannot ask and
-says so in the log.
+says so in the log. A `reject` is sent with a note telling the agent not to retry
+the call, so it carries on without it (a bare reject would stop OpenCode's whole
+run). Each answer is retried once with a 10 s bound; if it still cannot be
+delivered the turn ends with an error, because OpenCode would wait forever.
+
+**Turn endings and secrets.** Every OpenCode run denies reading `*.env` and
+`*.env.*` (supervised sessions ask instead); `*.env.example` stays readable. A
+`ContextOverflowError` is not fatal: OpenCode compacts and keeps going, and the
+turn fails only if it goes idle uncompacted. `MessageAbortedError` ends the turn as
+stopped (exit 130). A shell command that exits non-zero is a failed tool even
+though OpenCode reports it completed, and tools still running when a turn ends
+early are closed as interrupted. The server is spawned in its own process group,
+which gets SIGTERM and then SIGKILL after 1 s, so a CLI wrapper cannot leave an
+orphaned `opencode serve` behind.
 
 **Engine handoff.** `POST /api/tasks/:id/messages` accepts `engine` (any
 available engine with `supportsResume`). The task's engine changes, its model is

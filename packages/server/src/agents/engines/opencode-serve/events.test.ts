@@ -115,3 +115,37 @@ describe("promptModel", () => {
     expect(promptModel("/x")).toEqual({});
   });
 });
+
+describe("ServeEventMapper turn endings", () => {
+  const error = (name: string) => ({
+    type: "session.error",
+    properties: { sessionID: SID, error: { name, data: { message: "msg" } } },
+  });
+
+  it("fails an overflow only when OpenCode idles without compacting", () => {
+    const mapper = new ServeEventMapper(SID);
+    expect(mapper.map(error("ContextOverflowError"))[0]).toMatchObject({ kind: "log" });
+    expect(mapper.map({ type: "session.idle", properties: { sessionID: SID } })).toEqual([
+      { kind: "error", message: "Context window exceeded and OpenCode did not compact: msg" },
+    ]);
+  });
+
+  it("reports an aborted message as a stop", () => {
+    expect(new ServeEventMapper(SID).map(error("MessageAbortedError"))).toEqual([
+      { kind: "aborted" },
+    ]);
+  });
+
+  it("closes only tools that never finished", () => {
+    const mapper = new ServeEventMapper(SID);
+    mapper.map(part({ id: "a", type: "tool", tool: "bash", state: { status: "running" } }));
+    mapper.map(part({ id: "b", type: "tool", tool: "read", state: { status: "running" } }));
+    mapper.map(part({ id: "b", type: "tool", tool: "read", state: { status: "completed" } }));
+    const closed = mapper.interruptedTools();
+    expect(closed).toHaveLength(1);
+    expect(closed[0]).toMatchObject({
+      line: { part: { id: "a", state: { status: "error", error: "Tool interrupted" } } },
+    });
+    expect(mapper.interruptedTools()).toEqual([]);
+  });
+});
