@@ -32,8 +32,22 @@ kubectl -n harness-remote rollout restart deployment/harness-remote
 
 Key points:
 
-- **One replica, `Recreate` strategy** — SQLite lives on the `harness-remote-data`
+- **One replica, `Recreate` strategy** - SQLite lives on the `harness-remote-data`
   PVC and must never be shared by two servers (runner pods mount only task paths).
+
+## ArgoCD (production)
+
+The production namespace `vibe-code` is managed by the cluster's app-of-apps
+ArgoCD, not by hand:
+
+- `root-app` (namespace `argocd`) syncs `juninmd/app-charts`, path `argocd`.
+- The `vibe-code` Application points to `juninmd/app-charts`, path `vibe-code`
+  (kustomize), with automated `prune` and `selfHeal`.
+- The `vibe-code` ImageUpdater watches `ghcr.io/juninmd/vibe-code:latest`, writes
+  the new digest to `vibe-code/kustomization.yaml`, and ArgoCD rolls the pod:
+  a merge to `main` becomes a deploy without a manual restart.
+- `infrastructure/k8s/vibe-code.yaml` in this repo is a reference copy. To change
+  what runs in the cluster, edit `juninmd/app-charts` (`vibe-code/`).
 - **`VIBE_CODE_API_KEY`** protects the public ingress. Operators paste the key on
   the login screen; the SPA sends it as `Authorization: Bearer` and the socket as
   `?api_key=`. Without it (and without GitHub OAuth) the API is public.

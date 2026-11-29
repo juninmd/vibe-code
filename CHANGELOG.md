@@ -15,6 +15,7 @@
 - **PR pedido na conversa**: escrever "abra um PR" em uma sessão conversacional autoriza e publica o PR automaticamente ao fim do turno (commit, push e abertura/atualização), sem exigir um segundo clique. O botão Criar PR continua disponível e as duas chamadas são serializadas para não empurrar a mesma branch duas vezes.
 
 ### Fixed
+- **Deploy controlado pelo ArgoCD**: a produção do namespace `vibe-code` agora é uma Application do root-app (`juninmd/app-charts`, path `vibe-code`), com `prune` e `selfHeal`; um `ImageUpdater` acompanha o digest de `:latest` e o merge no `main` vira rollout sem `kubectl rollout restart`. O `infrastructure/k8s/vibe-code.yaml` do repo passa a ser cópia de referência.
 - **Modelos que não podem rodar**: o catálogo deixa de oferecer `litellm/*` quando o gateway não tem chave. Antes a opção aparecia e o turno morria com "LiteLLM model selected but the gateway has no API key"; com a chave configurada, a lista continua igual.
 - **Runner do deploy**: o manifesto roda o OpenCode no próprio pod (`VIBE_AGENT_RUNNER=local`). O cluster não tem namespace de runner, PVC de runner nem RBAC, e o padrão in-cluster fazia todo turno falhar com "Runner Kubernetes indisponível" antes de chegar ao agente.
 - **Catálogo de modelos do OpenCode**: `/api/model` pode responder vazio enquanto o servidor do OpenCode carrega os provedores, o que deixava o seletor sem modelos (inclusive `opencode-go/…`). O catálogo agora tenta novamente e cai para `opencode models`, aceita `modelID` do payload V2 e remove duplicatas.
