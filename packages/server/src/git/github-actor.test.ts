@@ -35,7 +35,9 @@ describe("per-user GitHub token", () => {
     process.env.GITHUB_OAUTH_CLIENT_ID = "id";
     process.env.GITHUB_OAUTH_CLIENT_SECRET = "secret";
     process.env.GITHUB_TOKEN = "env-token";
-    db.settings.set("github_token", "global-token");
+    db.raw
+      .prepare("INSERT INTO settings (key, value) VALUES ('github_token', 'global-token')")
+      .run();
   });
   afterEach(() => {
     for (const [key, value] of saved) {

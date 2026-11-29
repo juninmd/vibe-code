@@ -3,6 +3,7 @@ import { z } from "zod";
 import { checkLiteLLMHealth, getLiteLLMBaseUrl, listLiteLLMModels } from "../agents/litellm-client";
 import { readOpenCodeProviderSettings } from "../agents/opencode-providers";
 import type { Orchestrator } from "../agents/orchestrator";
+import { isPerUserMode } from "../config/user-settings";
 import type { Db } from "../db";
 import { resolveGitHubToken } from "../git/github-credentials";
 import type { ProviderRegistry } from "../git/providers/registry";
@@ -150,6 +151,15 @@ export function createSettingsRouter(
     const parsed = updateSettingsSchema.safeParse(body);
     if (!parsed.success) {
       return c.json({ error: "validation", message: parsed.error.message }, 400);
+    }
+    if (isPerUserMode()) {
+      const infra = ["maxAgents", "skillsPath", "autoSweep", "exposeWorktreePath"].filter(
+        (field) => (parsed.data as Record<string, unknown>)[field] !== undefined
+      );
+      if (infra.length > 0) {
+        const message = `Set by the deployment: ${infra.join(", ")}`;
+        return c.json({ error: "managed_by_deployment", message }, 400);
+      }
     }
     if (parsed.data.githubToken && isGitHubOAuthConfigured()) {
       return c.json({ error: "managed_by_login", message: "GitHub access comes from login" }, 400);

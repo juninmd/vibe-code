@@ -15,6 +15,7 @@ import {
   normalizeEmail,
   resolveAccountForIdentity,
 } from "./accounts";
+import { isPerUserMode } from "./config/user-settings";
 import type { Db } from "./db";
 import { runAsAccount } from "./git/github-actor";
 import type { ConnectFlows } from "./integrations/connect-flows";
@@ -172,18 +173,8 @@ export function authMiddleware(db: Db): MiddlewareHandler {
       return c.json({ error: "not_allowed", message: "This account is no longer allowed" }, 403);
     }
 
-    // With GitHub login each request acts only as its own account.
-    if (isGitHubOAuthConfigured()) return runAsAccount(db, row.account_id, next);
-
-    // A Google session carries no GitHub token: keep the one connected for the agents.
-    // Reads are ~150x cheaper than a SQLite write; only write when the active user changed.
-    if (row.access_token) {
-      if (db.settings.get("github_token") !== row.access_token)
-        db.settings.set("github_token", row.access_token);
-      if (db.settings.get("github_username") !== row.username)
-        db.settings.set("github_username", row.username);
-    }
-    await next();
+    // Each request acts only as its own account.
+    return runAsAccount(db, row.account_id, next);
   };
 }
 
@@ -394,7 +385,13 @@ export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
     }
   });
 
-  app.get("/gitlab/callback", (c: Context) => finishGitLabConnect(db, c, connectFlows));
+  // Public route: the connected token is saved for the account behind the session cookie.
+  app.get("/gitlab/callback", (c: Context) => {
+    const accountId = getSession(db, getCookie(c, SESSION_COOKIE))?.account_id;
+    // Refuse before exchanging the code: there would be nowhere to keep the token.
+    if (isPerUserMode() && !accountId) return c.redirect("/?connect_error=gitlab");
+    return runAsAccount(db, accountId, () => finishGitLabConnect(db, c, connectFlows));
+  });
 
   app.get("/identities", (c: Context) => {
     const row = getSession(db, getCookie(c, SESSION_COOKIE));

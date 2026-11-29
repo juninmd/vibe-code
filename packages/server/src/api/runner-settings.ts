@@ -2,6 +2,7 @@ import type { AgentRunnerSettings, AgentRunnerStatus } from "@vibe-code/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import { k8sProblems, RUNNER_SETTINGS_KEY, readRunnerSettings } from "../agents/runners/k8s/config";
+import { isPerUserMode } from "../config/user-settings";
 
 interface SettingsStore {
   get(key: string): string | null;
@@ -56,6 +57,9 @@ export function createRunnerSettingsRouter(
   app.get("/", (c) => c.json({ data: view(readRunnerSettings(store, env)) }));
 
   app.put("/", async (c) => {
+    if (isPerUserMode()) {
+      return c.json({ error: "O runner é definido pelo deploy (VIBE_AGENT_RUNNER)." }, 400);
+    }
     const parsed = updateSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return c.json(

@@ -21,6 +21,7 @@ import {
   type UpdateLaneSettingsRequest,
   validateLaneLabels,
 } from "@vibe-code/shared";
+import { isPerUserMode } from "../config/user-settings";
 import type { Db } from "../db";
 import { runAsRepoOwner } from "../git/github-actor";
 import type { ProviderRegistry } from "../git/providers/registry";
@@ -193,7 +194,8 @@ export class LaneSyncService {
     if (this.timer) return;
     this.unsubscribe = this.deps.db.tasks.subscribe((task) => this.nudge(task));
     this.timer = setInterval(() => {
-      if (this.enabled) void this.syncAll().catch(() => {});
+      // Each repository is checked against its owner's switch.
+      if (this.enabled || isPerUserMode()) void this.syncAll().catch(() => {});
     }, this.deps.pollMs ?? DEFAULT_POLL_MS);
     this.timer.unref?.();
   }
@@ -214,7 +216,8 @@ export class LaneSyncService {
 
   /** A linked card changed: if it left its issue's lane, sync that repository soon. */
   nudge(task: Task): void {
-    if (this.applying || !this.enabled || !task.issueUrl) return;
+    if (this.applying || !task.issueUrl) return;
+    if (!runAsRepoOwner(this.deps.db, task.repoId, () => this.enabled)) return;
     const lane = laneOfStatus(task.status);
     if (!lane || lane === task.issueLane) return;
 
@@ -272,6 +275,7 @@ export class LaneSyncService {
       imported: 0,
     };
     this.repoStatus.set(repo.id, result);
+    if (isPerUserMode() && !this.enabled) return result;
 
     if ((this.cooldown.get(repo.id) ?? 0) > Date.now()) {
       result.ok = false;
@@ -467,7 +471,12 @@ export class LaneSyncService {
    * A card was deleted on purpose: stop importing its issue and take it off the lanes on
    * the provider, otherwise the next sync would bring it back.
    */
-  async forget(task: Task): Promise<void> {
+  forget(task: Task): Promise<void> {
+    // The ignore list and the provider token belong to the repository owner, not the requester.
+    return runAsRepoOwner(this.deps.db, task.repoId, () => this.forgetOwned(task));
+  }
+
+  private async forgetOwned(task: Task): Promise<void> {
     const number = issueNumberFromUrl(task.issueUrl);
     if (number === null || !this.enabled) return;
     const { db } = this.deps;
@@ -477,14 +486,14 @@ export class LaneSyncService {
       const known = Array.isArray(all[task.repoId]) ? all[task.repoId] : [];
       all[task.repoId] = [...new Set([...known, number])].slice(-MAX_IGNORED_PER_REPO);
       db.settings.set(IGNORED_KEY, JSON.stringify(all));
-    } catch {
-      // Best effort.
+    } catch (error) {
+      console.warn("[lanes] WARN: could not remember a deleted card", {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
 
     const repo = db.repos.getById(task.repoId);
-    const resolved = repo
-      ? runAsRepoOwner(db, repo.id, () => this.deps.providers.resolve(repo.url))
-      : null;
+    const resolved = repo ? this.deps.providers.resolve(repo.url) : null;
     if (!repo || !resolved) return;
     const map = resolveLaneLabels(resolved.provider, this.overrides());
     try {
