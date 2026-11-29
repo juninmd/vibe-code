@@ -46,7 +46,7 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="flex flex-col items-center justify-center h-full gap-6 p-8">
           <div className="flex flex-col items-center gap-4 text-center max-w-md">
-            <div className="w-16 h-16 rounded-full bg-danger/15 border border-danger/30 flex items-center justify-center">
+            <div className="w-14 h-14 rounded-xl bg-[#2a1b19] flex items-center justify-center">
               <svg
                 width="32"
                 height="32"
@@ -56,7 +56,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="text-danger"
+                className="text-[#e1a19a]"
                 aria-label="Error icon"
               >
                 <circle cx="12" cy="12" r="10" />
@@ -66,13 +66,13 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
 
             <div className="flex flex-col gap-2">
-              <h2 className="text-lg font-semibold text-primary">Algo deu errado</h2>
-              <p className="text-sm text-secondary">
+              <h2 className="text-base font-semibold text-[#e9e6df]">Algo deu errado</h2>
+              <p className="text-sm text-[#b7b3aa]">
                 Ocorreu um erro inesperado. Você pode tentar novamente ou reportar o problema.
               </p>
             </div>
 
-            <div className="w-full p-3 rounded-lg bg-surface/50 border border-strong/40 text-xs font-mono text-dimmed overflow-auto max-h-24">
+            <div className="w-full p-3 rounded-lg bg-[#101010] text-[13px] font-mono text-[#969187] overflow-auto max-h-24">
               {this.state.error.message}
             </div>
           </div>
@@ -81,14 +81,14 @@ export class ErrorBoundary extends Component<Props, State> {
             <button
               type="button"
               onClick={this.resetError}
-              className="px-4 py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-[#7fdcc0] text-[#0f1a16] text-sm font-medium hover:bg-[#9ae6cf] transition-colors cursor-pointer"
             >
               Tentar novamente
             </button>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="px-4 py-2 rounded-lg border border-strong text-secondary text-sm font-medium hover:bg-surface-hover transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-lg text-[#b7b3aa] text-sm font-medium hover:bg-[#2f2f2c] hover:text-[#e9e6df] transition-colors cursor-pointer"
             >
               Recarregar página
             </button>

@@ -1,5 +1,3 @@
-import { Icon } from "../Icon";
-
 /** Interface: where sessions come from and how the workspace is laid out. */
 export function InterfaceSection({
   server,
@@ -23,28 +21,33 @@ export function InterfaceSection({
           <h2>Origem das sessões</h2>
           <p>Escolha entre a demonstração e o ambiente conectado.</p>
         </div>
-        <button
-          type="button"
-          className={`rw-source-option ${!server ? "selected" : ""}`}
-          onClick={() => onSource("demo")}
-        >
-          <Icon name="play" />
-          <span>
-            <strong>Demonstração interativa</strong>
-            <small>Conversas e comandos simulados.</small>
-          </span>
-        </button>
-        <button
-          type="button"
-          className={`rw-source-option ${server ? "selected" : ""}`}
-          onClick={() => onSource("server")}
-        >
-          <Icon name="cloud" />
-          <span>
-            <strong>Consultar servidor</strong>
-            <small>Sessões reais e terminal do harness. Inicie execuções pelo terminal.</small>
-          </span>
-        </button>
+        <fieldset className="rw-source-options">
+          <legend className="rw-sr-only">Origem das sessões</legend>
+          <label className={`rw-source-option ${!server ? "selected" : ""}`}>
+            <input
+              type="radio"
+              name="rw-session-source"
+              checked={!server}
+              onChange={() => onSource("demo")}
+            />
+            <span>
+              <strong>Demonstração interativa</strong>
+              <small>Conversas e comandos simulados.</small>
+            </span>
+          </label>
+          <label className={`rw-source-option ${server ? "selected" : ""}`}>
+            <input
+              type="radio"
+              name="rw-session-source"
+              checked={server}
+              onChange={() => onSource("server")}
+            />
+            <span>
+              <strong>Consultar servidor</strong>
+              <small>Sessões reais e terminal do harness. Inicie execuções pelo terminal.</small>
+            </span>
+          </label>
+        </fieldset>
       </section>
       <section className="rw-settings-card">
         <div className="rw-card-heading">

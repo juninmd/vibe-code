@@ -88,7 +88,7 @@ test.describe("Unified remote prototype", () => {
     await page.route("**/api/repos", (route) => route.fulfill({ status: 503, json: { message: "Fixture unavailable" } }));
     await page.goto("/prototype?demo=1");
     await page.getByRole("button", { name: "Configurações", exact: true }).click();
-    await page.getByRole("button", { name: /Consultar servidor/ }).click();
+    await page.getByRole("radio", { name: /Consultar servidor/ }).click();
     await expect(page.getByRole("alert")).toContainText("Não foi possível consultar o servidor");
     await expect(page.getByRole("button", { name: "Nova sessão", exact: true })).toBeDisabled();
     expect(mutations).toEqual([]);
@@ -104,7 +104,7 @@ test.describe("Unified remote prototype", () => {
     page.on("request", (event) => { if (event.url().includes("/api/") && event.method() !== "GET") mutations.push(event.method()); });
     await page.goto("/prototype?demo=1");
     await page.getByRole("button", { name: "Configurações", exact: true }).click();
-    await page.getByRole("button", { name: /Consultar servidor/ }).click();
+    await page.getByRole("radio", { name: /Consultar servidor/ }).click();
     await page.getByRole("navigation", { name: "Projetos e sessões" }).getByRole("button", { name: "Histórico persistido na API de teste.", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Histórico persistido na API de teste." })).toBeVisible();
     await expect(page.getByLabel("Mensagem do usuário").getByText("Histórico persistido na API de teste.", { exact: true })).toBeVisible();
@@ -183,7 +183,7 @@ test.describe("Unified remote prototype", () => {
     }); });
     await page.goto("/prototype?demo=1");
     await page.locator(".rw-sidebar").getByRole("button", { name: "Configurações", exact: true }).click();
-    await page.getByRole("button", { name: /Consultar servidor/ }).click();
+    await page.getByRole("radio", { name: /Consultar servidor/ }).click();
     await page.getByRole("navigation", { name: "Projetos e sessões" }).getByRole("button", { name: "Terminal harness fixture", exact: true }).click();
     await page.getByRole("tab", { name: "Terminal", exact: true }).click();
     expect(starts).toHaveLength(0);
@@ -260,7 +260,7 @@ test.describe("Unified remote prototype", () => {
     try {
       await page.goto("/prototype?demo=1");
       await page.locator(".rw-sidebar").getByRole("button", { name: "Configurações", exact: true }).click();
-      await page.getByRole("button", { name: /Consultar servidor/ }).click();
+      await page.getByRole("radio", { name: /Consultar servidor/ }).click();
       await page.getByRole("navigation", { name: "Projetos e sessões" }).getByRole("button", { name: "OpenCode nativo · homologação", exact: true }).click();
       await page.getByRole("tab", { name: "Terminal", exact: true }).click();
       await page.getByLabel("Effort do terminal").selectOption("high");
@@ -303,7 +303,7 @@ test.describe("Unified remote prototype", () => {
     await expect(page.getByRole("status")).toContainText("Projeto adicionado");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.getByRole("button", { name: "Interface", exact: true }).click();
-    await page.getByRole("button", { name: /Consultar servidor/ }).click();
+    await page.getByRole("radio", { name: /Consultar servidor/ }).click();
     await page.getByRole("button", { name: "Escolher projeto", exact: true }).click();
     await page.getByRole("button", { name: /servidor\/project-added-through-ui/ }).click();
     await page.getByLabel("Engine da sessão", { exact: true }).selectOption("claude-code");

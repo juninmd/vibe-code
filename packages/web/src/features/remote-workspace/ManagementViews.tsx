@@ -45,7 +45,6 @@ export function ManagementViews({
   return (
     <div className="rw-management">
       <header className="rw-page-heading">
-        <span className="rw-eyebrow">WORKSPACE / RECURSOS E CONEXÕES</span>
         <h1>
           {
             {
@@ -202,8 +201,8 @@ function SkillsPage({ workspace }: { workspace: Workspace }) {
               className={selected?.filePath === entry.filePath ? "selected" : ""}
               onClick={() => setSelected(entry)}
             >
-              <span className="rw-resource-type">{LABELS[entry.category]}</span>
               <strong>{entry.name}</strong>
+              <span className="rw-resource-type">{LABELS[entry.category]}</span>
               <small>{entry.description || "Abra para consultar as instruções."}</small>
             </button>
           ))}
@@ -317,11 +316,10 @@ function PluginsPage() {
     <>
       <section className="rw-settings-card">
         <div className="rw-card-heading">
-          <span className="rw-resource-type">GITHUB</span>
           <h2>Adicionar uma fonte</h2>
           <p>
-            Consulte o catálogo e importe os recursos que deseja usar. A branch padrão é detectada
-            automaticamente.
+            Consulte o catálogo de um repositório GitHub e importe os recursos que deseja usar. A
+            branch padrão é detectada automaticamente.
           </p>
         </div>
         <form
@@ -469,9 +467,9 @@ function PluginsPage() {
           <div className="rw-plugin-catalog">
             {filtered.map((asset) => (
               <div className="rw-plugin-row" key={asset.path}>
-                <span className="rw-resource-type">{LABELS[asset.category]}</span>
                 <div>
                   <strong>{asset.name}</strong>
+                  <span className="rw-resource-type">{LABELS[asset.category]}</span>
                   <small>
                     {asset.path} · {asset.files} arquivos
                   </small>
@@ -660,8 +658,8 @@ function AgentsPage() {
                 key={agent.slug}
                 onClick={() => setSlug(agent.slug)}
               >
-                <span className="rw-resource-type">{agent.category ?? "Agente"}</span>
                 <strong>{agent.name}</strong>
+                <span className="rw-resource-type">{agent.category ?? "Agente"}</span>
                 <small>{agent.description}</small>
               </button>
             ))}

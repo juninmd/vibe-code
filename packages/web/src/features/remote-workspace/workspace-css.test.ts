@@ -3,11 +3,27 @@ import css from "./workspace.css?raw";
 import mobileCss from "./workspace-mobile.css?raw";
 
 describe("workspace.css readability guards", () => {
-  it("never sets text below 10px, which is unreadable on phones and at 200% zoom", () => {
+  it("never sets text below 13px, the floor the design skill sets for anything on screen", () => {
     const tiny = [...css.matchAll(/font(?:-size)?:[^;}]*?\b(\d+(?:\.\d+)?)px/g)]
       .map((m) => Number(m[1]))
-      .filter((px) => px < 10);
+      .filter((px) => px > 0 && px < 13);
     expect(tiny).toEqual([]);
+  });
+
+  it("sizes body text from the three-step scale instead of ad hoc pixel values", () => {
+    expect(css).toMatch(/--rw-text-sm: 0\.8125rem;/);
+    // The wordmark and the agent glyph are exempt; 16px is the iOS no-zoom floor for fields.
+    const adHoc = css
+      .split("\n")
+      .filter((line) => !/\.rw-(brand|agent-mark)/.test(line))
+      .flatMap((line) => [...line.matchAll(/font-size: (\d+(?:\.\d+)?)px/g)])
+      .map((m) => Number(m[1]))
+      .filter((px) => px !== 16);
+    expect(adHoc).toEqual([]);
+  });
+
+  it("names transition properties and never uses all-caps micro labels", () => {
+    expect(css).not.toMatch(/transition: all|text-transform: uppercase/);
   });
 
   it("keeps form fields at 16px on phones so iOS does not zoom the layout on focus", () => {

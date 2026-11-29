@@ -53,7 +53,7 @@ export function LiveSessionTerminal({
           {branch && branch !== "—" ? (
             <>
               {" "}
-              <span className="rw-dim">—</span> {branch}
+              <span className="rw-dim">/</span> {branch}
             </>
           ) : null}
         </span>
@@ -62,12 +62,12 @@ export function LiveSessionTerminal({
           role="status"
           aria-live="polite"
         >
-          {working ? "Ao vivo" : "Concluído"}
+          {working ? "Executando" : "Concluído"}
         </span>
         {!wsConnected && (
           <span
             className="rw-live-stream-conn"
-            title="WebSocket desconectado — atualizando por polling"
+            title="WebSocket desconectado. Atualizando por polling."
           >
             Polling
           </span>
