@@ -74,5 +74,23 @@ export function createRunsRouter(db: Db) {
     return c.json({ data: run.environmentId ? db.environments.getById(run.environmentId) : null });
   });
 
+  router.get("/:id/phases", async (c) => {
+    const access = await resolveAccessContext(c, db);
+    if (!access.ok || !access.context) {
+      const decision = access.error;
+      if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+      return c.json({ error: "unauthorized", message: "Access denied" }, 403);
+    }
+
+    const runId = c.req.param("id");
+    const decision = enforceRunAccess(db, access.context, runId);
+    if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+    if (!db.runs.getById(runId)) {
+      return c.json({ error: "not_found", message: "Run not found" }, 404);
+    }
+
+    return c.json({ data: db.runPhases.listByRun(runId) });
+  });
+
   return router;
 }

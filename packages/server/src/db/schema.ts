@@ -63,6 +63,7 @@ export function initDatabase(dbPath: string): Database {
       finished_at    TEXT,
       exit_code      INTEGER,
       error_message  TEXT,
+      failure_code   TEXT,
       token_usage    TEXT,
       created_at     TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -233,6 +234,9 @@ export function initDatabase(dbPath: string): Database {
     db.exec(
       "ALTER TABLE agent_runs ADD COLUMN environment_id TEXT REFERENCES environments(id) ON DELETE SET NULL"
     );
+  }
+  if (!runColNames.includes("failure_code")) {
+    db.exec("ALTER TABLE agent_runs ADD COLUMN failure_code TEXT");
   }
 
   const taskCols = db.query("PRAGMA table_info(tasks)").all() as { name: string }[];
@@ -590,6 +594,22 @@ export function initDatabase(dbPath: string): Database {
       UNIQUE (run_id, tool_id)
     );
     CREATE INDEX IF NOT EXISTS idx_run_tool_items_run ON run_tool_items(run_id, id);
+  `);
+
+  // One row per phase transition, so a run shows where its time went and where it failed.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS run_phases (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      run_id        TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+      phase         TEXT NOT NULL,
+      started_at    TEXT NOT NULL DEFAULT (datetime('now')),
+      finished_at   TEXT,
+      duration_ms   INTEGER,
+      status        TEXT NOT NULL DEFAULT 'running',
+      error_code    TEXT,
+      error_message TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_run_phases_run ON run_phases(run_id, id);
   `);
 
   // Composite indexes for common query patterns

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Timing e causa de falha por run
+
+- `run_phases` registra cada transição de fase com duração; `GET /api/runs/:id/phases` expõe a linha do tempo.
+- `agent_runs.failure_code` classifica timeout, stall, cancelamento, falha de validação, install, image pull e scheduling — a UI pode dizer o que corrigir em vez de repetir "Failed".
+
 ### Ambiente de dependências rastreável
 
 - Nova tabela `environments`: identidade, status, proveniência (imagem base, lockfile, gerenciador e versão), caminho no PVC, último uso e vínculo com a run (`agent_runs.environment_id`).

@@ -27,6 +27,7 @@ import { captureCheckpoint } from "./checkpoints";
 import { type EnvironmentOutcome, installDependencies } from "./dependency-install";
 import { runPostRunEvaluator } from "./evaluator";
 import { handleAgentEvent } from "./event-handler";
+import { classifyFailure } from "./failure-code";
 import { captureFrontendScreenshotIfNeeded } from "./frontend-shot";
 import { handoffPreamble, handoffTranscript } from "./handoff";
 import { writeHarnessContext } from "./harness-context";
@@ -456,6 +457,7 @@ export async function executeAgent(
       validatorAttempts,
       ...extra,
     });
+    db.runPhases.switch(run.id, phase);
     if (broadcast) {
       const ts = new Date().toISOString();
       hub.broadcastToTask(task.id, {
@@ -1703,6 +1705,12 @@ export async function executeAgent(
   } catch (err: any) {
     const errMsg = err.message || String(err);
     const isCancelled = !timedOut && abort.signal.aborted;
+    const failureCode = classifyFailure({
+      message: errMsg,
+      timedOut,
+      stalled: stalledDueToInactivity,
+      cancelled: isCancelled,
+    });
     if (!isCancelled) {
       if (wtPath) {
         sysLog(`Workspace cleanup scheduled at ${wtPath}`);
@@ -1715,6 +1723,7 @@ export async function executeAgent(
     const failedRun = db.runs.updateStatus(run.id, isCancelled ? "cancelled" : "failed", {
       finished_at: new Date().toISOString(),
       error_message: isCancelled ? null : errMsg,
+      failure_code: failureCode,
     });
     db.tasks.update(task.id, { status: isCancelled ? "backlog" : "failed" });
     // Flush pending logs before broadcasting terminal state
@@ -1725,6 +1734,15 @@ export async function executeAgent(
     if (finalTask) hub.broadcastAll({ type: "task_updated", task: finalTask });
     logAgentFinish(task.id, isCancelled ? "cancelled" : "failed", errMsg);
   } finally {
+    const phaseRun = db.runs.getById(run.id);
+    if (phaseRun) {
+      db.runPhases.finish(
+        run.id,
+        phaseRun.status === "completed" ? "completed" : "failed",
+        phaseRun.failureCode ?? null,
+        phaseRun.errorMessage
+      );
+    }
     clearTimeout(timeoutId);
     clearInterval(monitorId);
     if (Object.keys(accumulatedTokenUsage).length > 0) {

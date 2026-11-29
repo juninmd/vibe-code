@@ -15,6 +15,7 @@ import type {
   ReviewFinding,
   RunMetrics,
   RunPhase,
+  RunPhaseTiming,
   RunStateSnapshot,
   RunToolItem,
   SkillEffectiveness,
@@ -127,6 +128,7 @@ interface RunRow {
   finished_at: string | null;
   exit_code: number | null;
   error_message: string | null;
+  failure_code: string | null;
   session_id: string | null;
   environment_id: string | null;
   litellm_token_id: string | null;
@@ -137,6 +139,18 @@ interface RunRow {
   checkpoint: string | null;
   rewound_at: string | null;
   created_at: string;
+}
+
+interface RunPhaseRow {
+  id: number;
+  run_id: string;
+  phase: string;
+  started_at: string;
+  finished_at: string | null;
+  duration_ms: number | null;
+  status: string;
+  error_code: string | null;
+  error_message: string | null;
 }
 
 interface LogRow {
@@ -262,6 +276,7 @@ function mapRun(row: RunRow): AgentRun {
     finishedAt: row.finished_at,
     exitCode: row.exit_code,
     errorMessage: row.error_message,
+    failureCode: (row.failure_code as AgentRun["failureCode"]) ?? null,
     sessionId: row.session_id,
     environmentId: row.environment_id ?? null,
     litellmTokenId: row.litellm_token_id,
@@ -292,6 +307,20 @@ function mapEnvironment(row: EnvironmentRow): Environment {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastUsedAt: row.last_used_at,
+  };
+}
+
+function mapRunPhase(row: RunPhaseRow): RunPhaseTiming {
+  return {
+    id: row.id,
+    runId: row.run_id,
+    phase: row.phase,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+    durationMs: row.duration_ms,
+    status: row.status as RunPhaseTiming["status"],
+    errorCode: row.error_code,
+    errorMessage: row.error_message,
   };
 }
 
@@ -989,7 +1018,8 @@ export function createRunQueries(db: Database) {
           | "error_message"
           | "worktree_path"
           | "current_status"
-          | "environment_id",
+          | "environment_id"
+          | "failure_code",
           string | number | null
         >
       >
@@ -1002,6 +1032,7 @@ export function createRunQueries(db: Database) {
         "worktree_path",
         "current_status",
         "environment_id",
+        "failure_code",
       ] as const;
       const sets = ["status = ?"];
       const values: (string | number | null)[] = [status];
@@ -1202,6 +1233,55 @@ export function createEnvironmentQueries(db: Database) {
       db.prepare(
         "UPDATE environments SET status = ?, error_message = ?, updated_at = datetime('now') WHERE id = ?"
       ).run(status, errorMessage, id);
+    },
+  };
+}
+
+// ─── Run Phase Queries ───────────────────────────────────────────────────────
+
+export function createRunPhaseQueries(db: Database) {
+  const closeOpen = (
+    runId: string,
+    status: "completed" | "failed",
+    errorCode: string | null,
+    errorMessage: string | null
+  ) => {
+    db.prepare(
+      `UPDATE run_phases
+          SET finished_at = datetime('now'),
+              duration_ms = CAST((julianday('now') - julianday(started_at)) * 86400000 AS INTEGER),
+              status = ?,
+              error_code = ?,
+              error_message = ?
+        WHERE run_id = ? AND finished_at IS NULL`
+    ).run(status, errorCode, errorMessage, runId);
+  };
+
+  return {
+    /** Closes the previous phase and opens the next one; repeated phases are a no-op. */
+    switch: (runId: string, phase: string): void => {
+      const open = db
+        .prepare(
+          "SELECT phase FROM run_phases WHERE run_id = ? AND finished_at IS NULL ORDER BY id DESC LIMIT 1"
+        )
+        .get(runId) as { phase: string } | null;
+      if (open?.phase === phase) return;
+      closeOpen(runId, "completed", null, null);
+      db.prepare("INSERT INTO run_phases (run_id, phase) VALUES (?, ?)").run(runId, phase);
+    },
+    finish: (
+      runId: string,
+      status: "completed" | "failed",
+      errorCode: string | null = null,
+      errorMessage: string | null = null
+    ): void => {
+      closeOpen(runId, status, errorCode, errorMessage);
+    },
+    listByRun: (runId: string): RunPhaseTiming[] => {
+      const rows = db
+        .prepare("SELECT * FROM run_phases WHERE run_id = ? ORDER BY id")
+        .all(runId) as RunPhaseRow[];
+      return rows.map(mapRunPhase);
     },
   };
 }

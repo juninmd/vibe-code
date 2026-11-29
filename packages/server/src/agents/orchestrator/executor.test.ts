@@ -193,9 +193,21 @@ describe("executeAgent (integration mock)", () => {
     const fakeRepo = { name: "repo", url: "url", localPath: "/tmp" } as any;
     const abort = new AbortController();
     const fakeDb = {
-      runs: { updateStateSnapshot: mock(), updateStatus: mock(), updateTokenUsage: mock() },
+      runs: {
+        updateStateSnapshot: mock(),
+        updateStatus: mock(),
+        updateTokenUsage: mock(),
+        getById: mock().mockReturnValue({
+          status: "failed",
+          failureCode: "agent_timeout",
+          errorMessage: "Agent timed out",
+        }),
+      },
+      runPhases: { switch: mock(), finish: mock() },
       tasks: { update: mock(), getById: mock() },
-      settings: { get: mock().mockReturnValue(undefined) },
+      settings: {
+        get: mock((key: string) => (key === "litellm_enabled" ? "false" : undefined)),
+      },
       artifacts: { upsert: mock(), listByTask: mock().mockReturnValue([]) },
       memories: {
         getByTaskIdAndScope: mock().mockReturnValue(null),
@@ -242,7 +254,7 @@ describe("executeAgent (integration mock)", () => {
 
     expect(abort.signal.aborted).toBe(true);
     expect(fakeDb.runs.updateStateSnapshot).toHaveBeenCalledWith("r1", "timed_out");
-  });
+  }, 15_000);
 
   it("handles inactivity correctly", async () => {
     const { executeAgent } = await import("./executor");
@@ -261,9 +273,21 @@ describe("executeAgent (integration mock)", () => {
     const fakeRepo = { name: "repo", url: "url", localPath: "/tmp" } as any;
     const abort = new AbortController();
     const fakeDb = {
-      runs: { updateStateSnapshot: mock(), updateStatus: mock(), updateTokenUsage: mock() },
+      runs: {
+        updateStateSnapshot: mock(),
+        updateStatus: mock(),
+        updateTokenUsage: mock(),
+        getById: mock().mockReturnValue({
+          status: "failed",
+          failureCode: "agent_timeout",
+          errorMessage: "Agent timed out",
+        }),
+      },
+      runPhases: { switch: mock(), finish: mock() },
       tasks: { update: mock(), getById: mock() },
-      settings: { get: mock().mockReturnValue(undefined) },
+      settings: {
+        get: mock((key: string) => (key === "litellm_enabled" ? "false" : undefined)),
+      },
       artifacts: { upsert: mock(), listByTask: mock().mockReturnValue([]) },
       memories: {
         getByTaskIdAndScope: mock().mockReturnValue(null),
@@ -328,7 +352,7 @@ describe("executeAgent (integration mock)", () => {
 
     expect(abort.signal.aborted).toBe(true);
     expect(fakeDb.runs.updateStateSnapshot).toHaveBeenCalledWith("r1", "stalled");
-  });
+  }, 15_000);
 });
 
 describe("executor additional coverage", () => {

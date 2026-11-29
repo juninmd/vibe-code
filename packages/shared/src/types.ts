@@ -76,6 +76,29 @@ export type RunPhase =
   | "terminal";
 export type LogStream = "stdout" | "stderr" | "system" | "stdin" | "review";
 
+/** Why a run stopped, classified at the boundary so the UI can say what to fix. */
+export type RunFailureCode =
+  | "agent_timeout"
+  | "agent_stalled"
+  | "cancelled"
+  | "validation_failed"
+  | "install_failed"
+  | "image_pull"
+  | "unschedulable"
+  | "unknown";
+
+export interface RunPhaseTiming {
+  id: number;
+  runId: string;
+  phase: string;
+  startedAt: string;
+  finishedAt: string | null;
+  durationMs: number | null;
+  status: "running" | "completed" | "failed";
+  errorCode: string | null;
+  errorMessage: string | null;
+}
+
 export const TASK_COLUMNS: TaskStatus[] = [
   "scheduled",
   "backlog",
@@ -200,6 +223,8 @@ export interface AgentRun {
   finishedAt: string | null;
   exitCode: number | null;
   errorMessage: string | null;
+  /** Classified reason for a failed/cancelled run (null while running). */
+  failureCode?: RunFailureCode | null;
   sessionId?: string | null;
   /** Commit holding the worktree as it was before this turn (conversational sessions). */
   checkpoint?: string | null;
