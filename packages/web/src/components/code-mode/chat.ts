@@ -50,6 +50,7 @@ export function buildChatItems(
     .map((log, index) => ({ log, index, sort: toSort(log.timestamp) }))
     .sort((a, b) => a.sort - b.sort || a.index - b.index);
 
+  const ENGINE_PREFIX = /^\[[a-z-]+\]\s+/i;
   let buffer: {
     kind: "assistant" | "error";
     lines: string[];
@@ -93,7 +94,11 @@ export function buildChatItems(
       case "stderr": {
         if (buffer && (buffer.kind !== "error" || buffer.runId !== log.runId)) flush();
         buffer ??= { kind: "error", lines: [], timestamp: log.timestamp, runId: log.runId };
-        buffer.lines.push(content);
+        // The engine reports a failure as a prefixed log and a bare error event: show it once.
+        const bare = content.replace(ENGINE_PREFIX, "");
+        if (!buffer.lines.some((line) => line.replace(ENGINE_PREFIX, "") === bare)) {
+          buffer.lines.push(content);
+        }
         break;
       }
       case "stdin": {
