@@ -15,7 +15,12 @@ export function migrateLegacyProviderKey(
   db: Db,
   ring?: KeyRing
 ): { migrated: number; kept: boolean } {
-  const key = db.settings.get("opencode_go_api_key")?.trim();
+  // Read the global table directly: `db.settings` is account-scoped in per-user
+  // mode and returns null during boot, when no actor is signed in.
+  const key = db.raw
+    .query<{ value: string }, [string]>("SELECT value FROM settings WHERE key = ?")
+    .get("opencode_go_api_key")
+    ?.value?.trim();
   if (!key) return { migrated: 0, kept: false };
   const owners = db.raw
     .query<{ owner_account_id: string }, []>(

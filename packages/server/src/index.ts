@@ -116,8 +116,12 @@ if (isAuthEnabled() && allowedLoginEmails().size > 0) {
 const sealedTokens = migrateStoredOAuthTokens(db);
 if (sealedTokens > 0) console.info(`[security] sealed ${sealedTokens} stored OAuth token(s)`);
 // With GitHub login the account session is the only token source; the legacy
-// shared token in settings has no reader and must not stay at rest.
-if (isGitHubOAuthConfigured() && db.settings.get("github_token")) {
+// shared token in settings has no reader and must not stay at rest. Read the
+// global table directly: `db.settings` is account-scoped at boot.
+const legacyGithubToken = db.raw
+  .query<{ value: string }, [string]>("SELECT value FROM settings WHERE key = ?")
+  .get("github_token")?.value;
+if (isGitHubOAuthConfigured() && legacyGithubToken) {
   db.raw.prepare("DELETE FROM settings WHERE key IN ('github_token', 'github_username')").run();
   console.info("[security] removed the legacy plaintext GitHub token");
 }
