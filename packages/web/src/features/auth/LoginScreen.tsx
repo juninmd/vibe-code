@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, getApiKey, setApiKey } from "../../api/client";
 import { Icon } from "../remote-workspace/Icon";
 import "../remote-workspace/workspace.css";
+import "../remote-workspace/workspace-console.css";
 import "./login.css";
 
 const LOGIN_ERRORS: Record<string, string> = {
@@ -85,7 +86,7 @@ export function LoginScreen({
     <main className="rw-login">
       <section className="rw-login-card" aria-labelledby="rw-login-title">
         <p className="rw-login-brand">
-          <Icon name="code" size={20} /> vibe <span>remote</span>
+          <span className="rw-logo" aria-hidden="true" /> vibe <span>remote</span>
         </p>
         <h1 id="rw-login-title">Entre no seu workspace</h1>
         <p className="rw-login-lead">

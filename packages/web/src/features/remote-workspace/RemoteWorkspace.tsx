@@ -11,8 +11,9 @@ import { draftStore, promptHistory, recordPrompt } from "./composerHistory";
 import { HarnessTerminal } from "./HarnessTerminal";
 import { Icon } from "./Icon";
 import { type ManagementPage, ManagementViews } from "./ManagementViews";
-import { takeConnectResult } from "./McpConnections";
+import { MCP_LABELS, takeConnectResult, useMcpConnections } from "./McpConnections";
 import { STATUS } from "./model";
+import { SessionList } from "./SessionList";
 import { isSurface, SURFACES, type SurfacePage, SurfaceViews } from "./surfaces/SurfaceViews";
 import { useAttention } from "./useAttention";
 import { useRemoteWorkspace } from "./useRemoteWorkspace";
@@ -27,6 +28,7 @@ import {
   TerminalView,
 } from "./WorkspaceViews";
 import "./workspace.css";
+import "./workspace-console.css";
 import "./workspace-mobile.css";
 
 type Tab = "conversation" | "terminal" | "changes";
@@ -88,6 +90,10 @@ export default function RemoteWorkspace({
   const userLabel = user?.displayName || user?.username || "Operador";
   const userInitial = userLabel.trim().charAt(0).toUpperCase() || "O";
   const refetchWorkspace = workspace.data.refetch;
+  const mcp = useMcpConnections(workspace.server);
+  const mcpReady = (mcp.data ?? []).filter(
+    (item) => item.enabled && (item.connected || item.authless)
+  );
   // Returning from an OAuth connect lands on Settings → MCP with the outcome.
   const [connectResult] = useState(takeConnectResult);
   const [settingsSection, setSettingsSection] = useState<string | undefined>(
@@ -387,9 +393,7 @@ export default function RemoteWorkspace({
         aria-label="Navegação do espaço de trabalho"
       >
         <div className="rw-brand">
-          <span className="rw-logo">
-            <Icon name="code" size={19} />
-          </span>
+          <span className="rw-logo" aria-hidden="true" />
           <strong>
             vibe<span>remote</span>
           </strong>
@@ -403,18 +407,6 @@ export default function RemoteWorkspace({
           </button>
           {!workspace.server && <span className="rw-prototype-label">DEMO</span>}
         </div>
-        <button
-          type="button"
-          className="rw-workspace-switch"
-          onClick={() => openManagement("settings")}
-        >
-          <span className="rw-workspace-avatar">W</span>
-          <span>
-            <strong>Meu workspace</strong>
-            <small>{workspace.server ? "Dados do servidor" : "Ambiente de demonstração"}</small>
-          </span>
-          <Icon name="chevron" size={13} />
-        </button>
         <button
           type="button"
           className="rw-new-session"
@@ -464,6 +456,14 @@ export default function RemoteWorkspace({
             {label}
           </button>
         ))}
+        <button
+          type="button"
+          className={`rw-nav-item ${["skills", "plugins", "agents"].includes(view) ? "selected" : ""}`}
+          onClick={() => openManagement("skills")}
+        >
+          <Icon name="file" />
+          Personalização
+        </button>
         <label className="rw-search rw-sidebar-search">
           <Icon name="search" size={14} />
           <input
@@ -485,11 +485,12 @@ export default function RemoteWorkspace({
           </button>
         </label>
         <div className="rw-project-heading">
-          <span>PROJETOS</span>
+          <span>Sessões</span>
           <button
             type="button"
             className="rw-icon-button"
             aria-label="Escolher projeto"
+            title="Nova sessão em um projeto"
             onClick={() => {
               setPickerSearch("");
               setDialog("projects");
@@ -513,68 +514,18 @@ export default function RemoteWorkspace({
           {workspace.server && workspace.data.isLoading && (
             <Skeleton label="Carregando projetos." rows={2} />
           )}
-          {workspace.projects.map((project) => {
-            const sessions = filtered.filter((s) => s.projectId === project.id);
-            return (
-              <details key={project.id} open>
-                <summary>
-                  <Icon name="chevron" size={11} />
-                  <Icon name="folder" size={15} />
-                  <span>{project.name}</span>
-                  <small>{sessions.length}</small>
-                </summary>
-                <div className="rw-project-sessions">
-                  {sessions.map((session) => (
-                    <div
-                      key={session.id}
-                      className={`rw-session-row ${view === "session" && selected?.id === session.id ? "selected" : ""}`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => openSession(session.id)}
-                        className="rw-session-row-main"
-                        aria-current={
-                          view === "session" && selected?.id === session.id ? "page" : undefined
-                        }
-                      >
-                        <span className={`rw-status-dot ${session.status}`} />
-                        <span title={session.title}>{session.title}</span>
-                        {attention.unseen.has(session.id) && (
-                          <span className="rw-unseen" role="img" aria-label="Novidade não vista" />
-                        )}
-                        {session.status === "review" && <Icon name="code" size={12} />}
-                      </button>
-                      <button
-                        type="button"
-                        className="rw-session-row-action"
-                        aria-label={`Arquivar ${session.title}`}
-                        title="Arquivar sessão"
-                        disabled={workspace.archivingId === session.id}
-                        onClick={() => void workspace.archiveSession(session.id)}
-                      >
-                        <Icon name="archive" size={12} />
-                      </button>
-                    </div>
-                  ))}
-                  {sessions.length === 0 && (
-                    <p className="rw-project-empty">
-                      {search ? "Nenhuma correspondência" : "Sem sessões"}
-                    </p>
-                  )}
-                  {(!workspace.server || workspace.projects.length > 0) && (
-                    <button
-                      type="button"
-                      className="rw-project-new"
-                      onClick={() => newSession(project.id)}
-                    >
-                      <Icon name="plus" size={12} />
-                      Nova sessão neste projeto
-                    </button>
-                  )}
-                </div>
-              </details>
-            );
-          })}
+          {(!workspace.server || workspace.projects.length > 0) && (
+            <SessionList
+              sessions={filtered}
+              projectName={(id) => workspace.projects.find((p) => p.id === id)?.name ?? ""}
+              selectedId={view === "session" ? (selected?.id ?? null) : null}
+              unseen={attention.unseen}
+              archivingId={workspace.archivingId}
+              emptyLabel={search ? "Nenhuma correspondência" : "Nenhuma sessão ainda"}
+              onOpen={openSession}
+              onArchive={(id) => void workspace.archiveSession(id)}
+            />
+          )}
           {!workspace.data.isLoading && workspace.server && workspace.projects.length === 0 && (
             <div className="rw-project-empty-state">
               <p className="rw-inline-state">Nenhum projeto ainda.</p>
@@ -1008,10 +959,27 @@ export default function RemoteWorkspace({
                   </Button>
                 )}
               </section>
+              {workspace.server && (
+                <section>
+                  <h3>
+                    <Icon name="grid" size={14} />
+                    Conectores
+                    <span>{mcp.data ? `${mcpReady.length} conectados` : "—"}</span>
+                  </h3>
+                  <button
+                    type="button"
+                    className="rw-text-button"
+                    onClick={() => openManagement("settings", "mcp")}
+                  >
+                    {mcpReady.map((item) => MCP_LABELS[item.id]).join(", ") || "Configurar MCP"}
+                    <Icon name="chevron" size={12} />
+                  </button>
+                </section>
+              )}
               <section>
                 <h3>
                   <Icon name="code" size={14} />
-                  Revisão<span>{selected?.changes.length ?? "—"}</span>
+                  Alterações<span>{selected?.changes.length ?? "—"}</span>
                 </h3>
                 {selected?.changes.length ? (
                   <>
@@ -1044,7 +1012,7 @@ export default function RemoteWorkspace({
               <section>
                 <h3>
                   <Icon name="terminal" size={14} />
-                  Em segundo plano<span>{active.length}</span>
+                  Tarefas em segundo plano<span>{active.length}</span>
                 </h3>
                 {active.length ? (
                   active.map((session) => (
@@ -1062,16 +1030,6 @@ export default function RemoteWorkspace({
                   <p className="rw-section-note">Nenhuma sessão em execução.</p>
                 )}
               </section>
-              <div className="rw-inspector-footnote">
-                <span className="rw-footnote-icon">
-                  <Icon name="code" size={15} />
-                </span>
-                <p>
-                  Um projeto. Uma sessão.
-                  <br />
-                  <strong>Todo o contexto, junto.</strong>
-                </p>
-              </div>
             </aside>
           )}
         </div>

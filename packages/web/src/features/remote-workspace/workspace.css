@@ -89,13 +89,6 @@
 .rw-brand strong { font-size: 18px; letter-spacing: -.7px; font-weight: 650; }
 .rw-brand strong > span { font-size: 12px; font-weight: 400; letter-spacing: -.2px; margin-left: 6px; color: var(--rw-muted); }
 .rw-prototype-label { margin-left: auto; color: var(--rw-muted); border: 1px solid var(--rw-border); font-size: 10px; letter-spacing: .7px; padding: 2px 4px; border-radius: 3px; }
-.rw-workspace-switch { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 8px; border: 1px solid var(--rw-border); border-radius: 7px; background: var(--rw-field); text-align: left; }
-.rw-workspace-avatar { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; background: var(--rw-accent-soft); color: var(--rw-accent); font-size: 11px; font-weight: 600; }
-.rw-workspace-switch > span:nth-child(2) { flex: 1; min-width: 0; }
-.rw-workspace-switch strong, .rw-workspace-switch small { display: block; }
-.rw-workspace-switch strong { font-size: 11px; font-weight: 550; }
-.rw-workspace-switch small { font-size: 10px; color: var(--rw-muted); margin-top: 1px; }
-.rw-workspace-switch > svg { color: var(--rw-muted); }
 .rw-new-session { display: flex; align-items: center; gap: 8px; width: 100%; margin: 18px 0 13px; padding: 9px 10px; border-radius: 6px; background: var(--rw-raised); color: var(--rw-text); text-align: left; font-size: 12px; }
 .rw-new-session > span { margin-left: auto; color: var(--rw-muted); }
 .rw-new-session:hover { background: var(--rw-hover); }
@@ -111,28 +104,15 @@
 .rw-project-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 7px; color: var(--rw-muted); font-size: 10px; letter-spacing: .7px; }
 .rw-project-heading .rw-icon-button { width: 23px; height: 23px; }
 .rw-project-tree { flex: 1; min-height: 0; overflow-y: auto; padding: 5px 0 15px; }
-.rw-project-tree details { margin-bottom: 15px; }
-.rw-project-tree summary { display: flex; align-items: center; gap: 7px; list-style: none; cursor: pointer; padding: 6px 7px; color: var(--rw-secondary); font-size: 11px; }
-.rw-project-tree summary::-webkit-details-marker { display: none; }
-.rw-project-tree details[open] summary > svg:first-child { transform: rotate(90deg); }
-.rw-project-tree summary > span { flex: 1; }
-.rw-project-tree summary > small { color: var(--rw-muted); font-size: 10px; }
-.rw-project-sessions { margin-top: 2px; }
 .rw-session-row { display: flex; align-items: center; border-radius: 5px; }
 .rw-session-row:hover, .rw-session-row.selected { background: var(--rw-raised); }
 .rw-session-row.selected { box-shadow: inset 2px 0 var(--rw-accent); }
 .rw-session-row-main { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 33px; padding: 7px 6px 7px 23px; text-align: left; color: var(--rw-secondary); font-size: 11px; }
 .rw-session-row:hover .rw-session-row-main, .rw-session-row.selected .rw-session-row-main { color: var(--rw-text); }
-.rw-session-row-main > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .rw-session-row-action { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-right: 4px; flex: none; border-radius: 4px; color: var(--rw-muted); opacity: 0; }
 .rw-session-row:hover .rw-session-row-action, .rw-session-row:focus-within .rw-session-row-action { opacity: 1; }
 .rw-session-row-action:hover { background: var(--rw-hover); color: var(--rw-text); }
 @media (hover: none) { .rw-session-row-action { opacity: 1; } }
-.rw-project-sessions > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 33px; padding: 7px 9px 7px 23px; border-radius: 5px; text-align: left; color: var(--rw-secondary); font-size: 11px; }
-.rw-project-sessions > button > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-.rw-project-sessions > button:hover, .rw-project-sessions > button.selected { background: var(--rw-raised); color: var(--rw-text); }
-.rw-project-sessions > button.selected { box-shadow: inset 2px 0 var(--rw-accent); }
-.rw-project-sessions .rw-project-new { color: var(--rw-muted); font-size: 10px; padding-block: 5px; }
 .rw-project-empty { padding: 7px 23px; font-size: 10px; color: var(--rw-muted); }
 .rw-sidebar-footer { padding: 10px 0 13px; border-top: 1px solid var(--rw-border); }
 .rw-source-status { display: flex; align-items: center; gap: 7px; padding: 4px 10px 0; color: var(--rw-muted); font-size: 10px; }
@@ -415,9 +395,6 @@
 .rw-text-button { display: inline-flex; align-items: center; gap: 7px; margin-top: 13px; color: var(--rw-accent); font-size: 10px; }
 .rw-section-note { color: var(--rw-muted); font-size: 10px; line-height: 1.7; }
 .rw-background-session { display: flex; align-items: center; gap: 7px; max-width: 100%; padding: 5px 0; color: var(--rw-secondary); text-align: left; font-size: 10px; }
-.rw-inspector-footnote { display: flex; align-items: center; gap: 9px; margin-top: auto; padding: 25px 0; color: var(--rw-muted); font-size: 10px; line-height: 1.8; }
-.rw-inspector-footnote strong { color: var(--rw-secondary); font-weight: 400; }
-.rw-footnote-icon { color: var(--rw-accent); }
 .rw-view-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 23px; }
 .rw-view-heading h1 { margin: 10px 0; font-size: 26px; font-weight: 500; letter-spacing: -.8px; }
 .rw-view-heading h2 { margin: 0 0 7px; font-size: 16px; font-weight: 500; letter-spacing: -.3px; }
@@ -517,7 +494,6 @@
 .rw-setting-toggle input { accent-color: var(--rw-accent); width: 15px; height: 15px; }
 .rw-settings-footer p { font-size: 10px; color: var(--rw-muted); margin-bottom: 14px; }
 .rw-settings-footer a { display: inline-flex; align-items: center; gap: 6px; color: var(--rw-accent); font-size: 11px; }
-.rw-compact .rw-project-sessions > button { min-height: 27px; padding-block: 5px; }
 .rw-compact .rw-project-tree details { margin-bottom: 8px; }
 .rw-mobile-only, .rw-backdrop, .rw-context-backdrop { display: none; }
 
@@ -822,5 +798,5 @@
 }
 @media (pointer: coarse) {
   .rw-root .rw-icon-button, .rw-dialog .rw-icon-button, .rw-send { min-width: 44px; min-height: 44px; }
-  .rw-nav-item, .rw-project-sessions > button, .rw-tabs button, .rw-approval-actions button, .rw-rewind-confirm button, .rw-artifact-download { min-height: 44px; }
+  .rw-nav-item, .rw-session-row-main, .rw-tabs button, .rw-approval-actions button, .rw-rewind-confirm button, .rw-artifact-download { min-height: 44px; }
 }
