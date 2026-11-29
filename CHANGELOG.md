@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Servidor OpenCode compartilhado por worktree
+
+- Os turnos de uma mesma worktree reaproveitam um único `opencode serve` (chave: worktree, binário
+  e ambiente); o último turno arma um TTL ocioso (`VIBE_OPENCODE_SERVE_IDLE_MS`, padrão 120 s) e
+  um servidor que morreu é recriado no turno seguinte.
+- Perguntas e permissões de sessões de outros turnos no mesmo servidor são ignoradas; só valem as
+  da sessão do turno e de seus subagentes.
+- Rollback: `VIBE_OPENCODE_SERVE_POOL=off` volta a um servidor por turno.
+
 ### Excluir projetos e fim da demonstração
 
 - Configurações → Projetos exclui agrupamentos (repositórios e sessões ficam) e repositórios

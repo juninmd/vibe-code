@@ -41,11 +41,27 @@ describe("ServeEventMapper", () => {
       properties: { sessionID: "ses_child", part: { id: "x", type: "step-start" } },
     };
     expect(mapper.map(other)).toEqual([]);
+    mapper.map({
+      type: "session.created",
+      properties: { sessionID: "ses_child", info: { id: "ses_child", parentID: SID } },
+    });
     const ask = {
       type: "permission.asked",
       properties: { id: "per_1", sessionID: "ses_child", permission: "edit", patterns: ["a"] },
     };
     expect(mapper.map(ask)).toEqual([{ kind: "permission", request: ask.properties as never }]);
+  });
+
+  it("ignores asks from sessions of other turns sharing the server", () => {
+    const mapper = new ServeEventMapper(SID);
+    const foreign = { id: "per_9", sessionID: "ses_other", permission: "edit", patterns: [] };
+    expect(mapper.map({ type: "permission.asked", properties: foreign })).toEqual([]);
+    expect(
+      mapper.map({
+        type: "question.asked",
+        properties: { id: "q9", sessionID: "ses_other", questions: [{ question: "?" }] },
+      })
+    ).toEqual([]);
   });
 
   it("logs each retry once and turns an operator action into an error instead of retrying forever", () => {

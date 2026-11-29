@@ -152,12 +152,26 @@ export class ServeEventMapper {
   /** The model the assistant answered with; the context limit is looked up by it. */
   private model: StepUsage["model"];
 
-  constructor(private readonly sessionID: string) {}
+  /** This turn's session and the subagent sessions it spawned; a shared server carries other turns' too. */
+  private family: Set<string>;
+
+  constructor(private readonly sessionID: string) {
+    this.family = new Set([sessionID]);
+  }
 
   map(event: ServeEvent): MappedEvent[] {
     const props = event.properties ?? {};
     const own = props.sessionID === this.sessionID;
+    const asker = typeof props.sessionID === "string" ? props.sessionID : "";
+    // Asks from another turn's session are that turn's to answer; empty ids stay ours (older servers).
+    const ours = !asker || this.family.has(asker);
     switch (event.type) {
+      case "session.created": {
+        const info = props.info as { id?: unknown; parentID?: unknown } | undefined;
+        if (typeof info?.id === "string" && typeof info.parentID === "string")
+          if (this.family.has(info.parentID)) this.family.add(info.id);
+        return [];
+      }
       case "message.updated":
         if (own) this.learnModel(props.info as Record<string, unknown> | undefined);
         return [];
@@ -170,9 +184,9 @@ export class ServeEventMapper {
           : [];
       case "permission.asked":
         // Subagent sessions ask too; the run must answer them or it stalls.
-        return [{ kind: "permission", request: props as unknown as PermissionAsk }];
+        return ours ? [{ kind: "permission", request: props as unknown as PermissionAsk }] : [];
       case "question.asked":
-        return [{ kind: "question", request: this.question(props) }];
+        return ours ? [{ kind: "question", request: this.question(props) }] : [];
       case "session.status":
         return own ? this.status(props.status as Record<string, unknown> | undefined) : [];
       case "session.idle":

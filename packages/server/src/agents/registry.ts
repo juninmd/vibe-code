@@ -14,8 +14,16 @@ import { KimiEngine } from "./engines/kimi";
 import { KiroCliEngine } from "./engines/kiro-cli";
 import { OpenClawEngine } from "./engines/openclaw";
 import { OpenCodeEngine } from "./engines/opencode";
-import type { ServeStarter } from "./engines/opencode-serve/process";
+import { createServePool } from "./engines/opencode-serve/pool";
+import { type ServeStarter, startOpencodeServe } from "./engines/opencode-serve/process";
 import { PiEngine } from "./engines/pi";
+
+/** One server per worktree across turns; `VIBE_OPENCODE_SERVE_POOL=off` goes back to one per turn. */
+function pooledStart(start: ServeStarter | undefined): ServeStarter | undefined {
+  if (process.env.VIBE_OPENCODE_SERVE_POOL === "off") return start;
+  const idle = Number(process.env.VIBE_OPENCODE_SERVE_IDLE_MS);
+  return createServePool(start ?? startOpencodeServe, idle > 0 ? idle : undefined).start;
+}
 
 export class EngineRegistry {
   private engines: Map<string, AgentEngine> = new Map();
@@ -28,7 +36,7 @@ export class EngineRegistry {
     if (options.seedDefaults === false) return;
     this.register(new ClaudeCodeEngine());
     this.register(new AiderEngine());
-    this.register(new OpenCodeEngine(undefined, options.opencodeServeStart));
+    this.register(new OpenCodeEngine(undefined, pooledStart(options.opencodeServeStart)));
     this.register(new GeminiEngine());
     this.register(new CopilotEngine());
     this.register(new CodexEngine());
