@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import type { TaskArtifact } from "@vibe-code/shared";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { api, getApiKey } from "../../api/client";
-import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
 import { EmptyState } from "../../ui/EmptyState";
 import { Kbd } from "../../ui/Kbd";
@@ -230,17 +229,12 @@ export function Conversation({
             <span className="rw-welcome-symbol" aria-hidden="true">
               <Icon name="code" size={30} />
             </span>
-            <p className="rw-eyebrow">
-              {workspace.project ? (
-                <>
-                  NOVA SESSÃO EM <strong>{workspace.project.name.toUpperCase()}</strong> ·{" "}
-                  {workspace.branch}
-                </>
-              ) : (
-                "UM ESPAÇO PARA SUAS IDEIAS"
-              )}
-            </p>
             <h1>O que vamos construir?</h1>
+            {workspace.project && (
+              <p className="rw-welcome-target">
+                Em <strong>{workspace.project.name}</strong>, a partir de {workspace.branch}
+              </p>
+            )}
             {onOpenSettings && (
               <McpAuthNotice
                 onOpen={() => onOpenSettings("mcp")}
@@ -1215,7 +1209,7 @@ export function ChangesView({ workspace }: { workspace: Workspace }) {
       <div className="rw-view-heading">
         <div>
           <h2>
-            Revisar alterações <Badge>{changes.length}</Badge>
+            Revisar alterações <span className="rw-heading-count">{changes.length}</span>
           </h2>
           <p>Alterações disponíveis na API do servidor.</p>
         </div>
@@ -1347,7 +1341,6 @@ export function SessionOverview({
     <div className="rw-overview">
       <div className="rw-view-heading">
         <div>
-          <p className="rw-eyebrow">SEU ESPAÇO DE TRABALHO</p>
           <h1>Todas as sessões</h1>
           <p>
             {showArchived
@@ -1385,7 +1378,6 @@ export function SessionOverview({
             ))}
           </select>
         </label>
-        <Badge>{sessions.length}</Badge>
       </div>
       <div className="rw-session-table">
         <div className="rw-table-heading">
@@ -1419,7 +1411,7 @@ export function SessionOverview({
               ? [
                   <h2 key={`group-${group.key}`} className="rw-group-heading">
                     {group.label}
-                    <Badge>{group.sessions.length}</Badge>
+                    <span className="rw-heading-count">{group.sessions.length}</span>
                   </h2>,
                 ]
               : []),

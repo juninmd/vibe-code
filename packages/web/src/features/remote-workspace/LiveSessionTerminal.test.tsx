@@ -40,7 +40,7 @@ describe("LiveSessionTerminal", () => {
       />
     );
 
-    expect(screen.getByText("Ao vivo")).toBeInTheDocument();
+    expect(screen.getByText("Executando")).toBeInTheDocument();
     expect(screen.getByText("Turn started")).toBeInTheDocument();
     expect(screen.getByText("Running: bun run lint")).toBeInTheDocument();
     expect(screen.getByText("warn: minor issue")).toBeInTheDocument();

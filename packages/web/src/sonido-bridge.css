@@ -49,4 +49,24 @@ body {
   --sn-color-accent: var(--rw-accent);
   --sn-color-on-accent: var(--rw-on-accent);
   --sn-gradient: linear-gradient(135deg, var(--rw-accent), var(--rw-accent-line));
+  /* Same three body sizes as the workspace: 13 / 14 / 16px. */
+  --sn-text-xs: 0.8125rem;
+  --sn-text-sm: 0.875rem;
+  --sn-text-md: 0.875rem;
+  --sn-text-lg: 1rem;
+}
+
+/* Resolved where the workspace tokens live, so the empty-state mark follows the mint accent. */
+:where(.rw-root, .rw-login, .rw-dialog) {
+  --sn-gradient-soft: var(--rw-accent-soft);
+}
+
+/* Sonido's compact sizes draw 10px labels; the workspace floor is 13px. */
+.sn-button--xs {
+  min-height: 30px;
+  font-size: var(--sn-text-xs);
+}
+
+.sn-badge--count {
+  font-size: var(--sn-text-xs);
 }
