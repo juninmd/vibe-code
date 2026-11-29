@@ -17,7 +17,10 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 export const CREDENTIAL_KINDS = ["opencode_go"] as const;
 /** `setting:*` rows hold one account's settings (see `config/user-settings.ts`). */
-export type CredentialKind = (typeof CREDENTIAL_KINDS)[number] | `setting:${string}`;
+export type CredentialKind =
+  | (typeof CREDENTIAL_KINDS)[number]
+  | `setting:${string}`
+  | "github_oauth";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_BYTES = 12;

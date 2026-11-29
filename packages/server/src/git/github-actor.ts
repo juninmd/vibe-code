@@ -6,6 +6,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { accountStillAllowed, allowedLoginEmails } from "../accounts";
 import type { Db } from "../db";
+import { openOAuthToken } from "../security/oauth-token";
 
 export interface GitHubActor {
   /** Account whose settings and credentials apply. */
@@ -30,7 +31,9 @@ function sessionActor(db: Db, accountId: string | null | undefined): GitHubActor
        ORDER BY expires_at DESC LIMIT 1`
     )
     .get(accountId, new Date().toISOString());
-  return row ? { token: row.access_token, username: row.username } : {};
+  if (!row) return {};
+  const token = openOAuthToken(row.access_token, accountId);
+  return token ? { token, username: row.username } : {};
 }
 
 export function runAsAccount<T>(db: Db, accountId: string | null | undefined, fn: () => T): T {
@@ -53,9 +56,10 @@ export function runAsRepoOwner<T>(db: Db, repoId: string | undefined, fn: () => 
 
 export function activeSessionTokens(db: Db): string[] {
   return db.raw
-    .query<{ access_token: string }, [string]>(
-      "SELECT access_token FROM auth_sessions WHERE access_token <> '' AND expires_at > ?"
+    .query<{ access_token: string; account_id: string | null }, [string]>(
+      "SELECT access_token, account_id FROM auth_sessions WHERE access_token <> '' AND expires_at > ?"
     )
     .all(new Date().toISOString())
-    .map((row) => row.access_token);
+    .map((row) => openOAuthToken(row.access_token, row.account_id ?? "session"))
+    .filter((token) => token.length > 0);
 }

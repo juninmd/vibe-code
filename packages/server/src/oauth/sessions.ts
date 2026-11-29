@@ -3,6 +3,7 @@ import type { AuthUser } from "@vibe-code/shared";
 import type { Context } from "hono";
 import { setCookie } from "hono/cookie";
 import type { Db } from "../db";
+import { sealOAuthToken } from "../security/oauth-token";
 import { hashToken, isSecureCookie, randomToken } from "./common";
 
 export const SESSION_COOKIE = "vibe_session";
@@ -68,6 +69,7 @@ export function deleteSession(db: Db, token: string | undefined): void {
 export function startSession(db: Db, c: Context, identity: LoginIdentity): void {
   const sessionToken = randomToken();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+  const accountId = identity.accountId ?? identity.id;
   db.raw
     .prepare(
       `INSERT OR REPLACE INTO auth_sessions
@@ -80,7 +82,8 @@ export function startSession(db: Db, c: Context, identity: LoginIdentity): void 
       identity.username,
       identity.displayName,
       identity.avatarUrl,
-      identity.accessToken,
+      // Sealed with the credential key ring; the column never holds a live token in production.
+      sealOAuthToken(identity.accessToken, accountId),
       expiresAt.toISOString(),
       identity.accountId ?? null,
       identity.provider ?? null

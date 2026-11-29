@@ -21,6 +21,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # build-essential + pkg-config (C compiler/linker `cc`/`ld` for native builds, e.g. Rust/cgo agents),
 # plus the everyday CLIs agents reach for: wget, jq, make, ripgrep, python3/pip, java, ruby.
 RUN apt-get update \
+ && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends \
       git ca-certificates curl wget gnupg openssh-client tini unzip xz-utils \
       build-essential pkg-config make jq ripgrep \

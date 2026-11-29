@@ -1,15 +1,29 @@
 import { Hono } from "hono";
 import type { Orchestrator } from "../agents/orchestrator";
 import type { EngineRegistry } from "../agents/registry";
+import { getCurrentUser } from "../auth";
+import type { Db } from "../db";
+import { readAccountCredential } from "../security/account-credentials";
 import { harnessModels } from "../terminal/model-catalog";
 
-export function createEnginesRouter(registry: EngineRegistry, orchestrator: Orchestrator) {
+export function createEnginesRouter(registry: EngineRegistry, orchestrator: Orchestrator, db: Db) {
   const router = new Hono();
   router.get("/:name/harness-models", async (c) => {
-    if (!["opencode", "claude-code"].includes(c.req.param("name")))
+    const name = c.req.param("name");
+    if (!["opencode", "claude-code"].includes(name))
       return c.json({ error: "Harness não suportado." }, 400);
+    // The provider key is per account; the catalog must use the one the run will use.
+    const accountId = getCurrentUser(db, c)?.accountId;
+    let goApiKey: string | undefined;
+    if (accountId) {
+      try {
+        goApiKey = readAccountCredential(db, accountId, "opencode_go") ?? undefined;
+      } catch {
+        goApiKey = undefined;
+      }
+    }
     try {
-      return c.json({ data: await harnessModels(c.req.param("name"), registry) });
+      return c.json({ data: await harnessModels(name, registry, { goApiKey }) });
     } catch (error) {
       return c.json(
         { error: error instanceof Error ? error.message : "Catálogo indisponível." },

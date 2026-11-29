@@ -7,7 +7,7 @@ import { activeSessionTokens, runAsRepoOwner } from "./git/github-actor";
 
 config({ path: resolve(import.meta.dir, "../../../.env") });
 
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import { allowedLoginEmails, pruneDisallowedSessions } from "./accounts";
 import { AgentTemplateRegistry } from "./agents/agent-templates";
@@ -55,9 +55,14 @@ import { createConnectFlows } from "./integrations/connect-flows";
 import { createIntegrationsRouter } from "./integrations/router";
 import { LaneSyncService } from "./lanes/lane-sync";
 import { createTelegramNotifier } from "./notifications/telegram";
+import { isGitHubOAuthConfigured } from "./oauth/github";
 import { rotateAccountCredentials } from "./security/account-credentials";
 import { corsOriginFor } from "./security/cors";
+import { CONTENT_SECURITY_POLICY, PERMISSIONS_POLICY } from "./security/headers";
+import { migrateLegacyProviderKey } from "./security/legacy-settings";
 import { blockUnauthenticatedRemote, rejectUnauthenticatedSocket } from "./security/network-guard";
+import { migrateStoredOAuthTokens } from "./security/oauth-token";
+import { clientKey, FixedWindowLimiter } from "./security/rate-limit";
 import { SessionService } from "./sessions/session-service";
 import { SkillsLoader } from "./skills/loader";
 import { SkillRegistryService } from "./skills/registry";
@@ -107,6 +112,15 @@ if (isAuthEnabled() && allowedLoginEmails().size > 0) {
   const removed = pruneDisallowedSessions(db);
   if (removed > 0) console.info(`[auth] invalidated ${removed} session(s) on boot`);
 }
+// OAuth tokens at rest: seal plaintext rows and drop the duplicate identity copy.
+const sealedTokens = migrateStoredOAuthTokens(db);
+if (sealedTokens > 0) console.info(`[security] sealed ${sealedTokens} stored OAuth token(s)`);
+// With GitHub login the account session is the only token source; the legacy
+// shared token in settings has no reader and must not stay at rest.
+if (isGitHubOAuthConfigured() && db.settings.get("github_token")) {
+  db.raw.prepare("DELETE FROM settings WHERE key IN ('github_token', 'github_username')").run();
+  console.info("[security] removed the legacy plaintext GitHub token");
+}
 // With a login, provider keys are per account: shared environment keys are dropped.
 stripSharedProviderEnv();
 try {
@@ -117,6 +131,12 @@ try {
     `[credentials] encryption disabled: ${err instanceof Error ? err.message : String(err)}`
   );
 }
+// OpenCode Go key: move the legacy plaintext setting into encrypted account credentials.
+const providerMigration = migrateLegacyProviderKey(db);
+if (providerMigration.migrated > 0)
+  console.info(
+    `[security] moved the OpenCode Go key to ${providerMigration.migrated} encrypted account credential(s)`
+  );
 // Credentials saved in Settings are scrubbed from every log line and WS message.
 registerSecretSource(() =>
   [
@@ -253,6 +273,15 @@ process.once("exit", () => vscode.stopAll());
 
 const app = new Hono();
 
+// Production SPA: never load remote scripts, and keep framing/plugins closed.
+if (process.env.NODE_ENV === "production") {
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+    c.header("Permissions-Policy", PERMISSIONS_POLICY);
+  });
+}
+
 app.use(
   "*",
   cors({
@@ -260,6 +289,20 @@ app.use(
     credentials: true,
   })
 );
+
+// Login/callback routes are public: cap scripted abuse per client. `/me` stays
+// unmetered because the SPA reads it on load.
+const authLimiter = new FixedWindowLimiter(60, 5 * 60_000);
+const limitLogin: MiddlewareHandler = async (c, next) => {
+  if (!authLimiter.take(clientKey(c.req.raw.headers)))
+    return c.json(
+      { error: "too_many_requests", message: "Too many login attempts. Try again later." },
+      429
+    );
+  return next();
+};
+app.use("/api/auth/github/*", limitLogin);
+app.use("/api/auth/google/*", limitLogin);
 
 // auth routes are public (no middleware)
 const connectFlows = createConnectFlows();
@@ -360,7 +403,7 @@ api.route("/tasks", createTasksRouter(db, orchestrator, git, laneSync, artifactS
 api.route("/lanes", createLanesRouter(laneSync));
 api.route("/pr-status", createPrStatusRouter(db, providerRegistry));
 api.route("/runs", createRunsRouter(db));
-api.route("/engines", createEnginesRouter(registry, orchestrator));
+api.route("/engines", createEnginesRouter(registry, orchestrator, db));
 api.route("/workspaces", createWorkspacesRouter(db));
 api.route(
   "/settings/runner",

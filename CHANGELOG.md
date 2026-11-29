@@ -18,6 +18,13 @@
 - **PR pedido na conversa**: escrever "abra um PR" em uma sessão conversacional autoriza e publica o PR automaticamente ao fim do turno (commit, push e abertura/atualização), sem exigir um segundo clique. O botão Criar PR continua disponível e as duas chamadas são serializadas para não empurrar a mesma branch duas vezes.
 
 ### Fixed
+- **Agente isolado em pod próprio**: `VIBE_AGENT_RUNNER=k8s` com um pod por tarefa, que monta só o worktree, o repositório bare e a sessão OpenCode — nunca o banco do servidor. Role/RoleBinding restritos a pods e secrets do namespace e NetworkPolicies (só o servidor alcança `:4096`; egress limitado a DNS, internet e LiteLLM, sem cluster/LAN/metadata).
+- **Pod do servidor endurecido**: `runAsNonRoot`, `runAsUser/Group 10001`, `seccompProfile: RuntimeDefault`, `allowPrivilegeEscalation: false` e `capabilities.drop: ALL`.
+- **Tokens OAuth cifrados em repouso**: `auth_sessions.access_token` passa a ser selado com AES-256-GCM (`VIBE_CODE_CREDENTIAL_KEY`); a cópia em `account_identities` deixa de ser gravada e linhas antigas são migradas no boot.
+- **Chave OpenCode Go por conta**: a chave em texto puro de `settings` é migrada para a credencial cifrada do dono do workspace e o catálogo de modelos usa a chave da conta que fez a requisição; o token GitHub legado em `settings` é removido no boot quando OAuth está configurado.
+- **CSP e rate limit**: `Content-Security-Policy`/`Permissions-Policy` em produção e limite de 60 tentativas/5 min por IP nas rotas de login GitHub/Google.
+- **Imagem**: `apt-get upgrade` no estágio de runtime para puxar correções de segurança do Debian no build.
+- **ArgoCD**: `exec.enabled=false` (sem exec em pods pela UI); o admin segue exigindo login.
 - **CORS fechado por padrão**: o servidor não reflete mais qualquer `Origin`. Só a `VIBE_CODE_PUBLIC_URL`, origens explícitas em `VIBE_CODE_CORS_ORIGINS` e as portas locais de dev recebem `Access-Control-Allow-Origin`; um site desconhecido não lê resposta autenticada.
 - **Chave de credenciais fora do agente**: `VIBE_CODE_CREDENTIAL_KEY`/`_KEYS` não são mais herdadas pelo processo do agente, que poderia decifrar as credenciais por conta gravadas no banco.
 - **Transportes do git**: `GIT_ALLOW_PROTOCOL` fixa https/http/ssh/git/file nos comandos do servidor; URLs de repositório fornecidas pelo usuário não alcançam `ext::` (execução de comando).
