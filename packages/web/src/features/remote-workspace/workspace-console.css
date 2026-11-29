@@ -37,38 +37,38 @@
 
 /* Sidebar: denser nav, sessions grouped by day like a chat history. */
 .rw-sidebar { padding: 0 8px; width: 260px; }
-.rw-new-session { margin: 4px 0 8px; font-size: 13px; }
-.rw-nav-item { min-height: 30px; padding: 5px 10px; font-size: 13px; }
+.rw-new-session { margin: 4px 0 8px; font-size: var(--rw-text-sm); }
+.rw-nav-item { min-height: 30px; padding: 5px 10px; font-size: var(--rw-text-sm); }
 .rw-sidebar-search { margin: 10px 0 8px; }
-.rw-search input { font-size: 13px; }
-.rw-project-heading { padding: 6px 10px 0; font-size: 12px; letter-spacing: 0; }
+.rw-search input { font-size: var(--rw-text-sm); }
+.rw-project-heading { padding: 6px 10px 0; font-size: var(--rw-text-sm); letter-spacing: 0; }
 .rw-day-group + .rw-day-group { margin-top: 10px; }
-.rw-day-label { margin: 6px 10px 2px; color: var(--rw-faint); font-size: 12px; font-weight: 500; }
+.rw-day-label { margin: 6px 10px 2px; color: var(--rw-faint); font-size: var(--rw-text-sm); font-weight: 500; }
 .rw-session-row.selected { box-shadow: none; }
-.rw-session-row-main { gap: 6px; min-height: 30px; padding: 5px 4px 5px 10px; font-size: 13px; color: var(--rw-text); }
+.rw-session-row-main { gap: 6px; min-height: 30px; padding: 5px 4px 5px 10px; font-size: var(--rw-text-sm); color: var(--rw-text); }
 .rw-session-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rw-session-pr { display: inline-flex; color: var(--rw-violet); }
 .rw-session-row-action { margin-right: 2px; }
-.rw-project-empty { padding: 7px 10px; font-size: 12px; }
+.rw-project-empty { padding: 7px 10px; font-size: var(--rw-text-sm); }
 
 /* Inspector: each section is a card, like the session details panel. */
 .rw-inspector { width: 290px; padding: 0 12px 12px; background: var(--rw-sidebar); gap: 8px; }
 .rw-inspector-heading { height: 44px; }
-.rw-inspector-heading h2 { font-size: 12px; }
+.rw-inspector-heading h2 { font-size: var(--rw-text-sm); }
 .rw-inspector section { padding: 11px 12px; border: 1px solid var(--rw-border); border-radius: 10px; background: var(--rw-panel); }
-.rw-inspector h3 { margin: 0 0 10px; color: var(--rw-text); font-size: 13px; font-weight: 600; }
-.rw-inspector h3 > span { font-size: 12px; font-weight: 400; }
-.rw-inspector dl > div, .rw-inspector-files button, .rw-text-button, .rw-background-session { font-size: 12px; }
-.rw-environment { margin-bottom: 10px; padding: 8px; }
-.rw-environment strong { font-size: 12px; }
-.rw-environment > div > span { font-size: 11px; }
+.rw-inspector h3 { margin: 0 0 10px; color: var(--rw-text); font-size: var(--rw-text-sm); font-weight: 600; }
+.rw-inspector h3 > span { font-size: var(--rw-text-sm); font-weight: 400; }
+.rw-inspector dl > div, .rw-inspector-files button, .rw-text-button, .rw-background-session { font-size: var(--rw-text-sm); }
+.rw-environment { margin-bottom: 10px; }
+.rw-environment strong { font-size: var(--rw-text-sm); }
+.rw-environment > div > span { font-size: var(--rw-text-sm); }
 
 /* Composer: rounded field, chip-like selectors under it. */
 .rw-composer { border-radius: 14px; border-color: var(--rw-border-strong); }
-.rw-composer textarea { font-size: 14px; }
-.rw-composer-model select { font-size: 12px; border-radius: 6px; padding: 3px 6px; }
+.rw-composer textarea { font-size: var(--rw-text-body); }
+.rw-composer-model select { font-size: var(--rw-text-sm); border-radius: 6px; padding: 3px 6px; }
 .rw-composer-model select:hover:not(:disabled) { background: var(--rw-hover); color: var(--rw-text); }
-.rw-composer-settings { font-size: 12px; }
+.rw-composer-settings { font-size: var(--rw-text-sm); }
 
 /* Conversation text at a reading size. */
-.rw-message { font-size: 14px; }
+.rw-message { font-size: var(--rw-text-body); }

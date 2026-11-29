@@ -28,14 +28,12 @@ export function OfficeView({ workspace }: { workspace: Workspace }) {
       <canvas ref={canvasRef} aria-label="Escritório 3D com as sessões abertas" />
       {failed && <p className="rw-office-empty">WebGL indisponível neste navegador.</p>}
       <div className="rw-office-bar">
-        <span className="rw-office-chip">
+        <p className="rw-office-chip rw-office-summary">
           <strong>Escritório 3D</strong> · {open.length}{" "}
-          {open.length === 1 ? "sessão aberta" : "sessões abertas"}
-        </span>
-        <span className="rw-office-chip">
+          {open.length === 1 ? "sessão aberta" : "sessões abertas"} ·{" "}
           <span className="rw-status-dot working" />
           {working} trabalhando
-        </span>
+        </p>
         <span className="rw-office-spacer" />
         <label className="rw-office-chip">
           Ambiente

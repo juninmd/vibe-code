@@ -80,22 +80,28 @@ export function TerminalsView({
           <h2 className="rw-surface-section">Conversas em andamento</h2>
           <div className="rw-session-table">
             {conversations.map((card) => (
-              <button type="button" key={card.id} onClick={() => onOpenTerminal(card.sessionId)}>
-                <span>
-                  <strong>{card.title}</strong>
-                  <small>
-                    {card.project}
-                    {card.branch ? ` · ${card.branch}` : ""} · {card.messageCount} msgs
-                  </small>
-                </span>
-                <span className="rw-table-project">{SESSION_SOURCE_LABELS[card.source]}</span>
-                <span className="rw-state">
-                  <i
-                    className={`rw-status-dot ${card.status === "active" ? "working" : "waiting"}`}
-                  />
-                  {card.status === "active" ? "Em execução" : "Aguardando você"}
-                </span>
-              </button>
+              <div className="rw-session-table-row" key={card.id}>
+                <button
+                  type="button"
+                  className="rw-session-table-main"
+                  onClick={() => onOpenTerminal(card.sessionId)}
+                >
+                  <span>
+                    <strong>{card.title}</strong>
+                    <small>
+                      {card.project}
+                      {card.branch ? ` · ${card.branch}` : ""} · {card.messageCount} msgs
+                    </small>
+                  </span>
+                  <span className="rw-table-project">{SESSION_SOURCE_LABELS[card.source]}</span>
+                  <span className="rw-state">
+                    <i
+                      className={`rw-status-dot ${card.status === "active" ? "working" : "waiting"}`}
+                    />
+                    {card.status === "active" ? "Em execução" : "Aguardando você"}
+                  </span>
+                </button>
+              </div>
             ))}
           </div>
         </>

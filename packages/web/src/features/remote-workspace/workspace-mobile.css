@@ -1,3 +1,4 @@
+.rw-sidebar-tools { display: none; }
 /* Phone polish, loaded after workspace.css: the title keeps the top bar, tabs fit without scrolling, controls are finger-sized. */
 @media (max-width: 480px) {
   .rw-source-badge { justify-content: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; }
@@ -6,6 +7,13 @@
   .rw-tabs button > svg { display: none; }
   /* The session title needs the room; the avatar is decorative and logout stays a button. */
   .rw-topbar-user { display: none; }
+  /* Theme and logout move into the navigation drawer so the title is readable. */
+  .rw-topbar-extra { display: none; }
+  .rw-sidebar-tools { display: grid; gap: 2px; padding-top: 8px; }
+  /* Base and target branches wrap instead of running past the edge. */
+  .rw-composer-target { flex-wrap: wrap; width: 100%; min-width: 0; }
+  .rw-composer-target .rw-branch { flex: 0 1 auto; max-width: 100%; }
+  .rw-composer-target .rw-branch select { max-width: 32vw; }
 }
 @media (max-width: 767px) {
   /* The picker sits at the right of a sideways-scrolling row: anchor the popover to the right edge. */
@@ -35,7 +43,7 @@
   .rw-composer-wrap { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   .rw-composer-hint, .rw-composer-caption { display: none; }
   .rw-composer-tools { gap: 8px; }
-  .rw-settings-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 62vw; margin-right: auto; padding: 4px 10px; border: 1px solid var(--rw-border); border-radius: 999px; color: var(--rw-secondary); font-size: 12px; min-height: 32px; }
+  .rw-settings-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 62vw; margin-right: auto; padding: 4px 10px; border: 1px solid var(--rw-border); border-radius: 999px; color: var(--rw-secondary); font-size: var(--rw-text-sm); min-height: 32px; }
   .rw-settings-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rw-settings-chip[aria-expanded="true"] { border-color: var(--rw-accent-line); color: var(--rw-text); }
   .rw-composer-settings:not(.is-open) { display: none; }

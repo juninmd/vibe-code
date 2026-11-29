@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Badge } from "../../../ui/Badge";
 
 export function SurfaceHeading({
   title,
@@ -15,12 +14,13 @@ export function SurfaceHeading({
   return (
     <div className="rw-view-heading">
       <div>
-        <p className="rw-eyebrow">SUPERFÍCIES</p>
-        <h1>{title}</h1>
+        <h1>
+          {title}
+          {count !== undefined && <span className="rw-heading-count">{count}</span>}
+        </h1>
         <p>{description}</p>
       </div>
       {children}
-      {count !== undefined && <Badge>{count}</Badge>}
     </div>
   );
 }

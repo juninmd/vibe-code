@@ -414,7 +414,7 @@ export default function RemoteWorkspace({
           }
         >
           <Icon name="plus" size={16} />
-          Nova sessão<span aria-hidden="true">↗</span>
+          Nova sessão
         </button>
         {SURFACES.filter(({ page }) => page === "board").map(({ page, label, icon }) => (
           <button
@@ -527,6 +527,18 @@ export default function RemoteWorkspace({
             {workspace.data.isLoading ? "Consultando servidor…" : "Consulta ao servidor"}
             <span className="rw-version">v3</span>
           </div>
+          <div className="rw-sidebar-tools">
+            <button type="button" className="rw-nav-item" onClick={toggleTheme}>
+              <Icon name={light ? "moon" : "sun"} />
+              {light ? "Usar tema escuro" : "Usar tema claro"}
+            </button>
+            {onLogout && (
+              <button type="button" className="rw-nav-item" onClick={onLogout}>
+                <Icon name="external" />
+                Sair
+              </button>
+            )}
+          </div>
         </div>
       </aside>
 
@@ -583,7 +595,7 @@ export default function RemoteWorkspace({
           </div>
           <button
             type="button"
-            className="rw-icon-button"
+            className="rw-icon-button rw-topbar-extra"
             aria-label={light ? "Usar tema escuro" : "Usar tema claro"}
             title={light ? "Tema escuro" : "Tema claro"}
             onClick={toggleTheme}
@@ -602,7 +614,7 @@ export default function RemoteWorkspace({
           {onLogout && (
             <button
               type="button"
-              className="rw-icon-button"
+              className="rw-icon-button rw-topbar-extra"
               aria-label="Sair"
               title="Sair"
               onClick={onLogout}
@@ -904,7 +916,7 @@ export default function RemoteWorkspace({
                 <h3>
                   <Icon name="grid" size={14} />
                   Conectores
-                  <span>{mcp.data ? `${mcpReady.length} conectados` : "—"}</span>
+                  <span>{mcp.data ? `${mcpReady.length} conectados` : "Carregando"}</span>
                 </h3>
                 <button
                   type="button"

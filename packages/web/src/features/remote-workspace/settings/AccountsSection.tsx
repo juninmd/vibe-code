@@ -12,7 +12,6 @@ export function AccountsSection() {
       <ActionFeedback action={action} error={query.error} />
       <section className="rw-settings-card">
         <div className="rw-card-heading">
-          <span className="rw-resource-type">CONEXÃO DO SERVIDOR</span>
           <h2>GitHub</h2>
           <p>
             {query.data?.github.tokenSet
