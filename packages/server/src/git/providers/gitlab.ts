@@ -57,12 +57,13 @@ export class GitLabProvider implements GitProviderAdapter {
     return { username: data.username, displayName: data.name ?? undefined };
   }
 
-  async listRepos(token: string, limit = 20): Promise<RemoteRepo[]> {
+  async listRepos(token: string, limit = 20, offset = 0): Promise<RemoteRepo[]> {
     const repos: RemoteRepo[] = [];
     let page = 1;
-    const perPage = Math.min(limit, 100);
+    const wanted = offset + limit;
+    const perPage = Math.min(wanted, 100);
 
-    while (repos.length < limit) {
+    while (repos.length < wanted) {
       const res = await fetch(
         this.api(
           `/projects?membership=true&per_page=${perPage}&page=${page}&order_by=updated_at&sort=desc`
@@ -89,11 +90,11 @@ export class GitLabProvider implements GitProviderAdapter {
       if (data.length < perPage) break;
       page++;
     }
-    return repos.slice(0, limit);
+    return repos.slice(offset, wanted);
   }
 
-  async searchRepos(token: string, query: string, limit = 20): Promise<RemoteRepo[]> {
-    const perPage = Math.min(limit, 100);
+  async searchRepos(token: string, query: string, limit = 20, offset = 0): Promise<RemoteRepo[]> {
+    const perPage = Math.min(offset + limit, 100);
     const q = encodeURIComponent(query);
     const res = await fetch(
       this.api(
@@ -108,13 +109,17 @@ export class GitLabProvider implements GitProviderAdapter {
       description: string | null;
       visibility: string;
     }[];
-    return data.map((r) => ({
-      name: r.path_with_namespace,
-      url: r.web_url,
-      description: r.description ?? "",
-      isPrivate: r.visibility === "private",
-      provider: "gitlab",
-    }));
+    return data
+      .map(
+        (r): RemoteRepo => ({
+          name: r.path_with_namespace,
+          url: r.web_url,
+          description: r.description ?? "",
+          isPrivate: r.visibility === "private",
+          provider: "gitlab",
+        })
+      )
+      .slice(offset, offset + limit);
   }
 
   async createRepo(token: string, params: CreateRepoParams): Promise<RemoteRepo> {

@@ -57,6 +57,28 @@ describe("AddProjectPanel", () => {
     expect(onConnect).toHaveBeenCalled();
   });
 
+  it("loads the next page of repositories so accounts with hundreds of repos see them all", async () => {
+    const firstPage = Array.from({ length: 50 }, (_, i) => remote(`repo-${i}`));
+    const list = vi
+      .spyOn(api.repos, "listGitHub")
+      .mockResolvedValueOnce(firstPage)
+      .mockResolvedValueOnce([remote("last-one")]);
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /Mostrar mais/ }));
+    expect(await screen.findByRole("button", { name: "Ativar last-one" })).toBeTruthy();
+    expect(list).toHaveBeenLastCalledWith({ offset: 50, limit: 50 });
+    expect(screen.queryByRole("button", { name: /Mostrar mais/ })).toBeNull();
+  });
+
+  it("searches on the server and pages the results", async () => {
+    vi.spyOn(api.repos, "listGitHub").mockResolvedValue([]);
+    const search = vi.spyOn(api.repos, "searchGitHub").mockResolvedValue([remote("private-x")]);
+    setup();
+    fireEvent.change(screen.getByLabelText("Buscar no GitHub"), { target: { value: " priv " } });
+    expect(await screen.findByRole("button", { name: "Ativar private-x" })).toBeTruthy();
+    expect(search).toHaveBeenCalledWith("priv", { offset: 0, limit: 50 });
+  });
+
   it("shows why a clone failed", async () => {
     vi.spyOn(api.repos, "listGitHub").mockResolvedValue([]);
     vi.spyOn(api.repos, "create").mockResolvedValue({ id: "r2", status: "cloning" } as never);

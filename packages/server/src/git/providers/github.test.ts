@@ -70,34 +70,42 @@ describe("GitHubProvider", () => {
   });
 
   describe("searchRepos", () => {
-    it("returns search results", async () => {
-      const mockResponse = new Response(
-        JSON.stringify({
-          items: [
-            {
-              full_name: "testuser/repo",
-              html_url: "url",
-              description: "desc",
-              private: false,
-            },
-          ],
-        }),
-        {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }
+    const page = (names: string[]) =>
+      new Response(
+        JSON.stringify(
+          names.map((n) => ({ full_name: n, html_url: n, description: null, private: true }))
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } }
       );
-      spyOn(globalThis, "fetch").mockResolvedValue(mockResponse);
 
-      const repos = await provider.searchRepos("token", "query", 1);
-      expect(repos).toHaveLength(1);
+    it("pages through every repo the user can see, not just the first page", async () => {
+      const first = Array.from({ length: 100 }, (_, i) => `acme/repo-${i}`);
+      const fetchSpy = spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(page(first))
+        .mockResolvedValueOnce(page(["acme/private-tail"]));
+
+      const all = await provider.listRepos("token", 500);
+      expect(all).toHaveLength(101);
+      expect(String(fetchSpy.mock.calls[1]?.[0])).toContain("page=2");
+      // A later query reuses the cached listing instead of refetching every page.
+      const hits = await provider.searchRepos("token", "PRIVATE-tail");
+      expect(hits.map((r) => r.name)).toEqual(["acme/private-tail"]);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
 
-    it("throws on failure", async () => {
-      const mockResponse = new Response("Error", { status: 500 });
-      spyOn(globalThis, "fetch").mockResolvedValue(mockResponse);
+    it("searches only the user's repos, never all of GitHub", async () => {
+      const fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(page(["acme/site"]));
+      await provider.searchRepos("token", "site");
+      expect(String(fetchSpy.mock.calls[0]?.[0])).not.toContain("/search/");
+    });
 
+    it("throws on failure and does not cache the error", async () => {
+      const fetchSpy = spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(new Response("Error", { status: 500 }))
+        .mockResolvedValueOnce(page(["acme/site"]));
       await expect(provider.searchRepos("token", "query")).rejects.toThrow("GitHub API error: 500");
+      expect(await provider.searchRepos("token", "site")).toHaveLength(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
   });
 

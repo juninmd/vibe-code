@@ -199,6 +199,9 @@ async function request<T>(
 
 // ─── Repositories ────────────────────────────────────────────────────────────
 
+const pageQuery = ({ offset = 0, limit = 50 }: { offset?: number; limit?: number }) =>
+  `offset=${offset}&limit=${limit}`;
+
 export const api = {
   auth: {
     me: () => request<AuthStatus>("/auth/me"),
@@ -279,9 +282,10 @@ export const api = {
         body: JSON.stringify({ confirm: true }),
       }),
     refresh: (id: string) => request<{ ok: boolean }>(`/repos/${id}/refresh`, { method: "POST" }),
-    listGitHub: () => request<RemoteRepo[]>("/repos/github/list"),
-    searchGitHub: (q: string) =>
-      request<RemoteRepo[]>(`/repos/github/search?q=${encodeURIComponent(q)}`),
+    listGitHub: (page: { offset?: number; limit?: number } = {}) =>
+      request<RemoteRepo[]>(`/repos/github/list?${pageQuery(page)}`),
+    searchGitHub: (q: string, page: { offset?: number; limit?: number } = {}) =>
+      request<RemoteRepo[]>(`/repos/github/search?q=${encodeURIComponent(q)}&${pageQuery(page)}`),
     createGitHub: (data: { name: string; description: string; isPrivate: boolean }) =>
       request<RemoteRepo>("/repos/github/create", { method: "POST", body: JSON.stringify(data) }),
     listGitLab: () => request<RemoteRepo[]>("/repos/gitlab/list"),
