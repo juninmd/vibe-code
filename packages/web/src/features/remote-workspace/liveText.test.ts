@@ -53,9 +53,21 @@ describe("withLiveParts", () => {
     expect(out[1]).toMatchObject({ id: "live-p1", role: "assistant", runId: "r1" });
   });
 
-  it("shows nothing once the session stopped working", () => {
+  it("drops an unfinished part once the session stopped working", () => {
     const base = [reply("Antes")];
     expect(withLiveParts(base, parts(live("p1", "Vou")), false)).toBe(base);
+  });
+
+  it("keeps a finished reply after the session stops, until the log has it", () => {
+    const done = parts(live("p1", "Pronto, criei.", { done: true }));
+    expect(withLiveParts([reply("Antes")], done, false)).toHaveLength(2);
+    expect(withLiveParts([reply("Pronto, criei.")], done, false)).toHaveLength(1);
+  });
+
+  it("matches only the current turn, so an earlier identical reply does not hide it", () => {
+    const user: Message = { id: "u2", role: "user", text: "de novo" };
+    const done = parts(live("p1", "Pronto.", { done: true }));
+    expect(withLiveParts([reply("Pronto."), user], done, true)).toHaveLength(3);
   });
 
   it("drops a finished reply once the log carries its text, so it is not shown twice", () => {

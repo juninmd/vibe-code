@@ -157,6 +157,12 @@ export function useRemoteWorkspace() {
     subscribe(selectedId);
     return () => unsubscribe(selectedId);
   }, [selectedId, socketConnected]);
+  // A new turn starts clean: a part an aborted turn never finished must not come back.
+  const working = selected?.status === "working";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when a turn starts.
+  useEffect(() => {
+    if (working) setLiveParts(new Map());
+  }, [working]);
   const history = useQuery({
     queryKey: ["unified-prototype", "logs", selectedId],
     queryFn: async () => {
@@ -180,7 +186,7 @@ export function useRemoteWorkspace() {
     ? withLiveParts(
         messagesFromLogs(selected, history.data?.logs ?? [], history.data?.toolItems),
         liveParts,
-        selected.status === "working"
+        working
       )
     : [];
 

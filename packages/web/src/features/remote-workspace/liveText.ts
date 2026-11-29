@@ -49,16 +49,21 @@ export function withLiveParts(
   parts: ReadonlyMap<string, LivePart>,
   working: boolean
 ): Message[] {
-  if (!working || parts.size === 0) return messages;
+  if (parts.size === 0) return messages;
+  // Only the current turn's replies can hold a finished part; an earlier "Pronto." must not hide it.
+  const lastUser = messages.map((message) => message.role).lastIndexOf("user");
   const saved = messages
+    .slice(lastUser + 1)
     .filter((message) => message.role === "assistant")
     .map((message) => norm(message.text));
   const live: Message[] = [];
   for (const part of parts.values()) {
     const text = norm(part.text);
     if (!text) continue;
-    // Reasoning is never persisted, so it goes once the answer after it starts or finishes.
-    if (part.kind === "reasoning" && part.done) continue;
+    // Reasoning is never persisted, so it goes when it ends or the session stops working.
+    if (part.kind === "reasoning" && (part.done || !working)) continue;
+    // Once idle, an unfinished part belongs to an aborted turn; a finished one waits for the log.
+    if (!working && !part.done) continue;
     // A partial cannot be in the log yet, and a short one would match any earlier reply.
     if (part.kind === "text" && part.done && saved.some((entry) => entry.includes(text))) continue;
     live.push({
