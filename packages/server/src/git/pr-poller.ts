@@ -1,5 +1,6 @@
 import type { Db } from "../db";
 import type { BroadcastHub } from "../ws/broadcast";
+import { runAsRepoOwner } from "./github-actor";
 import type { ProviderRegistry } from "./providers/registry";
 
 const POLL_INTERVAL_MS = 60_000; // 1 minute
@@ -33,7 +34,8 @@ export class PrPoller {
     for (const task of tasks) {
       try {
         if (!task.prUrl) continue;
-        const merged = await this.checkMerged(task.prUrl);
+        const prUrl = task.prUrl;
+        const merged = await runAsRepoOwner(this.db, task.repoId, () => this.checkMerged(prUrl));
         if (merged) {
           const updated = this.db.tasks.update(task.id, { status: "done" });
           if (updated) {

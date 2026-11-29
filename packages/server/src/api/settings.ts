@@ -3,11 +3,14 @@ import { z } from "zod";
 import { checkLiteLLMHealth, getLiteLLMBaseUrl, listLiteLLMModels } from "../agents/litellm-client";
 import { readOpenCodeProviderSettings } from "../agents/opencode-providers";
 import type { Orchestrator } from "../agents/orchestrator";
+import { isPerUserMode } from "../config/user-settings";
 import type { Db } from "../db";
+import { resolveGitHubToken } from "../git/github-credentials";
 import type { ProviderRegistry } from "../git/providers/registry";
 import { storeGitLabPersonalToken } from "../integrations/gitlab-oauth";
 import { githubMcpServer, readUserMcpServers } from "../mcp/default-servers";
 import { resolveTelegramConfig } from "../notifications/telegram";
+import { isGitHubOAuthConfigured } from "../oauth/github";
 import type { SkillsLoader } from "../skills/loader";
 
 function maskToken(token: string | null | undefined): string {
@@ -73,7 +76,7 @@ export function createSettingsRouter(
 
   // GET /api/settings — return current settings (tokens masked)
   app.get("/", (c) => {
-    const ghToken = db.settings.get("github_token") || process.env.GITHUB_TOKEN || "";
+    const ghToken = resolveGitHubToken(db) ?? "";
     const glToken = db.settings.get("gitlab_token");
     const glBaseUrl = db.settings.get("gitlab_base_url") || "https://gitlab.com";
     const theme = db.settings.get("theme") || "dark";
@@ -91,7 +94,7 @@ export function createSettingsRouter(
     const telegram = resolveTelegramConfig(db);
 
     const mcpServers = readUserMcpServers(db.settings);
-    const ghMcpToken = db.settings.get("github_token") || process.env.GITHUB_TOKEN;
+    const ghMcpToken = resolveGitHubToken(db);
     if (!mcpServers.github && ghMcpToken) mcpServers.github = githubMcpServer(ghMcpToken);
 
     return c.json({
@@ -148,6 +151,18 @@ export function createSettingsRouter(
     const parsed = updateSettingsSchema.safeParse(body);
     if (!parsed.success) {
       return c.json({ error: "validation", message: parsed.error.message }, 400);
+    }
+    if (isPerUserMode()) {
+      const infra = ["maxAgents", "skillsPath", "autoSweep", "exposeWorktreePath"].filter(
+        (field) => (parsed.data as Record<string, unknown>)[field] !== undefined
+      );
+      if (infra.length > 0) {
+        const message = `Set by the deployment: ${infra.join(", ")}`;
+        return c.json({ error: "managed_by_deployment", message }, 400);
+      }
+    }
+    if (parsed.data.githubToken && isGitHubOAuthConfigured()) {
+      return c.json({ error: "managed_by_login", message: "GitHub access comes from login" }, 400);
     }
     if (parsed.data.githubToken !== undefined) {
       db.settings.set("github_token", parsed.data.githubToken);

@@ -22,6 +22,8 @@ const SERVER_ONLY = new Set([
   "VIBE_CODE_ENCRYPTION_KEY",
 ]);
 
+const SHARED_GITHUB = new Set(["GITHUB_TOKEN", "GH_TOKEN", "GIT_TOKEN"]);
+
 const SECRET_NAME = /(^|_)(SECRET|PASSWORD|PASSWD|MASTER_KEY|PRIVATE_KEY|SESSION_KEY)(_|$)/i;
 
 /** Extra names to strip, comma separated (VIBE_CODE_AGENT_ENV_DENY). */
@@ -46,8 +48,11 @@ export function agentProcessEnv(
   base: Record<string, string | undefined> = process.env
 ): Record<string, string> {
   const env: Record<string, string> = {};
+  // With GitHub login, only the account in scope provides a token: never inherit the server's.
+  const perUser = Boolean(base.GITHUB_OAUTH_CLIENT_ID && base.GITHUB_OAUTH_CLIENT_SECRET);
   for (const [name, value] of Object.entries(base)) {
     if (value === undefined || isServerOnlyEnv(name, base)) continue;
+    if (perUser && SHARED_GITHUB.has(name)) continue;
     env[name] = value;
   }
   return { ...env, ...hookGuardEnv(base) };

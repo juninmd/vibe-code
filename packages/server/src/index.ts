@@ -2,6 +2,8 @@ import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { config } from "dotenv";
+import { allAccountSecrets, stripSharedProviderEnv } from "./config/user-settings";
+import { activeSessionTokens, runAsRepoOwner } from "./git/github-actor";
 
 config({ path: resolve(import.meta.dir, "../../../.env") });
 
@@ -103,6 +105,8 @@ if (isAuthEnabled() && allowedLoginEmails().size > 0) {
   const removed = pruneDisallowedSessions(db);
   if (removed > 0) console.info(`[auth] invalidated ${removed} session(s) on boot`);
 }
+// With a login, provider keys are per account: shared environment keys are dropped.
+stripSharedProviderEnv();
 try {
   const rotated = rotateAccountCredentials(db);
   if (rotated > 0) console.info(`[credentials] re-encrypted ${rotated} credential(s)`);
@@ -127,6 +131,8 @@ registerSecretSource(() =>
   ]
     .map((key) => db.settings.get(key))
     .concat(customProviderSecrets(db.settings).map((secret) => secret ?? null))
+    .concat(activeSessionTokens(db))
+    .concat(allAccountSecrets(db))
 );
 const git = new GitService(DATA_DIR);
 const providerRegistry = new ProviderRegistry(db);
@@ -190,14 +196,16 @@ if (process.env.VIBE_CODE_PR_AUTOMATION !== "false") {
   new PrAutomation({
     listReviewTasks: () => db.tasks.list().filter((t) => t.status === "review" && t.prUrl),
     getRepoUrl: (t) => db.repos.getById(t.repoId)?.url ?? t.prUrl,
-    getToken: (url) => providerRegistry.resolve(url)?.token ?? null,
+    getToken: (url, task) =>
+      runAsRepoOwner(db, task.repoId, () => providerRegistry.resolve(url)?.token ?? null),
     isRunning: (id) => orchestrator.getActiveRunEngines().has(id),
     relaunch: async (task, prompt) => {
       const updated = db.tasks.update(task.id, { status: "in_progress" });
       if (updated) hub.broadcastAll({ type: "task_updated", task: updated });
       await orchestrator.launch(updated ?? task, undefined, undefined, prompt);
     },
-    notify: (msg) => telegram.send(msg).catch(() => {}),
+    notify: (msg, task) =>
+      runAsRepoOwner(db, task.repoId, () => telegram.send(msg).catch(() => {})),
   }).start();
 }
 

@@ -15,7 +15,9 @@ import {
   normalizeEmail,
   resolveAccountForIdentity,
 } from "./accounts";
+import { isPerUserMode } from "./config/user-settings";
 import type { Db } from "./db";
+import { runAsAccount } from "./git/github-actor";
 import type { ConnectFlows } from "./integrations/connect-flows";
 import { finishGitLabConnect } from "./integrations/gitlab-oauth";
 import {
@@ -67,8 +69,14 @@ export function isEmailLoginEnabled(): boolean {
   return allowedLoginEmails().size > 0;
 }
 
+/** The operator key, unless `VIBE_CODE_API_KEY_ENABLED=false` turned that login off. */
+function operatorKey(): string | undefined {
+  if (process.env.VIBE_CODE_API_KEY_ENABLED === "false") return undefined;
+  return process.env.VIBE_CODE_API_KEY || undefined;
+}
+
 export function checkApiKey(c: Context): boolean {
-  const key = process.env.VIBE_CODE_API_KEY;
+  const key = operatorKey();
   if (!key) return false;
   const header = c.req.header("authorization") ?? "";
   const query = new URL(c.req.url).searchParams.get("api_key") ?? "";
@@ -92,7 +100,7 @@ export function getCurrentUser(db: Db, c: Context): AuthUser | null {
 export function isRequestAuthenticated(db: Db, req: Request): boolean {
   if (!isAuthEnabled()) return true;
 
-  const key = process.env.VIBE_CODE_API_KEY;
+  const key = operatorKey();
   if (key) {
     const header = req.headers.get("authorization") ?? "";
     const query = new URL(req.url).searchParams.get("api_key") ?? "";
@@ -128,7 +136,7 @@ export function authStatus(db: Db, c: Context): AuthStatus {
     methods: {
       github: isGitHubOAuthConfigured(),
       google: isGoogleOAuthConfigured(),
-      apiKey: Boolean(process.env.VIBE_CODE_API_KEY),
+      apiKey: Boolean(operatorKey()),
     },
   };
 }
@@ -165,15 +173,8 @@ export function authMiddleware(db: Db): MiddlewareHandler {
       return c.json({ error: "not_allowed", message: "This account is no longer allowed" }, 403);
     }
 
-    // A Google session carries no GitHub token: keep the one connected for the agents.
-    // Reads are ~150x cheaper than a SQLite write; only write when the active user changed.
-    if (row.access_token) {
-      if (db.settings.get("github_token") !== row.access_token)
-        db.settings.set("github_token", row.access_token);
-      if (db.settings.get("github_username") !== row.username)
-        db.settings.set("github_username", row.username);
-    }
-    await next();
+    // Each request acts only as its own account.
+    return runAsAccount(db, row.account_id, next);
   };
 }
 
@@ -283,11 +284,8 @@ export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
 
       const accessToken = await exchangeCodeForToken(c, code);
       const ghUser = await fetchGitHubUser(accessToken);
-      if (connect) {
-        db.settings.set("github_token", accessToken);
-        db.settings.set("github_username", ghUser.login);
-        return c.redirect("/?connected=github");
-      }
+      // A "connect" token has no owning session; only the login provides GitHub access.
+      if (connect) return c.redirect("/?connect_error=github");
 
       const email = isEmailLoginEnabled() ? await fetchVerifiedGitHubEmail(accessToken) : null;
       if (!isGitHubIdentityAllowed(ghUser, email)) return loginError(c, "not_allowed");
@@ -318,8 +316,6 @@ export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
         subject: String(ghUser.id),
         accountId: account.id,
       });
-      db.settings.set("github_token", accessToken);
-      db.settings.set("github_username", ghUser.login);
       return c.redirect("/");
     } catch (err) {
       if (err instanceof IdentityOwnedByAnotherAccountError) {
@@ -389,7 +385,13 @@ export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
     }
   });
 
-  app.get("/gitlab/callback", (c: Context) => finishGitLabConnect(db, c, connectFlows));
+  // Public route: the connected token is saved for the account behind the session cookie.
+  app.get("/gitlab/callback", (c: Context) => {
+    const accountId = getSession(db, getCookie(c, SESSION_COOKIE))?.account_id;
+    // Refuse before exchanging the code: there would be nowhere to keep the token.
+    if (isPerUserMode() && !accountId) return c.redirect("/?connect_error=gitlab");
+    return runAsAccount(db, accountId, () => finishGitLabConnect(db, c, connectFlows));
+  });
 
   app.get("/identities", (c: Context) => {
     const row = getSession(db, getCookie(c, SESSION_COOKIE));

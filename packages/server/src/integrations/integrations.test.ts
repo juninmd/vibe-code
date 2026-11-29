@@ -158,7 +158,7 @@ describe("GitLab connection", () => {
 });
 
 describe("GitHub connect flow", () => {
-  it("stores the token for the agents without creating a login session", async () => {
+  it("keeps no shared token and creates no login session", async () => {
     process.env.GITHUB_OAUTH_CLIENT_ID = "id";
     process.env.GITHUB_OAUTH_CLIENT_SECRET = "secret";
     const db = createDb(":memory:");
@@ -178,9 +178,9 @@ describe("GitHub connect flow", () => {
       const res = await createAuthRouter(db, flows).request(
         `http://h/github/callback?code=c&state=${state}`
       );
-      expect(res.headers.get("location")).toBe("/?connected=github");
+      expect(res.headers.get("location")).toBe("/?connect_error=github");
       expect(res.headers.getSetCookie().some((c) => c.startsWith("vibe_session="))).toBe(false);
-      expect(db.settings.get("github_token")).toBe("gho_connect");
+      expect(db.settings.get("github_token")).toBeFalsy();
     } finally {
       globalThis.fetch = realFetch;
     }

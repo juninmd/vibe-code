@@ -114,6 +114,7 @@ POST /api/tasks/{id}/launch
 | `VIBE_ANTIGRAVITY_SESSIONS_DIR` | `~/.antigravity/sessions`, `~/.antigravity/cli/sessions`, `~/.config/antigravity/sessions` |
 | `VIBE_SESSION_ACTIVE_WINDOW_MS` | `900000` (15 min — newer than this ⇒ `active`) |
 | `VIBE_SESSION_IDLE_WINDOW_MS` | `86400000` (24 h — older than this ⇒ `done`) |
+| `VIBE_CODE_API_KEY_ENABLED` | on — `false` refuses the operator key (auth stays on) |
 | `GOOGLE_OAUTH_CLIENT_ID` / `_SECRET` | unset — Google login also needs `GOOGLE_ALLOWED_EMAILS` or `GOOGLE_ALLOWED_DOMAINS` |
 | `GITLAB_OAUTH_CLIENT_ID` / `_SECRET` | unset — GitLab OAuth2 for the GitLab MCP (or set in Settings → MCP) |
 | `VIBE_VSCODE_BIN` | `code-server` on PATH — VS Code in the browser at `/vscode/<taskId>/` |

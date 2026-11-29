@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Db } from "../db";
+import { resolveGitHubToken } from "../git/github-credentials";
 import { GitHubPluginCatalog } from "../skills/github-catalog";
 import type { SkillsLoader } from "../skills/loader";
 import type { SkillRegistryService } from "../skills/registry";
@@ -14,7 +15,7 @@ export function createSkillsRouter(
   let catalogToken: string | undefined;
   let catalogService: GitHubPluginCatalog | undefined;
   const github = () => {
-    const token = db.settings.get("github_token") || process.env.GITHUB_TOKEN;
+    const token = resolveGitHubToken(db);
     if (!catalogService || token !== catalogToken) {
       catalogToken = token;
       catalogService = new GitHubPluginCatalog(token);

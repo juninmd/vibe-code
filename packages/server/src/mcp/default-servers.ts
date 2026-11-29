@@ -5,8 +5,10 @@
  * docs), which need no sign-in. A server with the same name in the user's
  * `mcp_servers` map wins; `mcp_default_<id>_enabled=false` turns one off.
  */
+
 import { join, resolve } from "node:path";
 import type { McpConnection } from "@vibe-code/shared";
+import { currentGitHubActor } from "../git/github-actor";
 import { resolveGitHubToken } from "../git/github-credentials";
 import { freshGitLabToken, gitlabBaseUrl, gitlabOAuthClient } from "../integrations/gitlab-oauth";
 
@@ -131,7 +133,7 @@ export function mcpConnectionStatus(
       enabled: isDefaultMcpEnabled(settings, "github"),
       connected: Boolean(githubToken),
       method: githubToken ? (githubToken.startsWith("gho_") ? "oauth" : "token") : null,
-      account: settings.get("github_username") || undefined,
+      account: currentGitHubActor().username || settings.get("github_username") || undefined,
       oauthAvailable: githubOAuth,
       overridden: Boolean(user.github),
     },

@@ -2,8 +2,11 @@
  * Conflict Resolver — detects PRs with merge conflicts and creates continuation tasks
  * to resolve them automatically using the same engine/model as the original task.
  */
+
 import type { Task } from "@vibe-code/shared";
 import type { Db } from "../db";
+import { runAsRepoOwner } from "../git/github-actor";
+import { resolveGitHubToken } from "../git/github-credentials";
 import { createTelegramNotifier } from "../notifications/telegram";
 import type { Orchestrator } from "./orchestrator";
 
@@ -33,20 +36,16 @@ export class ConflictResolver {
 
     if (candidates.length === 0) return;
 
-    const token = this.db.settings.get("github_token") || process.env.GITHUB_TOKEN;
-    if (!token) {
-      console.warn("[conflict-resolver] No GitHub token — skipping PR conflict check");
-      return;
-    }
-
     for (const task of candidates) {
       try {
         const prUrl = task.prUrl;
         if (!prUrl) continue;
+        const token = runAsRepoOwner(this.db, task.repoId, () => resolveGitHubToken(this.db));
+        if (!token) continue;
         const conflicting = await this.isPRConflicting(prUrl, token);
         if (conflicting) {
           console.log(`[conflict-resolver] PR conflict detected for task ${task.id}: ${prUrl}`);
-          await this.createConflictResolutionTask(task);
+          await runAsRepoOwner(this.db, task.repoId, () => this.createConflictResolutionTask(task));
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);

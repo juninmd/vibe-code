@@ -95,7 +95,6 @@ describe("Google OAuth routes", () => {
 
   async function callback(email: string) {
     const db = createDb(":memory:");
-    db.settings.set("github_token", "gho_connected");
     const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (input: string) =>
       String(input).includes("oauth2.googleapis.com")
         ? Response.json({ access_token: "ya29" })
@@ -110,7 +109,7 @@ describe("Google OAuth routes", () => {
     }
   }
 
-  it("callback logs an allowed user in without touching the GitHub token", async () => {
+  it("callback logs an allowed user in and passes the middleware", async () => {
     configureGoogle();
     const { db, res } = await callback("ana@x.com");
     expect(res.headers.get("location")).toBe("/");
@@ -127,7 +126,6 @@ describe("Google OAuth routes", () => {
     expect(status.user?.provider).toBe("google");
     expect(status.user?.username).toBe("ana@x.com");
 
-    // The middleware must not overwrite the GitHub token the agents use.
     const mw = authMiddleware(db);
     let passed = false;
     const ctx = {
@@ -142,7 +140,6 @@ describe("Google OAuth routes", () => {
       passed = true;
     });
     expect(passed).toBe(true);
-    expect(db.settings.get("github_token")).toBe("gho_connected");
   });
 
   it("callback refuses an email outside the allowlist", async () => {
