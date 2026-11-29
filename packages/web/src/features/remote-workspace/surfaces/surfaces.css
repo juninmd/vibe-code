@@ -26,6 +26,8 @@
 .rw-kcard.is-needs_you { border-color: color-mix(in srgb, var(--rw-red) 55%, var(--rw-border)); background: color-mix(in srgb, var(--rw-red) 7%, var(--rw-raised)); }
 .rw-kcard.is-needs_you:first-child { box-shadow: 0 0 0 1px color-mix(in srgb, var(--rw-red) 45%, transparent), 0 8px 24px -12px color-mix(in srgb, var(--rw-red) 55%, transparent); }
 .rw-kcard-main { display: flex; flex-direction: column; gap: 7px; width: 100%; padding: 12px 12px 10px; text-align: left; border-radius: 9px 9px 0 0; }
+.rw-kcard.has-conflict { border-color: var(--rw-red); }
+.rw-conflict-badge { align-self: flex-start; margin-left: 27px; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--rw-red); color: var(--rw-red); font-size: 10px; }
 .rw-kcard-main:focus-visible { outline: 2px solid var(--rw-accent); outline-offset: -2px; }
 .rw-kcard-title { display: flex; align-items: flex-start; gap: 9px; }
 .rw-kcard-title strong { font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--rw-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }

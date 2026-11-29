@@ -79,7 +79,17 @@ export function BoardView({
             </header>
             <div className="rw-kcol-cards">
               {columns[id].map((card) => (
-                <BoardCard key={card.task.id} card={card} now={now} onOpen={(t) => onOpen(t.id)} />
+                <BoardCard
+                  key={card.task.id}
+                  card={card}
+                  now={now}
+                  onOpen={(t) => onOpen(t.id)}
+                  conflict={
+                    card.task.tags.includes("conflict-resolution") && (
+                      <span className="rw-conflict-badge is-conflict">Merge conflict</span>
+                    )
+                  }
+                />
               ))}
             </div>
           </section>

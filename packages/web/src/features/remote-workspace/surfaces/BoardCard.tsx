@@ -1,4 +1,5 @@
 import type { TaskWithRun } from "@vibe-code/shared";
+import type { ReactNode } from "react";
 import { Icon } from "../Icon";
 import { sessionTitle } from "../model";
 import { type BoardCard as Card, elapsed, prNumber } from "./board";
@@ -17,16 +18,19 @@ export function BoardCard({
   card,
   now,
   onOpen,
+  conflict,
 }: {
   card: Card;
   now: number;
   onOpen: (task: TaskWithRun) => void;
+  /** Marker for conflict-resolution sessions, so they stand out on the board. */
+  conflict?: ReactNode;
 }) {
   const { task, pr, activity } = card;
   const number = pr?.number ?? prNumber(task.prUrl);
   const title = sessionTitle(task);
   return (
-    <article className={`rw-kcard is-${card.column}`}>
+    <article className={`rw-kcard is-${card.column} ${conflict ? "has-conflict" : ""}`}>
       <button
         type="button"
         className="rw-kcard-main"
@@ -37,6 +41,7 @@ export function BoardCard({
           <EngineMark engine={task.latestRun?.engine ?? task.engine} />
           <strong>{title}</strong>
         </span>
+        {conflict}
         {task.branchName && (
           <span className="rw-kcard-branch">
             <Icon name="branch" size={12} />
