@@ -28,9 +28,14 @@ export type MappedEvent =
   | { kind: "permission"; request: PermissionAsk }
   | { kind: "question"; request: QuestionAsk }
   | { kind: "error"; message: string }
+  /** Live text or reasoning: the whole part so far (a snapshot, so a lost message self-heals). */
+  | { kind: "stream"; partId: string; partType: "text" | "reasoning"; text: string; done: boolean }
   /** The run was stopped (MessageAbortedError): an interruption, not a failure. */
   | { kind: "aborted" }
   | { kind: "idle" };
+
+/** A live part stops growing here; the finished part still lands in the log once. */
+const STREAM_TEXT_LIMIT = 64_000;
 
 const PART_LINE_TYPE: Record<string, string> = {
   "step-start": "step_start",
@@ -57,6 +62,8 @@ export class ServeEventMapper {
   private running = new Map<string, Record<string, unknown>>();
   /** OpenCode keeps working and compacts after an overflow; it only fails if it idles uncompacted. */
   private overflow: string | undefined;
+  /** Text and reasoning grow by deltas; the snapshot is rebuilt here, never trusted from a delta alone. */
+  private streams = new Map<string, string>();
 
   constructor(private readonly sessionID: string) {}
 
@@ -65,7 +72,12 @@ export class ServeEventMapper {
     const own = props.sessionID === this.sessionID;
     switch (event.type) {
       case "message.part.updated":
-        return own ? this.part(props.part as Record<string, unknown> | undefined) : [];
+        return own
+          ? this.part(
+              props.part as Record<string, unknown> | undefined,
+              typeof props.delta === "string" ? props.delta : undefined
+            )
+          : [];
       case "permission.asked":
         // Subagent sessions ask too; the run must answer them or it stalls.
         return [{ kind: "permission", request: props as unknown as PermissionAsk }];
@@ -128,8 +140,43 @@ export class ServeEventMapper {
     return [{ kind: "error", message: errorMessage(error) }];
   }
 
-  private part(part: Record<string, unknown> | undefined): MappedEvent[] {
+  private stream(part: Record<string, unknown>, delta: string | undefined): MappedEvent[] {
+    if (part.synthetic) return [];
+    const id = String(part.id ?? "");
+    if (!id) return [];
+    const time = part.time as { end?: number } | undefined;
+    // The prompt echo has no timing; it is the user's text, not the agent's.
+    if (!time) return [];
+    const done = !!time.end;
+    const full = typeof part.text === "string" ? part.text : undefined;
+    const known = this.streams.get(id) ?? "";
+    // The part carries the full text when it has it; otherwise grow the snapshot by the delta.
+    const text = full ?? known + (delta ?? "");
+    if (!done && !delta && full === undefined) return [];
+    if (done) this.streams.delete(id);
+    else this.streams.set(id, text.slice(0, STREAM_TEXT_LIMIT));
+    return [
+      {
+        kind: "stream",
+        partId: id,
+        partType: part.type === "reasoning" ? "reasoning" : "text",
+        text: text.slice(0, STREAM_TEXT_LIMIT),
+        done,
+      },
+    ];
+  }
+
+  private part(part: Record<string, unknown> | undefined, delta?: string): MappedEvent[] {
     if (!part) return [];
+    if (part.type === "reasoning") return this.stream(part, delta);
+    if (part.type === "text") {
+      const live = this.stream(part, delta);
+      return [...live, ...this.finishedPart(part)];
+    }
+    return this.finishedPart(part);
+  }
+
+  private finishedPart(part: Record<string, unknown>): MappedEvent[] {
     const lineType = PART_LINE_TYPE[String(part.type)];
     if (!lineType) return [];
     const id = String(part.id ?? "");

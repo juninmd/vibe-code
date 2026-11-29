@@ -55,6 +55,11 @@ export async function handleAgentEvent(
     onActivity?.();
   }
 
+  if (event.type === "live_text" && event.live) {
+    hub.batchLive(taskId, runId, event.live);
+    return;
+  }
+
   if (event.type === "log" && event.content) {
     const stream = (event.stream ?? "stdout") as LogStream;
     db.logs.create(runId, stream, event.content);

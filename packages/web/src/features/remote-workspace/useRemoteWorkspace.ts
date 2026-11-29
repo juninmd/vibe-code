@@ -7,7 +7,9 @@ import {
 } from "@vibe-code/shared";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
+import { useWebSocket } from "../../hooks/useWebSocket";
 import { withSupervised } from "./approvals";
+import { applyLiveText, type LivePart, withLiveParts } from "./liveText";
 import { messagesFromLogs, projectFromRepo, sessionFromTask } from "./model";
 import { useApprovals } from "./useApprovals";
 
@@ -142,6 +144,19 @@ export function useRemoteWorkspace() {
     setSendError(null);
     setActiveProjectId(id);
   };
+  // Text and reasoning stream over the socket; the poll below fills in what the stream missed.
+  const [liveParts, setLiveParts] = useState<ReadonlyMap<string, LivePart>>(new Map());
+  const socket = useWebSocket((msg) => {
+    if (selectedId) setLiveParts((parts) => applyLiveText(parts, msg, selectedId));
+  });
+  const { connected: socketConnected, subscribe, unsubscribe } = socket;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: subscribe/unsubscribe are stable callbacks.
+  useEffect(() => {
+    setLiveParts(new Map());
+    if (!selectedId || !socketConnected) return;
+    subscribe(selectedId);
+    return () => unsubscribe(selectedId);
+  }, [selectedId, socketConnected]);
   const history = useQuery({
     queryKey: ["unified-prototype", "logs", selectedId],
     queryFn: async () => {
@@ -162,7 +177,11 @@ export function useRemoteWorkspace() {
     retry: false,
   });
   const messages = selected
-    ? messagesFromLogs(selected, history.data?.logs ?? [], history.data?.toolItems)
+    ? withLiveParts(
+        messagesFromLogs(selected, history.data?.logs ?? [], history.data?.toolItems),
+        liveParts,
+        selected.status === "working"
+      )
     : [];
 
   // A new session starts with the project's default engine/model, like CC's per-repo default.

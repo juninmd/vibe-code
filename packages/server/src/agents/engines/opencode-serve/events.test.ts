@@ -10,13 +10,15 @@ const part = (p: Record<string, unknown>) => ({
 describe("ServeEventMapper", () => {
   it("emits text once, only after it finished streaming", () => {
     const mapper = new ServeEventMapper(SID);
-    expect(mapper.map(part({ type: "text", text: "Vou", time: { start: 1 } }))).toEqual([]);
+    const lines = (events: ReturnType<typeof mapper.map>) =>
+      events.filter((event) => event.kind === "line");
+    expect(lines(mapper.map(part({ type: "text", text: "Vou", time: { start: 1 } })))).toEqual([]);
     const done = part({ type: "text", text: "Vou criar.", time: { start: 1, end: 2 } });
-    expect(mapper.map(done)).toEqual([
+    expect(lines(mapper.map(done))).toEqual([
       { kind: "line", line: { type: "text", part: done.properties.part } },
     ]);
     // The bus repeats a finished part on later updates.
-    expect(mapper.map(done)).toEqual([]);
+    expect(lines(mapper.map(done))).toEqual([]);
   });
 
   it("skips the prompt echo, which has no timing", () => {
@@ -147,5 +149,54 @@ describe("ServeEventMapper turn endings", () => {
       line: { part: { id: "a", state: { status: "error", error: "Tool interrupted" } } },
     });
     expect(mapper.interruptedTools()).toEqual([]);
+  });
+
+  describe("live text", () => {
+    const withDelta = (p: Record<string, unknown>, delta?: string) => ({
+      type: "message.part.updated",
+      properties: { sessionID: SID, delta, part: { id: "prt_1", sessionID: SID, ...p } },
+    });
+
+    it("streams text as growing snapshots and marks the last one done", () => {
+      const mapper = new ServeEventMapper(SID);
+      const grow = (text: string, delta: string) =>
+        mapper.map(withDelta({ type: "text", text, time: { start: 1 } }, delta));
+      expect(grow("Vou", "Vou")).toEqual([
+        { kind: "stream", partId: "prt_1", partType: "text", text: "Vou", done: false },
+      ]);
+      expect(grow("Vou criar", " criar")[0]).toMatchObject({ text: "Vou criar", done: false });
+      const end = mapper.map(
+        withDelta({ type: "text", text: "Vou criar.", time: { start: 1, end: 2 } })
+      );
+      expect(end.map((event) => event.kind)).toEqual(["stream", "line"]);
+      expect(end[0]).toMatchObject({ text: "Vou criar.", done: true });
+    });
+
+    it("builds the snapshot from deltas when the part carries no text", () => {
+      const mapper = new ServeEventMapper(SID);
+      mapper.map(withDelta({ type: "reasoning", time: { start: 1 } }, "Pen"));
+      const [next] = mapper.map(withDelta({ type: "reasoning", time: { start: 1 } }, "sando"));
+      expect(next).toEqual({
+        kind: "stream",
+        partId: "prt_1",
+        partType: "reasoning",
+        text: "Pensando",
+        done: false,
+      });
+    });
+
+    it("never streams the prompt echo or a part with nothing new", () => {
+      const mapper = new ServeEventMapper(SID);
+      expect(mapper.map(withDelta({ type: "text", text: "Create it" }, "Create it"))).toEqual([]);
+      expect(mapper.map(withDelta({ type: "reasoning", time: { start: 1 } }))).toEqual([]);
+    });
+
+    it("keeps reasoning out of the log lines", () => {
+      const mapper = new ServeEventMapper(SID);
+      const out = mapper.map(
+        withDelta({ type: "reasoning", text: "ok", time: { start: 1, end: 2 } })
+      );
+      expect(out.map((event) => event.kind)).toEqual(["stream"]);
+    });
   });
 });

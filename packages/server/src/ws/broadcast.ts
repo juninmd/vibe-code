@@ -12,6 +12,17 @@ export interface WsClient {
 /** How long to accumulate log events before flushing to clients (ms). */
 const LOG_BATCH_MS = 30;
 
+/** How long live text accumulates before it is sent; one snapshot per part per window. */
+const LIVE_BATCH_MS = 50;
+
+type LivePartMessage = {
+  runId: string;
+  partId: string;
+  partType: "text" | "reasoning";
+  text: string;
+  done: boolean;
+};
+
 export class BroadcastHub {
   private clients = new Set<WsClient>();
   private taskWorkspaceCache = new Map<string, string | null>();
@@ -28,6 +39,12 @@ export class BroadcastHub {
     Array<{ runId: string; stream: LogStream; content: string; timestamp: string }>
   >();
   private batchTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // ─── Live text ─────────────────────────────────────────────────────────────
+  // Text and reasoning arrive token by token. Each part is sent as a snapshot and coalesced
+  // per part, so a burst costs one message and a dropped message heals on the next one.
+  private liveParts = new Map<string, Map<string, LivePartMessage>>();
+  private liveTimer: ReturnType<typeof setTimeout> | null = null;
 
   addClient(ws: ServerWebSocket<any>): WsClient {
     const workspaceId = (ws.data as any)?.workspaceId || null;
@@ -166,6 +183,34 @@ export class BroadcastHub {
 
     if (!this.batchTimer) {
       this.batchTimer = setTimeout(() => this.flushLogBatches(), LOG_BATCH_MS);
+    }
+  }
+
+  batchLive(
+    taskId: string,
+    runId: string,
+    part: { partId: string; partType: "text" | "reasoning"; text: string; done: boolean }
+  ): void {
+    const parts = this.liveParts.get(taskId) ?? new Map<string, LivePartMessage>();
+    parts.set(part.partId, { runId, ...part });
+    this.liveParts.set(taskId, parts);
+    // A finished part goes out at once: it is the last word, and the log line follows it.
+    if (part.done) {
+      this.flushLive();
+      return;
+    }
+    if (!this.liveTimer) this.liveTimer = setTimeout(() => this.flushLive(), LIVE_BATCH_MS);
+  }
+
+  private flushLive(): void {
+    if (this.liveTimer) clearTimeout(this.liveTimer);
+    this.liveTimer = null;
+    const pending = this.liveParts;
+    this.liveParts = new Map();
+    for (const [taskId, parts] of pending) {
+      for (const part of parts.values()) {
+        this.broadcastToTask(taskId, { type: "agent_live_text", taskId, ...part });
+      }
     }
   }
 

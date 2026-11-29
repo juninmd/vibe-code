@@ -787,6 +787,16 @@ export type WsServerMessage =
       taskId: string;
       logs: Array<{ runId: string; stream: LogStream; content: string; timestamp: string }>;
     }
+  | {
+      type: "agent_live_text";
+      runId: string;
+      taskId: string;
+      partId: string;
+      partType: "text" | "reasoning";
+      /** The whole part so far, not a delta: replace what the client holds. */
+      text: string;
+      done: boolean;
+    }
   | { type: "run_status"; runId: string; taskId: string; status: RunStatus }
   | { type: "skill_created"; skillId: string }
   | { type: "skill_updated"; skillId: string }
