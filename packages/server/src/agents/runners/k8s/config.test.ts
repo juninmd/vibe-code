@@ -1,45 +1,32 @@
 import { describe, expect, it } from "bun:test";
-import {
-  defaultRunnerSettings,
-  k8sProblems,
-  RUNNER_SETTINGS_KEY,
-  readRunnerSettings,
-  toK8sConfig,
-} from "./config";
+import { k8sProblems, runnerSettings, toK8sConfig } from "./config";
 
-const store = (value: string | null) => ({
-  get: (key: string) => (key === RUNNER_SETTINGS_KEY ? value : null),
-});
 const cluster = { KUBERNETES_SERVICE_HOST: "10.0.0.1" };
 
 describe("runner settings", () => {
-  it("starts local, with env vars only as defaults", () => {
-    expect(defaultRunnerSettings({}).runner).toBe("local");
-    const seeded = defaultRunnerSettings({
+  it("starts local outside a cluster, sized from env", () => {
+    expect(runnerSettings({}).runner).toBe("local");
+    const seeded = runnerSettings({
       VIBE_K8S_RUNNER_IMAGE: "img",
       VIBE_K8S_IDLE_MINUTES: "abc",
     });
     expect(seeded.image).toBe("img");
     expect(seeded.idleMinutes).toBe(15);
     expect(seeded.forwardGitHubToken).toBe(true);
-    expect(
-      defaultRunnerSettings({ VIBE_K8S_FORWARD_GITHUB_TOKEN: "false" }).forwardGitHubToken
-    ).toBe(false);
+    expect(runnerSettings({ VIBE_K8S_FORWARD_GITHUB_TOKEN: "false" }).forwardGitHubToken).toBe(
+      false
+    );
   });
 
-  it("lets what the operator saved win over the env defaults", () => {
-    const saved = JSON.stringify({ runner: "k8s", idleMinutes: 5 });
-    const settings = readRunnerSettings(store(saved), { VIBE_K8S_RUNNER_IMAGE: "img" });
-    expect(settings).toMatchObject({ runner: "k8s", idleMinutes: 5, image: "img" });
-  });
-
-  it("falls back to the defaults when the saved row is corrupt", () => {
-    expect(readRunnerSettings(store("{oops"), {}).runner).toBe("local");
+  it("is decided by the deployment: a pod per user in a cluster, local outside", () => {
+    expect(runnerSettings(cluster).runner).toBe("k8s");
+    expect(runnerSettings({ ...cluster, VIBE_AGENT_RUNNER: "local" }).runner).toBe("local");
+    expect(runnerSettings({ VIBE_AGENT_RUNNER: "k8s" }).runner).toBe("k8s");
   });
 });
 
 describe("k8s readiness", () => {
-  const settings = { ...defaultRunnerSettings({}), runner: "k8s" as const };
+  const settings = { ...runnerSettings({}), runner: "k8s" as const };
 
   it("explains every reason k8s cannot run", () => {
     expect(k8sProblems(settings, {}, () => undefined)).toEqual([
