@@ -18,14 +18,13 @@ import { sanitizeRunForExternal } from "../../security/access-control";
 import { readAccountCredential } from "../../security/account-credentials";
 import { consumeGrant, findActiveGrant, grantPr, type PrGrantRow } from "../../security/pr-grants";
 import type { SkillsLoader } from "../../skills/loader";
-import { agentProcessEnv } from "../../utils/agent-env";
 import type { BroadcastHub } from "../../ws/broadcast";
 import type { AgentEngine } from "../engine";
 import { deleteVirtualKey, generateVirtualKey, getLiteLLMBaseUrl } from "../litellm-client";
 import { MemoryService } from "../memory-service";
 import { runBaselineCheck } from "./baseline-check";
 import { captureCheckpoint } from "./checkpoints";
-import { detectInstallPlan } from "./dependency-install";
+import { installDependencies } from "./dependency-install";
 import { runPostRunEvaluator } from "./evaluator";
 import { handleAgentEvent } from "./event-handler";
 import { captureFrontendScreenshotIfNeeded } from "./frontend-shot";
@@ -312,49 +311,10 @@ async function buildPRBody(
 
 export async function autoInstallDependencies(
   wtPath: string,
-  sysLog: (msg: string) => void
+  sysLog: (msg: string) => void,
+  barePath?: string
 ): Promise<void> {
-  const hasPackageJson = await access(join(wtPath, "package.json"))
-    .then(() => true)
-    .catch(() => false);
-  if (!hasPackageJson) return;
-
-  // No lockfile, no automatic install: unpinned dependencies would run before
-  // the agent starts. The agent can still install explicitly when it decides to.
-  const plan = await detectInstallPlan(wtPath);
-  if (!plan) {
-    sysLog("No lockfile found; skipping automatic dependency installation.");
-    return;
-  }
-
-  sysLog(`Running automatic dependency installation: ${plan.command.join(" ")}...`);
-  try {
-    const proc = Bun.spawn(plan.command, {
-      cwd: wtPath,
-      stdout: "pipe",
-      stderr: "pipe",
-      env: {
-        ...agentProcessEnv(),
-        NODE_ENV: "development",
-      },
-    });
-
-    const stdoutText = await new Response(proc.stdout).text();
-    const stderrText = await new Response(proc.stderr).text();
-    const exitCode = await proc.exited;
-
-    if (stdoutText.trim()) sysLog(stdoutText.trim());
-    if (stderrText.trim()) sysLog(stderrText.trim());
-
-    if (exitCode === 0) {
-      sysLog("Dependencies installed successfully.");
-    } else {
-      sysLog(`Dependency installation failed with exit code ${exitCode}`);
-    }
-  } catch (err: unknown) {
-    const errMsg = err instanceof Error ? err.message : String(err);
-    sysLog(`Error auto-installing dependencies: ${errMsg}`);
-  }
+  await installDependencies(wtPath, sysLog, { barePath });
 }
 
 export function escalateModel(currentModel?: string): string | undefined {
@@ -697,7 +657,7 @@ export async function executeAgent(
 
     if (!reusableWorkspacePath) {
       // Auto-install dependencies when the repo pins them with a lockfile.
-      await autoInstallDependencies(wtPath, sysLog);
+      await autoInstallDependencies(wtPath, sysLog, barePath);
 
       // M4: Baseline verification — detect pre-existing breakage before autonomous runs.
       // Skip on interactive remote sessions so the first turn starts immediately.
@@ -716,7 +676,8 @@ export async function executeAgent(
       // Ensure opencode.json won't pollute git history
     }
     await ensureGitignoreEntry(wtPath, "opencode.json");
-    // Harness context and Playwright evidence never show up as changes.
+    // Prepared dependencies and harness context are temporary: outside Git.
+    await ensureGitignoreEntry(wtPath, "node_modules/");
     await ensureGitignoreEntry(wtPath, ".vibe-code/");
 
     // Generate a per-run virtual key in LiteLLM when enabled.

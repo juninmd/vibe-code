@@ -6,7 +6,9 @@
 
 - **Segurança:** os comandos de validação do repositório (`package.json`/`WORKFLOW.md`) rodam sem os segredos do servidor (`GITHUB_OAUTH_CLIENT_SECRET`, `VIBE_CODE_API_KEY`, `VIBE_CODE_CREDENTIAL_KEY`), como o baseline já fazia.
 - A instalação automática só roda com lockfile, em modo travado e sem lifecycle scripts: `bun install --frozen-lockfile`, `pnpm install --frozen-lockfile --ignore-scripts` e `npm ci --ignore-scripts`. Sem lockfile, o agente instala explicitamente quando decidir.
-- Removidos os setup/teardown scripts automáticos de `.superset/config.json` e `.vibe-code/config.json`: um repositório clonado não executa mais shell antes do agente. O diretório `.vibe-code/` continua sendo o das evidências e do contexto da tarefa.
+- Removidos os setup/teardown scripts automáticos de `.superset/config.json` e `.vibe-code/config.json`: um repositório clonado não executa mais shell antes do agente.
+- `.vibe-code/` e `node_modules/` são temporários e ficam fora do Git (`info/exclude`; `commitAll` também tira `.vibe-code` do índice).
+- O primeiro run de um repositório instala as dependências e guarda o `node_modules` preparado no PVC, sob o repositório bare (`repos/<repo>.git/vibe-deps/<lockfile>-<hash>`), junto com o cache de downloads. Worktrees seguintes com o mesmo lockfile reutilizam esse ambiente; monorepos usam só o cache, porque os links de workspace apontariam para outro checkout.
 
 ### Servidor OpenCode compartilhado por worktree
 

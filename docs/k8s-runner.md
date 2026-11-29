@@ -24,7 +24,9 @@ next turn → fresh pod resumes the same OpenCode session from the volume
 - **The repository is not cloned twice.** The server still owns the bare clone and
   the task worktree on the data PVC; the pod mounts only that worktree, its bare
   repository and the task's OpenCode session store (`runner/opencode/<hash>`), at
-  the same paths. Diff, checkpoints, rewind and the "Criar PR" button keep running
+  the same paths. The prepared `node_modules` lives under the bare repository
+  (`vibe-deps/`), so the worktree's link resolves inside the pod without another
+  mount. Diff, checkpoints, rewind and the "Criar PR" button keep running
   on the server.
 - **PRs from inside the pod** ("Agente abre PRs de dentro do pod", on by default):
   the image ships `git` and `gh`, and the pod receives the signed-in user's GitHub
