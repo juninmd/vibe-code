@@ -1,7 +1,11 @@
 import { realpath } from "node:fs/promises";
 import type { HarnessModel } from "@vibe-code/shared";
 import { resolveOpencodeBinary } from "../agents/engines/opencode";
-import { LITELLM_PROVIDER_ID, openCodeProviderLaunch } from "../agents/opencode-providers";
+import {
+  getOpenCodeProviderSettings,
+  LITELLM_PROVIDER_ID,
+  openCodeProviderLaunch,
+} from "../agents/opencode-providers";
 import type { EngineRegistry } from "../agents/registry";
 import { killProcessTree } from "../utils/process-tree";
 import { readManagedState, writeManagedState } from "./managed-state";
@@ -124,11 +128,18 @@ export function parseClaudeCatalog(help: string, overrides: string[] = []): Harn
 
 export async function harnessModels(
   name: string,
-  registry: EngineRegistry
+  registry: EngineRegistry,
+  options: { goApiKey?: string } = {}
 ): Promise<HarnessModel[]> {
   if (name === "opencode") {
     // Same providers as the runs: OpenCode Go key + LiteLLM gateway models.
-    const providers = await openCodeProviderLaunch({ discoverModels: true }).catch(() => null);
+    const settings =
+      options.goApiKey !== undefined
+        ? { ...getOpenCodeProviderSettings(), goApiKey: options.goApiKey }
+        : undefined;
+    const providers = await openCodeProviderLaunch({ discoverModels: true }, settings).catch(
+      () => null
+    );
     const env = providers?.env ?? {};
     const catalog = await (async () => {
       if (await openCodeV2()) return openCodeV2Catalog(env);

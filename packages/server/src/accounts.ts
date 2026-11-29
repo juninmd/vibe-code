@@ -125,7 +125,8 @@ function insertIdentity(db: Db, accountId: string, identity: LoginIdentityInput)
       identity.username,
       identity.displayName,
       identity.avatarUrl,
-      identity.accessToken
+      // The live token belongs to the session, sealed there; never a second plaintext copy.
+      ""
     );
 }
 
@@ -133,7 +134,7 @@ function refreshIdentity(db: Db, identity: LoginIdentityInput): void {
   db.raw
     .prepare(
       `UPDATE account_identities
-          SET email = ?, username = ?, display_name = ?, avatar_url = ?, access_token = ?,
+          SET email = ?, username = ?, display_name = ?, avatar_url = ?, access_token = '',
               updated_at = datetime('now')
         WHERE provider = ? AND subject = ?`
     )
@@ -142,7 +143,6 @@ function refreshIdentity(db: Db, identity: LoginIdentityInput): void {
       identity.username,
       identity.displayName,
       identity.avatarUrl,
-      identity.accessToken,
       identity.provider,
       identity.subject
     );

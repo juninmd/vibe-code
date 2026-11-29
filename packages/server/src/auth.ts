@@ -50,6 +50,7 @@ import {
   SESSION_COOKIE,
   startSession,
 } from "./oauth/sessions";
+import { openOAuthToken } from "./security/oauth-token";
 
 export { isSecureCookie, publicBaseUrl };
 
@@ -420,7 +421,10 @@ export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
     const row = getSession(db, token);
     // The login copied its GitHub token into the server settings for the agents;
     // do not leave it behind once that user signs out.
-    if (row?.access_token && db.settings.get("github_token") === row.access_token) {
+    const actorToken = row?.access_token
+      ? openOAuthToken(row.access_token, row.account_id ?? "session")
+      : "";
+    if (actorToken && db.settings.get("github_token") === actorToken) {
       db.settings.set("github_token", "");
       db.settings.set("github_username", "");
     }

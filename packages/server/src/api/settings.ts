@@ -3,6 +3,7 @@ import { z } from "zod";
 import { checkLiteLLMHealth, getLiteLLMBaseUrl, listLiteLLMModels } from "../agents/litellm-client";
 import { readOpenCodeProviderSettings } from "../agents/opencode-providers";
 import type { Orchestrator } from "../agents/orchestrator";
+import { getCurrentUser } from "../auth";
 import { isPerUserMode } from "../config/user-settings";
 import type { Db } from "../db";
 import { resolveGitHubToken } from "../git/github-credentials";
@@ -11,6 +12,11 @@ import { storeGitLabPersonalToken } from "../integrations/gitlab-oauth";
 import { githubMcpServer, readUserMcpServers } from "../mcp/default-servers";
 import { resolveTelegramConfig } from "../notifications/telegram";
 import { isGitHubOAuthConfigured } from "../oauth/github";
+import {
+  deleteAccountCredential,
+  readAccountCredential,
+  setAccountCredential,
+} from "../security/account-credentials";
 import type { SkillsLoader } from "../skills/loader";
 
 function maskToken(token: string | null | undefined): string {
@@ -91,6 +97,16 @@ export function createSettingsRouter(
     const anthropicApiKey = db.settings.get("anthropic_api_key");
     const openaiApiKey = db.settings.get("openai_api_key");
     const providers = readOpenCodeProviderSettings(db.settings);
+    const accountId = getCurrentUser(db, c)?.accountId;
+    let accountGoKey: string | null = null;
+    if (accountId) {
+      try {
+        accountGoKey = readAccountCredential(db, accountId, "opencode_go");
+      } catch {
+        accountGoKey = null;
+      }
+    }
+    const goApiKey = accountGoKey ?? providers.goApiKey;
     const telegram = resolveTelegramConfig(db);
 
     const mcpServers = readUserMcpServers(db.settings);
@@ -118,8 +134,8 @@ export function createSettingsRouter(
           models: providers.litellm.models,
         },
         opencodeGo: {
-          tokenSet: !!providers.goApiKey,
-          token: maskToken(providers.goApiKey),
+          tokenSet: !!goApiKey,
+          token: maskToken(goApiKey),
         },
         apiKeys: {
           gemini: { token: maskToken(geminiApiKey), tokenSet: !!geminiApiKey },
@@ -215,7 +231,29 @@ export function createSettingsRouter(
       db.settings.set("litellm_models", parsed.data.litellmModels.trim());
     }
     if (parsed.data.opencodeGoApiKey !== undefined) {
-      db.settings.set("opencode_go_api_key", parsed.data.opencodeGoApiKey.trim());
+      const value = parsed.data.opencodeGoApiKey.trim();
+      const accountId = getCurrentUser(db, c)?.accountId;
+      if (accountId) {
+        try {
+          if (value) setAccountCredential(db, accountId, "opencode_go", value);
+          else deleteAccountCredential(db, accountId, "opencode_go");
+        } catch (error) {
+          return c.json(
+            {
+              error: "credentials_not_configured",
+              message:
+                error instanceof Error
+                  ? error.message
+                  : "Credential encryption is not configured on the server",
+            },
+            503
+          );
+        }
+        // Never keep a plaintext copy beside the encrypted credential.
+        db.raw.prepare("DELETE FROM settings WHERE key = 'opencode_go_api_key'").run();
+      } else {
+        db.settings.set("opencode_go_api_key", value);
+      }
     }
     if (parsed.data.geminiApiKey !== undefined) {
       db.settings.set("gemini_api_key", parsed.data.geminiApiKey.trim());
