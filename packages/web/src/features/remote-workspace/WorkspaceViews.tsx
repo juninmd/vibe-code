@@ -1447,62 +1447,54 @@ export function ChangesView({ workspace }: { workspace: Workspace }) {
 
 export function SessionOverview({
   workspace,
-  activity,
   query,
   onOpen,
 }: {
   workspace: Workspace;
-  activity: boolean;
   query: string;
   onOpen: (id: string) => void;
 }) {
   const [groupBy, setGroupBy] = useState<GroupBy>("none");
   const [scope, setScope] = useState<"active" | "archived">("active");
-  const showArchived = !activity && scope === "archived";
+  const showArchived = scope === "archived";
   const pool = showArchived ? workspace.archivedSessions : workspace.sessions;
-  const sessions = pool.filter(
-    (s) =>
-      `${s.title} ${workspace.projects.find((p) => p.id === s.projectId)?.name}`
-        .toLowerCase()
-        .includes(query.toLowerCase()) &&
-      (!activity || s.status === "working" || s.status === "review" || s.status === "failed")
+  const sessions = pool.filter((s) =>
+    `${s.title} ${workspace.projects.find((p) => p.id === s.projectId)?.name}`
+      .toLowerCase()
+      .includes(query.toLowerCase())
   );
   return (
     <div className="rw-overview">
       <div className="rw-view-heading">
         <div>
           <p className="rw-eyebrow">SEU ESPAÇO DE TRABALHO</p>
-          <h1>{activity ? "Atividade" : "Todas as sessões"}</h1>
+          <h1>Todas as sessões</h1>
           <p>
-            {activity
-              ? "Execuções, revisões e pontos que precisam de atenção."
-              : showArchived
-                ? "Sessões arquivadas podem ser restauradas a qualquer momento."
-                : "Encontre uma conversa e continue de onde parou."}
+            {showArchived
+              ? "Sessões arquivadas podem ser restauradas a qualquer momento."
+              : "Encontre uma conversa e continue de onde parou."}
           </p>
         </div>
-        {!activity && (
-          <div className="rw-overview-filter" role="tablist" aria-label="Filtro de sessões">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!showArchived}
-              className={!showArchived ? "selected" : ""}
-              onClick={() => setScope("active")}
-            >
-              Ativas ({workspace.sessions.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={showArchived}
-              className={showArchived ? "selected" : ""}
-              onClick={() => setScope("archived")}
-            >
-              Arquivadas ({workspace.archivedSessions.length})
-            </button>
-          </div>
-        )}
+        <div className="rw-overview-filter" role="tablist" aria-label="Filtro de sessões">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!showArchived}
+            className={!showArchived ? "selected" : ""}
+            onClick={() => setScope("active")}
+          >
+            Ativas ({workspace.sessions.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={showArchived}
+            className={showArchived ? "selected" : ""}
+            onClick={() => setScope("archived")}
+          >
+            Arquivadas ({workspace.archivedSessions.length})
+          </button>
+        </div>
         <label className="rw-group-by">
           Agrupar por
           <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)}>

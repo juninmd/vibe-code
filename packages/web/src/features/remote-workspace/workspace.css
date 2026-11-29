@@ -800,3 +800,7 @@
   .rw-root .rw-icon-button, .rw-dialog .rw-icon-button, .rw-send { min-width: 44px; min-height: 44px; }
   .rw-nav-item, .rw-session-row-main, .rw-tabs button, .rw-approval-actions button, .rw-rewind-confirm button, .rw-artifact-download { min-height: 44px; }
 }
+.rw-nav-group-caret { display: inline-flex; margin-left: auto; color: var(--rw-muted); transition: transform 120ms ease; }
+.rw-nav-group.open .rw-nav-group-caret { transform: rotate(90deg); }
+.rw-nav-subitems { display: grid; gap: 1px; margin: 1px 0 3px 17px; padding-left: 8px; border-left: 1px solid var(--rw-border); }
+@media (prefers-reduced-motion: reduce) { .rw-nav-group-caret { transition: none; } }
