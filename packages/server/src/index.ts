@@ -56,6 +56,7 @@ import { createIntegrationsRouter } from "./integrations/router";
 import { LaneSyncService } from "./lanes/lane-sync";
 import { createTelegramNotifier } from "./notifications/telegram";
 import { rotateAccountCredentials } from "./security/account-credentials";
+import { corsOriginFor } from "./security/cors";
 import { blockUnauthenticatedRemote, rejectUnauthenticatedSocket } from "./security/network-guard";
 import { SessionService } from "./sessions/session-service";
 import { SkillsLoader } from "./skills/loader";
@@ -255,7 +256,7 @@ const app = new Hono();
 app.use(
   "*",
   cors({
-    origin: (origin) => origin || "*",
+    origin: (origin) => corsOriginFor(origin),
     credentials: true,
   })
 );

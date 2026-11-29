@@ -12,6 +12,8 @@ import { hookGuardEnv } from "../git/hook-guard";
 
 const SERVER_ONLY = new Set([
   "VIBE_CODE_API_KEY",
+  "VIBE_CODE_CREDENTIAL_KEY",
+  "VIBE_CODE_CREDENTIAL_KEYS",
   "GITHUB_OAUTH_CLIENT_ID",
   "GITHUB_OAUTH_CLIENT_SECRET",
   "LITELLM_MASTER_KEY",

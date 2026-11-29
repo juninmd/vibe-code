@@ -15,6 +15,9 @@
 - **PR pedido na conversa**: escrever "abra um PR" em uma sessão conversacional autoriza e publica o PR automaticamente ao fim do turno (commit, push e abertura/atualização), sem exigir um segundo clique. O botão Criar PR continua disponível e as duas chamadas são serializadas para não empurrar a mesma branch duas vezes.
 
 ### Fixed
+- **CORS fechado por padrão**: o servidor não reflete mais qualquer `Origin`. Só a `VIBE_CODE_PUBLIC_URL`, origens explícitas em `VIBE_CODE_CORS_ORIGINS` e as portas locais de dev recebem `Access-Control-Allow-Origin`; um site desconhecido não lê resposta autenticada.
+- **Chave de credenciais fora do agente**: `VIBE_CODE_CREDENTIAL_KEY`/`_KEYS` não são mais herdadas pelo processo do agente, que poderia decifrar as credenciais por conta gravadas no banco.
+- **Transportes do git**: `GIT_ALLOW_PROTOCOL` fixa https/http/ssh/git/file nos comandos do servidor; URLs de repositório fornecidas pelo usuário não alcançam `ext::` (execução de comando).
 - **Deploy controlado pelo ArgoCD**: a produção do namespace `vibe-code` agora é uma Application do root-app (`juninmd/app-charts`, path `vibe-code`), com `prune` e `selfHeal`; um `ImageUpdater` acompanha o digest de `:latest` e o merge no `main` vira rollout sem `kubectl rollout restart`. O `infrastructure/k8s/vibe-code.yaml` do repo passa a ser cópia de referência.
 - **Modelos que não podem rodar**: o catálogo deixa de oferecer `litellm/*` quando o gateway não tem chave. Antes a opção aparecia e o turno morria com "LiteLLM model selected but the gateway has no API key"; com a chave configurada, a lista continua igual.
 - **Runner do deploy**: o manifesto roda o OpenCode no próprio pod (`VIBE_AGENT_RUNNER=local`). O cluster não tem namespace de runner, PVC de runner nem RBAC, e o padrão in-cluster fazia todo turno falhar com "Runner Kubernetes indisponível" antes de chegar ao agente.
