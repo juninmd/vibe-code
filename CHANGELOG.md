@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Ambiente de dependências rastreável
+
+- Nova tabela `environments`: identidade, status, proveniência (imagem base, lockfile, gerenciador e versão), caminho no PVC, último uso e vínculo com a run (`agent_runs.environment_id`).
+- A chave do ambiente agora é uma tupla (repositório, imagem base, conteúdo do lockfile, versão do gerenciador), gravada em `environment.json`; diretórios antigos keyed só por lockfile são adotados uma vez.
+- Cada run registra o ambiente de onde partiu e `GET /api/runs/:id/environment` expõe isso; instalação que falha não promove um ambiente incompleto.
+
 ### Segurança: bootstrap de repositórios
 
 - **Segurança:** os comandos de validação do repositório (`package.json`/`WORKFLOW.md`) rodam sem os segredos do servidor (`GITHUB_OAUTH_CLIENT_SECRET`, `VIBE_CODE_API_KEY`, `VIBE_CODE_CREDENTIAL_KEY`), como o baseline já fazia.

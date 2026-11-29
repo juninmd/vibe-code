@@ -194,6 +194,8 @@ export interface AgentRun {
   status: RunStatus;
   currentStatus: RunPhase | null;
   worktreePath: string | null;
+  /** Prepared dependency environment this run started from (null when none). */
+  environmentId?: string | null;
   startedAt: string | null;
   finishedAt: string | null;
   exitCode: number | null;
@@ -241,6 +243,27 @@ export interface AgentRun {
     >;
   };
   createdAt: string;
+}
+
+export type EnvironmentStatus = "ready" | "failed" | "stale" | "pruned";
+
+/** A prepared dependency environment kept on the PVC and reused by later worktrees. */
+export interface Environment {
+  id: string;
+  repoId: string;
+  keyHash: string;
+  baseImage: string;
+  lockfile: string;
+  lockfileHash: string;
+  packageManager: string;
+  packageManagerVersion: string | null;
+  path: string;
+  status: EnvironmentStatus;
+  errorMessage: string | null;
+  sizeBytes: number | null;
+  createdAt: string;
+  updatedAt: string;
+  lastUsedAt: string;
 }
 
 export interface TaskUsageSummary {

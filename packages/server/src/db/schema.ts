@@ -67,6 +67,29 @@ export function initDatabase(dbPath: string): Database {
       created_at     TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    -- Prepared dependency environment (node_modules + download cache) on the PVC.
+    -- The key tuple is what makes invalidation correct: repo, base image, lockfile
+    -- content and package-manager version all take part in key_hash.
+    CREATE TABLE IF NOT EXISTS environments (
+      id                      TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(8)))),
+      repo_id                 TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+      key_hash                TEXT NOT NULL,
+      base_image              TEXT NOT NULL,
+      lockfile                TEXT NOT NULL,
+      lockfile_hash           TEXT NOT NULL,
+      package_manager         TEXT NOT NULL,
+      package_manager_version TEXT,
+      path                    TEXT NOT NULL,
+      status                  TEXT NOT NULL DEFAULT 'ready',
+      error_message           TEXT,
+      size_bytes              INTEGER,
+      created_at              TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at              TEXT NOT NULL DEFAULT (datetime('now')),
+      last_used_at            TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (repo_id, key_hash)
+    );
+    CREATE INDEX IF NOT EXISTS idx_environments_repo ON environments(repo_id, last_used_at);
+
     CREATE TABLE IF NOT EXISTS agent_logs (
       id             INTEGER PRIMARY KEY AUTOINCREMENT,
       run_id         TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
@@ -205,6 +228,11 @@ export function initDatabase(dbPath: string): Database {
   }
   if (!runColNames.includes("session_id")) {
     db.exec("ALTER TABLE agent_runs ADD COLUMN session_id TEXT");
+  }
+  if (!runColNames.includes("environment_id")) {
+    db.exec(
+      "ALTER TABLE agent_runs ADD COLUMN environment_id TEXT REFERENCES environments(id) ON DELETE SET NULL"
+    );
   }
 
   const taskCols = db.query("PRAGMA table_info(tasks)").all() as { name: string }[];

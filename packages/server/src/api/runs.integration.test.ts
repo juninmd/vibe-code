@@ -93,3 +93,41 @@ describe("GET /api/runs/:id/tool-items", () => {
     expect((await app.request("/api/runs/missing/tool-items")).status).toBe(404);
   });
 });
+
+describe("GET /api/runs/:id/environment", () => {
+  it("returns the prepared environment a run started from", async () => {
+    const db = makeDb();
+    const repo = db.repos.create({ url: "https://github.com/test/deps.git" });
+    const task = db.tasks.create({ title: "Deps", repoId: repo.id });
+    const run = db.runs.create(task.id, "opencode");
+    const environment = db.environments.upsert({
+      repoId: repo.id,
+      keyHash: "key-1",
+      baseImage: "runner@sha256:1",
+      lockfile: "bun.lock",
+      lockfileHash: "lock-1",
+      packageManager: "bun",
+      packageManagerVersion: "1.3.13",
+      path: "/data/repos/test+deps.git/vibe-deps/key-1",
+      status: "ready",
+    });
+    db.runs.setEnvironment(run.id, environment.id);
+
+    const res = await buildApp(db).request(`/api/runs/${run.id}/environment`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: { id: string; status: string; reused?: boolean } };
+    expect(body.data.id).toBe(environment.id);
+    expect(body.data.status).toBe("ready");
+    expect(body.data.reused).toBeUndefined();
+  });
+
+  it("returns null when the run has no environment and 404s on unknown runs", async () => {
+    const db = makeDb();
+    const { run } = seedRunWithLogs(db);
+
+    const res = await buildApp(db).request(`/api/runs/${run.id}/environment`);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { data: unknown }).data).toBeNull();
+    expect((await buildApp(db).request("/api/runs/missing/environment")).status).toBe(404);
+  });
+});
