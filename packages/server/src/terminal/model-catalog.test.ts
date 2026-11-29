@@ -2,6 +2,10 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  getOpenCodeProviderSettings,
+  setOpenCodeProviderSource,
+} from "../agents/opencode-providers";
 import * as processTree from "../utils/process-tree";
 import { buildHarnessLaunch } from "./harness";
 import {
@@ -510,6 +514,99 @@ describe("harness model and effort contract", () => {
         { id: "b/two", name: "b/two", efforts: [] },
         { id: "c/three", name: "c/three", efforts: [] },
       ]);
+    });
+
+    test("hides LiteLLM models when the gateway has no key", async () => {
+      let isTesting = true;
+      const mockSpawn = spyOn(Bun, "spawn").mockImplementation((args: any) => {
+        if (!isTesting)
+          return {
+            stdout: new Blob([]).stream(),
+            stderr: new Blob([]).stream(),
+            exited: Promise.resolve(0),
+          } as any;
+        if (args.includes("--version")) {
+          return {
+            stdout: new Blob(["v2.4.2"]).stream(),
+            stderr: new Blob([]).stream(),
+            exited: Promise.resolve(0),
+          } as any;
+        }
+        return {
+          stdout: new Blob([
+            JSON.stringify({
+              data: [
+                { providerID: "litellm", id: "cloud/auto", name: "litellm/cloud/auto" },
+                { providerID: "opencode-go", id: "glm-5.3", name: "glm-5.3" },
+              ],
+            }),
+          ]).stream(),
+          stderr: new Blob([]).stream(),
+          exited: Promise.resolve(0),
+        } as any;
+      });
+
+      const registryMock = { listModels: async () => [] } as any;
+      try {
+        const models = await harnessModels("opencode", registryMock);
+        expect(models.map((model) => model.id)).toEqual(["opencode-go/glm-5.3"]);
+      } finally {
+        isTesting = false;
+        mockSpawn.mockRestore();
+      }
+    });
+
+    test("keeps LiteLLM models when the gateway has a key", async () => {
+      const previous = getOpenCodeProviderSettings();
+      setOpenCodeProviderSource(() => ({
+        ...previous,
+        litellm: {
+          ...previous.litellm,
+          enabled: true,
+          apiKey: "test",
+          baseUrl: "http://127.0.0.1:1",
+        },
+      }));
+      let isTesting = true;
+      const mockSpawn = spyOn(Bun, "spawn").mockImplementation((args: any) => {
+        if (!isTesting)
+          return {
+            stdout: new Blob([]).stream(),
+            stderr: new Blob([]).stream(),
+            exited: Promise.resolve(0),
+          } as any;
+        if (args.includes("--version"))
+          return {
+            stdout: new Blob(["v2.4.2"]).stream(),
+            stderr: new Blob([]).stream(),
+            exited: Promise.resolve(0),
+          } as any;
+        return {
+          stdout: new Blob([
+            JSON.stringify({
+              data: [
+                { providerID: "litellm", id: "cloud/auto", name: "litellm/cloud/auto" },
+                { providerID: "opencode-go", id: "glm-5.3", name: "glm-5.3" },
+              ],
+            }),
+          ]).stream(),
+          stderr: new Blob([]).stream(),
+          exited: Promise.resolve(0),
+        } as any;
+      });
+
+      const registryMock = { listModels: async () => [] } as any;
+      try {
+        const models = await harnessModels("opencode", registryMock);
+        expect(models.map((model) => model.id)).toEqual([
+          "litellm/cloud/auto",
+          "opencode-go/glm-5.3",
+        ]);
+      } finally {
+        setOpenCodeProviderSource(() => previous);
+        isTesting = false;
+        mockSpawn.mockRestore();
+      }
     });
 
     test("claude-code uses process.env.VIBE_CLAUDE_CODE_MODELS", async () => {
