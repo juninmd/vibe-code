@@ -141,6 +141,16 @@ reads `GET /api/runs/:id/tool-items` and, when a run's stored calls match the lo
 entries one for one, takes `failed` and the kind from them; otherwise it keeps parsing
 the log text, which is also what runs from before this table get.
 
+**Live text.** OpenCode streams text and reasoning token by token
+(`message.part.updated` with a `delta`). The serve transport turns each into a
+snapshot of the part so far (`live_text` event) and the hub sends it as
+`agent_live_text`, coalesced per part every 50 ms (a finished part goes out at once).
+Snapshots are not persisted and carry no cursor: a missed one is replaced by the next, and
+the finished text still lands in the log once. The workspace subscribes to the selected
+session's socket, shows the live part as a trailing reply (reasoning muted), and drops a
+finished part once the log holds the same text. The prompt echo (no `time`) never streams.
+The `cli` transport has no live text.
+
 **Engine handoff.** `POST /api/tasks/:id/messages` accepts `engine` (any
 available engine with `supportsResume`). The task's engine changes, its model is
 cleared unless `model` is also sent, and the turn starts a fresh CLI session of

@@ -11,6 +11,7 @@
   escritório 3D simulados).
 
 ### Added
+- **Texto e raciocínio ao vivo (OpenCode)**: a resposta e o raciocínio do agente aparecem enquanto são escritos, em vez de só quando o trecho termina. O servidor manda o trecho inteiro até ali (`agent_live_text`), agrupado a cada 50 ms por trecho; uma mensagem perdida se corrige na seguinte. Nada disso é gravado: o texto final continua indo para o log uma vez, e a conversa só mostra o trecho ao vivo até o log trazer o mesmo texto. O polling de 1 s continua como rede de segurança.
 - **Chamadas de ferramenta tipadas e persistidas**: cada chamada de uma run vira uma linha em `run_tool_items` (tipo, status, entrada, saída limitada a 8 000 caracteres com segredos mascarados, exit code), atualizada do início ao resultado e fechada como interrompida se a run termina antes. `GET /api/runs/:id/tool-items?after=&limit=` lista por cursor. O work log da conversa usa o status real (comando com exit≠0, chamada interrompida) em vez de depender do texto do log; runs antigas seguem o parser de texto.
 ### Added
 - **Seletor de modelos com busca**: o dropdown de modelo do composer, do terminal e das configurações abre um campo de pesquisa, filtra por provedor, nome ou id (aceita mais de um termo, como `go glm`), agrupa por provedor e navega por teclado (↑/↓/Enter/Esc), com ação para atualizar o catálogo do harness. Modelos do OpenCode Go aparecem no topo, com o custo de cada opção visível: `opencode-go` é assinatura, `opencode` sem `-free` gasta créditos Zen e `litellm` é o gateway.

@@ -2,10 +2,21 @@ import type { ApprovalReply, PermissionMode, SkillPayload } from "@vibe-code/sha
 import type { ApprovalAsk } from "./approvals";
 
 export interface AgentEvent {
-  type: "log" | "status" | "error" | "complete" | "cost" | "session" | "tool_use" | "tool_result";
+  type:
+    | "log"
+    | "status"
+    | "error"
+    | "complete"
+    | "cost"
+    | "session"
+    | "tool_use"
+    | "tool_result"
+    | "live_text";
   stream?: "stdout" | "stderr" | "system";
   content?: string;
   exitCode?: number;
+  /** Text or reasoning still being written: a snapshot of the part, never persisted. */
+  live?: { partId: string; partType: "text" | "reasoning"; text: string; done: boolean };
   toolUse?: {
     toolName: string;
     toolId: string;

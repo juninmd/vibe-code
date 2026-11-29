@@ -441,6 +441,10 @@ export function Conversation({
                           entries={message.work}
                           live={liveTurn && latest?.id === message.id}
                         />
+                      ) : message.reasoning ? (
+                        <p className="rw-reasoning" role="status" aria-label="Raciocínio do agente">
+                          {message.text}
+                        </p>
                       ) : message.text ? (
                         <ChatMarkdown
                           text={message.text}

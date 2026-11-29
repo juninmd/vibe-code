@@ -213,6 +213,7 @@
 .rw-message-text.is-streaming > :last-child::after { content: ""; display: inline-block; width: 7px; height: 1.05em; margin-left: 3px; vertical-align: -.15em; border-radius: 1px; background: var(--rw-accent); animation: rw-caret 1.05s steps(2, jump-none) infinite; }
 @keyframes rw-caret { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 .rw-message-error { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--rw-red) 40%, var(--rw-border)); border-radius: 8px; background: color-mix(in srgb, var(--rw-red) 8%, var(--rw-panel)); color: var(--rw-red); font-size: var(--rw-text-sm); line-height: 1.7; white-space: pre-wrap; }
+.rw-reasoning { margin: 0 0 12px; padding-left: 10px; border-left: 2px solid var(--rw-border); color: var(--rw-muted); font-size: var(--rw-text-sm); font-style: italic; line-height: 1.7; white-space: pre-wrap; }
 .rw-message-error > svg { flex: none; margin-top: 3px; }
 .rw-thread-empty { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 42px 20px; color: var(--rw-muted); text-align: center; font-size: var(--rw-text-sm); }
 .rw-thread-empty > svg { color: var(--rw-faint); }

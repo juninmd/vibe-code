@@ -216,6 +216,17 @@ async function* handle(
     case "line":
       yield* input.parse(mapped.line);
       return;
+    case "stream":
+      yield {
+        type: "live_text",
+        live: {
+          partId: mapped.partId,
+          partType: mapped.partType,
+          text: mapped.text,
+          done: mapped.done,
+        },
+      };
+      return;
     case "log":
       yield { type: "log", stream: mapped.stream, content: mapped.content };
       return;

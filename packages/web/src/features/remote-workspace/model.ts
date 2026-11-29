@@ -25,6 +25,8 @@ export interface Message {
   handoff?: { from: string; to: string };
   /** When the log line was written, for the relative time next to the turn. */
   at?: string;
+  /** Live thinking: shown muted while it streams, never stored. */
+  reasoning?: boolean;
   /** The harness failed this turn; rendered as an error notice, not as prose. */
   error?: boolean;
 }
