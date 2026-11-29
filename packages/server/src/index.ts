@@ -14,6 +14,7 @@ import { AgentTemplateRegistry } from "./agents/agent-templates";
 import { customProviderSecrets } from "./agents/custom-providers";
 import { useDbForOpenCodeProviders } from "./agents/opencode-providers";
 import { Orchestrator } from "./agents/orchestrator";
+import { sweepEnvironments } from "./agents/orchestrator/environment-gc";
 import { EngineRegistry } from "./agents/registry";
 import { AgentRunner } from "./agents/runners/k8s";
 import { runnerSettings } from "./agents/runners/k8s/config";
@@ -261,8 +262,30 @@ try {
   console.warn("[startup] Failed to cleanup stale workspaces:", err);
 }
 
-agentRunner.startBackground();
+// Prepared dependency environments: stale after 14 days, pruned after 30.
+const envGcEnabled = process.env.VIBE_ENV_GC_ENABLED !== "false";
+const envGcIntervalMs = Number(process.env.VIBE_ENV_GC_INTERVAL_MS) || 6 * 60 * 60 * 1000;
+const runEnvironmentGc = () => {
+  if (!envGcEnabled) return;
+  sweepEnvironments(db, DATA_DIR, {
+    staleDays: Number(process.env.VIBE_ENV_STALE_DAYS) || 14,
+    pruneDays: Number(process.env.VIBE_ENV_PRUNE_DAYS) || 30,
+    keepPerFamily: Number(process.env.VIBE_ENV_KEEP_PER_FAMILY) || 3,
+    dryRun: process.env.VIBE_ENV_GC_DRY_RUN === "true",
+  })
+    .then((report) => {
+      if (report.markedStale > 0 || report.pruned > 0) {
+        console.log(
+          `[env-gc] stale=${report.markedStale} pruned=${report.pruned} kept=${report.retained}${report.dryRun ? " (dry-run)" : ""}`
+        );
+      }
+    })
+    .catch((err) => console.warn("[env-gc] failed:", err));
+};
+runEnvironmentGc();
+setInterval(runEnvironmentGc, envGcIntervalMs).unref?.();
 
+agentRunner.startBackground();
 orchestrator.recoverInProgressTasks().catch((err) => {
   console.warn("[startup] recoverInProgressTasks failed:", err);
 });

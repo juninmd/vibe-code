@@ -7,6 +7,7 @@
 - Nova tabela `environments`: identidade, status, proveniência (imagem base, lockfile, gerenciador e versão), caminho no PVC, último uso e vínculo com a run (`agent_runs.environment_id`).
 - A chave do ambiente agora é uma tupla (repositório, imagem base, conteúdo do lockfile, versão do gerenciador), gravada em `environment.json`; diretórios antigos keyed só por lockfile são adotados uma vez.
 - Cada run registra o ambiente de onde partiu e `GET /api/runs/:id/environment` expõe isso; instalação que falha não promove um ambiente incompleto.
+- Reaper de ambientes no boot e a cada 6 h: `stale` após 14 dias, `pruned` após 30, mantendo 3 versões por família de lockfile e protegendo runs ativas e sessões abertas; só apaga caminhos dentro de `vibe-deps/` no data dir. `VIBE_ENV_GC_DRY_RUN=true` simula.
 
 ### Segurança: bootstrap de repositórios
 
