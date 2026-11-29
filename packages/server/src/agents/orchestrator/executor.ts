@@ -25,6 +25,7 @@ import { deleteVirtualKey, generateVirtualKey, getLiteLLMBaseUrl } from "../lite
 import { MemoryService } from "../memory-service";
 import { runBaselineCheck } from "./baseline-check";
 import { captureCheckpoint } from "./checkpoints";
+import { detectInstallPlan } from "./dependency-install";
 import { runPostRunEvaluator } from "./evaluator";
 import { handleAgentEvent } from "./event-handler";
 import { captureFrontendScreenshotIfNeeded } from "./frontend-shot";
@@ -318,32 +319,17 @@ export async function autoInstallDependencies(
     .catch(() => false);
   if (!hasPackageJson) return;
 
-  sysLog("Detecting package manager for dependency installation...");
-  let installCmd: string[] = [];
-
-  const hasBunLock = await access(join(wtPath, "bun.lock"))
-    .then(() => true)
-    .catch(() => false);
-  const hasPnpmLock = await access(join(wtPath, "pnpm-lock.yaml"))
-    .then(() => true)
-    .catch(() => false);
-  const hasNpmLock = await access(join(wtPath, "package-lock.json"))
-    .then(() => true)
-    .catch(() => false);
-
-  if (hasBunLock) {
-    installCmd = ["bun", "install"];
-  } else if (hasPnpmLock) {
-    installCmd = ["pnpm", "install"];
-  } else if (hasNpmLock) {
-    installCmd = ["npm", "install"];
-  } else {
-    installCmd = ["bun", "install"]; // Default fallback
+  // No lockfile, no automatic install: unpinned dependencies would run before
+  // the agent starts. The agent can still install explicitly when it decides to.
+  const plan = await detectInstallPlan(wtPath);
+  if (!plan) {
+    sysLog("No lockfile found; skipping automatic dependency installation.");
+    return;
   }
 
-  sysLog(`Running automatic dependency installation: ${installCmd.join(" ")}...`);
+  sysLog(`Running automatic dependency installation: ${plan.command.join(" ")}...`);
   try {
-    const proc = Bun.spawn(installCmd, {
+    const proc = Bun.spawn(plan.command, {
       cwd: wtPath,
       stdout: "pipe",
       stderr: "pipe",
@@ -368,74 +354,6 @@ export async function autoInstallDependencies(
   } catch (err: unknown) {
     const errMsg = err instanceof Error ? err.message : String(err);
     sysLog(`Error auto-installing dependencies: ${errMsg}`);
-  }
-}
-
-export async function runWorkspaceScripts(
-  type: "setup" | "teardown",
-  wtPath: string,
-  repoName: string,
-  sysLog: (msg: string) => void
-): Promise<void> {
-  let configPath = join(wtPath, ".superset", "config.json");
-  let configExists = false;
-
-  try {
-    await access(configPath);
-    configExists = true;
-  } catch {
-    configPath = join(wtPath, ".vibe-code", "config.json");
-    try {
-      await access(configPath);
-      configExists = true;
-    } catch {
-      return; // No config found
-    }
-  }
-
-  if (!configExists) return;
-
-  try {
-    const configContent = await readFile(configPath, "utf8");
-    const config = JSON.parse(configContent);
-    const scripts = config[type];
-
-    if (Array.isArray(scripts) && scripts.length > 0) {
-      sysLog(`Running ${type} scripts from ${configPath}...`);
-      const env = {
-        ...agentProcessEnv(),
-        SUPERSET_WORKSPACE_NAME: repoName,
-        SUPERSET_ROOT_PATH: wtPath,
-        VIBE_CODE_WORKSPACE_NAME: repoName,
-        VIBE_CODE_ROOT_PATH: wtPath,
-      };
-
-      for (const script of scripts) {
-        if (typeof script !== "string") continue;
-        sysLog(`> ${script}`);
-
-        const proc = Bun.spawn(["sh", "-c", script], {
-          cwd: wtPath,
-          env,
-          stdout: "pipe",
-          stderr: "pipe",
-        });
-
-        const stdoutText = await new Response(proc.stdout).text();
-        const stderrText = await new Response(proc.stderr).text();
-        const exitCode = await proc.exited;
-
-        if (stdoutText.trim()) sysLog(stdoutText.trim());
-        if (stderrText.trim()) sysLog(stderrText.trim());
-
-        if (exitCode !== 0) {
-          sysLog(`${type} script '${script}' failed with exit code ${exitCode}`);
-        }
-      }
-      sysLog(`${type} scripts completed.`);
-    }
-  } catch (err: any) {
-    sysLog(`Failed to execute ${type} scripts: ${err.message}`);
   }
 }
 
@@ -778,11 +696,8 @@ export async function executeAgent(
     setRunPhase("worktree_ready");
 
     if (!reusableWorkspacePath) {
-      // Auto-install dependencies if package.json exists
+      // Auto-install dependencies when the repo pins them with a lockfile.
       await autoInstallDependencies(wtPath, sysLog);
-
-      // Run setup scripts if available
-      await runWorkspaceScripts("setup", wtPath, repo.name, sysLog);
 
       // M4: Baseline verification — detect pre-existing breakage before autonomous runs.
       // Skip on interactive remote sessions so the first turn starts immediately.
@@ -1963,9 +1878,6 @@ export async function executeAgent(
     }
 
     if (wtPath && !isRemoteSession) {
-      // Run teardown scripts before removing worktree
-      await runWorkspaceScripts("teardown", wtPath, repo.name, sysLog);
-
       try {
         await git.removeWorktree(barePath, wtPath);
       } catch {}
