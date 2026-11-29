@@ -12,8 +12,6 @@ const session = (over: Partial<Session>): Session => ({
   model: "",
   branch: "main",
   updatedAt: "2026-11-26T00:00:00.000Z",
-  messages: [],
-  changes: [],
   ...over,
 });
 const projects = [{ id: "p1", name: "demo-app" }];

@@ -18,12 +18,12 @@ bun run build
 Abra http://127.0.0.1:5188/. O servidor real escuta somente em `127.0.0.1`;
 banco, clones e registro ficam em `%TEMP%/vibe-code-unified-preview`.
 O script aceita `-Port` e `-PreviewDirectory` e preserva os dados ao encerrar.
-Para usar uma instalação existente, abra `/` na origem dela. O Vite preview sem
-backend permite apenas a demonstração explícita com `?demo=1`.
+Para usar uma instalação existente, abra `/` na origem dela.
 
 ## Fluxos reais
 
-- **Projetos:** conecte uma URL ou caminho Git em Configurações → Projetos.
+- **Projetos:** conecte uma URL ou caminho Git em Configurações → Projetos. A mesma
+  tela exclui projetos, com confirmação.
   O clone é preparado pelo servidor; a criação de sessão consulta as branches reais.
 - **Conversa:** enviar inicia uma tarefa conversacional quando o engine anuncia
   suporte a retomada. O OpenCode usa o mesmo contexto e workspace nas mensagens
@@ -50,8 +50,7 @@ backend permite apenas a demonstração explícita com `?demo=1`.
 
 Engines sem suporte a conversa retomável, como o adaptador headless atual do
 Claude Code, criam sessões manuais que usam o terminal nativo. Não há simulação de
-respostas em sessões reais. A demonstração é opcional e identifica seus exemplos;
-as páginas de recursos/configurações continuam consultando o servidor.
+respostas.
 
 ## Plugins remotos e importação em lote
 

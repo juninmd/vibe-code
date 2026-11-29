@@ -35,12 +35,11 @@ function renderPage(section: string) {
     <QueryClientProvider client={client}>
       <SettingsPage
         initialSection={section}
-        workspace={{ server: true } as ReturnType<typeof useRemoteWorkspace>}
+        workspace={{} as ReturnType<typeof useRemoteWorkspace>}
         compact={false}
         setCompact={vi.fn()}
         inspector
         setInspector={vi.fn()}
-        onSource={vi.fn()}
       />
     </QueryClientProvider>
   );
@@ -58,9 +57,9 @@ describe("Settings by action", () => {
     const nav = screen.getByRole("navigation", { name: "Seções de configurações" });
     expect(within(nav).queryByText(/Execução/)).toBeNull();
     expect(within(nav).getByRole("button", { name: /Marketplace MCP/ })).toBeInTheDocument();
-    expect(normalizeSection("runner", true)).toBe("agents");
-    expect(normalizeSection("github", true)).toBe("accounts");
-    expect(normalizeSection("nope", false)).toBe("interface");
+    expect(normalizeSection("runner")).toBe("agents");
+    expect(normalizeSection("github")).toBe("accounts");
+    expect(normalizeSection("nope")).toBe("setup");
   });
 
   it("installs a server without fields in one click", async () => {

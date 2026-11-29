@@ -1,6 +1,5 @@
 import { SESSION_SOURCE_LABELS } from "@vibe-code/shared";
 import { useMemo } from "react";
-import { DEMO_SESSIONS } from "../../../components/office3d/demo";
 import { ENVIRONMENTS, isEnvironment } from "../../../components/office3d/environments";
 import { SOURCE_SKIN } from "../../../components/office3d/scene";
 import { AVATAR_SKINS, isAvatarSkin } from "../../../components/office3d/skins";
@@ -11,17 +10,13 @@ import { appSessionCards, mergeOpenCards } from "./appSessions";
 
 /** 3D office: every open CLI session becomes a character working at a desk. */
 export function OfficeView({ workspace }: { workspace: Workspace }) {
-  const { board } = useSessions(workspace.server, 10_000);
-  const demo = !workspace.server;
+  const { board } = useSessions(true, 10_000);
   const open = useMemo(
     () =>
-      (demo
-        ? DEMO_SESSIONS
-        : mergeOpenCards(appSessionCards(workspace.sessions, workspace.projects), board.cards)
-      )
+      mergeOpenCards(appSessionCards(workspace.sessions, workspace.projects), board.cards)
         .filter((c) => c.status === "active" || c.status === "idle")
         .slice(0, 12),
-    [board.cards, demo, workspace.sessions, workspace.projects]
+    [board.cards, workspace.sessions, workspace.projects]
   );
 
   const { canvasRef, selected, failed, environment, setEnvironment, skin, setSkin } =
@@ -41,7 +36,6 @@ export function OfficeView({ workspace }: { workspace: Workspace }) {
           <span className="rw-status-dot working" />
           {working} trabalhando
         </span>
-        {demo && <span className="rw-office-chip">demonstração</span>}
         <span className="rw-office-spacer" />
         <label className="rw-office-chip">
           Ambiente

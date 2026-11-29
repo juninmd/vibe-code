@@ -1,6 +1,15 @@
 # Changelog
 
 ## [Unreleased]
+
+### Excluir projetos e fim da demonstração
+
+- Configurações → Projetos exclui agrupamentos (repositórios e sessões ficam) e repositórios
+  (sessões e histórico daqui são apagados; nada muda no provedor Git), sempre com confirmação.
+- **Segurança:** `DELETE /api/repos/:id` agora exige acesso ao workspace do repositório.
+- Removida a demonstração interativa (`?demo=1`, seleção de origem das sessões, terminal e
+  escritório 3D simulados).
+
 ### Added
 - **Seletor de modelos com busca**: o dropdown de modelo do composer, do terminal e das configurações abre um campo de pesquisa, filtra por provedor, nome ou id (aceita mais de um termo, como `go glm`), agrupa por provedor e navega por teclado (↑/↓/Enter/Esc), com ação para atualizar o catálogo do harness. Modelos do OpenCode Go aparecem no topo, com o custo de cada opção visível: `opencode-go` é assinatura, `opencode` sem `-free` gasta créditos Zen e `litellm` é o gateway.
 - **PR pedido na conversa**: escrever "abra um PR" em uma sessão conversacional autoriza e publica o PR automaticamente ao fim do turno (commit, push e abertura/atualização), sem exigir um segundo clique. O botão Criar PR continua disponível e as duas chamadas são serializadas para não empurrar a mesma branch duas vezes.

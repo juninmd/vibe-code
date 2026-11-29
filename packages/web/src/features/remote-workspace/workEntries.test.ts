@@ -105,8 +105,6 @@ describe("messagesFromLogs", () => {
         model: "m",
         branch: "b",
         updatedAt: new Date(0).toISOString(),
-        messages: [],
-        changes: [],
       },
       ["Vou começar.", "  Reading a.ts", "    Read 3 non-empty lines", "Feito."].map(log)
     );
@@ -140,8 +138,6 @@ describe("engine handoff", () => {
         model: "m",
         branch: "b",
         updatedAt: new Date(0).toISOString(),
-        messages: [],
-        changes: [],
       },
       [
         log("stdout", "Criei X.", 1),
