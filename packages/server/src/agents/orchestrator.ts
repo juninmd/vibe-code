@@ -15,6 +15,7 @@ import {
   type RemotePullRequestInput,
 } from "./orchestrator/remote-pr";
 import { logOrchestratorEvent } from "./orchestrator/terminal-logger";
+import { QuestionBroker } from "./questions";
 import type { EngineRegistry } from "./registry";
 
 interface ActiveRun {
@@ -79,6 +80,22 @@ export class Orchestrator {
             taskId: approval.taskId,
             approvalId: approval.id,
             reply: notice.reply,
+          }
+    );
+  });
+
+  /** Questions the agent asked a person mid-turn (conversational sessions only). */
+  readonly questions = new QuestionBroker((notice) => {
+    const { question } = notice;
+    this.hub.broadcastToTask(
+      question.taskId,
+      notice.kind === "requested"
+        ? { type: "question_requested", question }
+        : {
+            type: "question_resolved",
+            taskId: question.taskId,
+            questionId: question.id,
+            answered: notice.answered,
           }
     );
   });
@@ -362,6 +379,7 @@ export class Orchestrator {
         (c) => this.sysLog(run.id, task.id, c),
         () => {
           this.approvals.cancelRun(run.id);
+          this.questions.cancelRun(run.id);
           const active = this.activeRuns.get(task.id);
           if (active?.runId === run.id) this.activeRuns.delete(task.id);
           // "Open a PR" typed in the chat is an explicit grant; publish as soon

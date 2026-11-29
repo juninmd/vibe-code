@@ -22,6 +22,7 @@ function fakeClient(options: FakeOptions) {
     prompt: [],
     reply: [],
     reject: [],
+    answer: [],
     abort: [],
     subscribeSignal: [],
   };
@@ -45,7 +46,10 @@ function fakeClient(options: FakeOptions) {
         if (options.replyFails) throw new Error("connection refused");
       },
     },
-    question: { reject: async (body: unknown) => calls.reject.push(body) },
+    question: {
+      reject: async (body: unknown) => calls.reject.push(body),
+      reply: async (body: unknown) => calls.answer.push(body),
+    },
     event: {
       subscribe: async (_params: unknown, opts: { signal?: AbortSignal }) => {
         calls.subscribeSignal = [opts.signal];
@@ -164,6 +168,94 @@ describe("runServeTurn", () => {
     expect(fake.calls.reply).toEqual([{ requestID: "per_1", reply: "once" }]);
     expect(fake.calls.reject).toEqual([{ requestID: "q_1" }]);
     expect(events.some((e) => e.content?.includes("question skipped: Qual?"))).toBe(true);
+  });
+
+  describe("interactive questions", () => {
+    const asked = {
+      type: "question.asked",
+      properties: {
+        id: "q_1",
+        sessionID: SID,
+        questions: [
+          {
+            question: "Qual banco?",
+            header: "Banco",
+            options: [{ label: "SQLite", description: "local" }],
+          },
+        ],
+      },
+    };
+
+    it("hands the question to the operator and sends the answers back to OpenCode", async () => {
+      const fake = fakeClient({ events: [asked, idle] });
+      const seen: unknown[] = [];
+      const events = await collect(
+        runServeTurn(
+          input(fake, {
+            ask: async (request) => {
+              seen.push(request.questions);
+              return [["SQLite"]];
+            },
+          }).value
+        )
+      );
+      await Bun.sleep(0);
+      expect(fake.calls.answer).toEqual([{ requestID: "q_1", answers: [["SQLite"]] }]);
+      expect(fake.calls.reject).toEqual([]);
+      expect(seen[0]).toEqual([
+        {
+          question: "Qual banco?",
+          header: "Banco",
+          options: [{ label: "SQLite", description: "local" }],
+        },
+      ]);
+      expect(events.some((e) => e.content === "[opencode] question: Qual banco?")).toBe(true);
+    });
+
+    it("rejects the question when the operator skips it", async () => {
+      const fake = fakeClient({ events: [asked, idle] });
+      await collect(runServeTurn(input(fake, { ask: async () => null }).value));
+      await Bun.sleep(0);
+      expect(fake.calls.reject).toEqual([{ requestID: "q_1" }]);
+      expect(fake.calls.answer).toEqual([]);
+    });
+
+    it("rejects an ask it could not parse instead of showing a card nobody can answer", async () => {
+      const bad = {
+        type: "question.asked",
+        properties: { id: "q_2", sessionID: SID, questions: [{ question: "" }] },
+      };
+      const fake = fakeClient({ events: [bad, idle] });
+      let asked = false;
+      await collect(
+        runServeTurn(
+          input(fake, {
+            ask: async () => {
+              asked = true;
+              return [["x"]];
+            },
+          }).value
+        )
+      );
+      await Bun.sleep(0);
+      expect(asked).toBe(false);
+      expect(fake.calls.reject).toEqual([{ requestID: "q_2" }]);
+    });
+
+    it("rejects instead of hanging when asking the operator throws", async () => {
+      const fake = fakeClient({ events: [asked, idle] });
+      await collect(
+        runServeTurn(
+          input(fake, {
+            ask: async () => {
+              throw new Error("broker gone");
+            },
+          }).value
+        )
+      );
+      await Bun.sleep(0);
+      expect(fake.calls.reject).toEqual([{ requestID: "q_1" }]);
+    });
   });
 
   it("marks the turn failed on a session error", async () => {

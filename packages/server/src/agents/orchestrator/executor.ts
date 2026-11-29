@@ -520,7 +520,8 @@ export async function executeAgent(
 
   const monitorId = setInterval(() => {
     // Waiting on the operator is not a stall.
-    if (orchestrator?.approvals.hasPending(run.id)) lastActivity = Date.now();
+    if (orchestrator?.approvals.hasPending(run.id) || orchestrator?.questions.hasPending(run.id))
+      lastActivity = Date.now();
     const inactiveSecs = Math.round((Date.now() - lastActivity) / 1000);
     if (Date.now() - lastActivity > INACTIVITY_MS) {
       timedOut = true;
@@ -1054,6 +1055,11 @@ export async function executeAgent(
       decidePermission: orchestrator
         ? (ask) => orchestrator.approvals.request(task.id, run.id, ask)
         : undefined,
+      // Only a conversation has someone to answer; an autonomous run tells the agent to carry on.
+      askQuestion:
+        orchestrator && isRemoteSession
+          ? (ask) => orchestrator.questions.request(task.id, run.id, ask)
+          : undefined,
     })) {
       if (abort.signal.aborted) break;
       recordCliLoadedSkills();

@@ -842,3 +842,19 @@
 .rw-nav-group.open .rw-nav-group-caret { transform: rotate(90deg); }
 .rw-nav-subitems { display: grid; gap: 1px; margin: 1px 0 3px 17px; padding-left: 8px; border-left: 1px solid var(--rw-border); }
 @media (prefers-reduced-motion: reduce) { .rw-nav-group-caret { transition: none; } }
+.rw-question-item { min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
+.rw-question-item legend { padding: 0; margin-bottom: 6px; font-size: var(--rw-text-sm); color: var(--rw-text); line-height: 1.5; }
+.rw-question-item legend strong { color: var(--rw-strong); font-weight: 600; }
+.rw-question-option { display: flex; align-items: flex-start; gap: 8px; min-height: 32px; padding: 5px 2px; font-size: var(--rw-text-sm); color: var(--rw-secondary); cursor: pointer; }
+.rw-question-option input { margin-top: 3px; accent-color: var(--rw-accent); }
+.rw-question-option small { display: block; color: var(--rw-muted); font-size: var(--rw-text-sm); }
+.rw-question-text { width: 100%; margin-top: 6px; padding: 7px 10px; border: 1px solid var(--rw-border); border-radius: 6px; background: var(--rw-sidebar); color: var(--rw-text); font-size: var(--rw-text-sm); }
+.rw-question-text:focus-visible, .rw-question-option input:focus-visible { outline: 2px solid var(--rw-accent); outline-offset: 2px; }
+.rw-todos { margin: 6px 0 14px; padding: 8px 12px; border: 1px solid var(--rw-border); border-radius: 9px; background: var(--rw-panel); }
+.rw-todos summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: var(--rw-text-sm); color: var(--rw-secondary); }
+.rw-todos summary span { margin-left: auto; color: var(--rw-muted); font-variant-numeric: tabular-nums; }
+.rw-todos ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.rw-todos li { display: flex; gap: 8px; font-size: var(--rw-text-sm); line-height: 1.5; color: var(--rw-secondary); }
+.rw-todos li[data-status="completed"], .rw-todos li[data-status="cancelled"] { color: var(--rw-muted); text-decoration: line-through; }
+.rw-todos li[data-status="in_progress"] { color: var(--rw-strong); }
+.rw-todo-mark { flex: none; width: 1em; text-align: center; }

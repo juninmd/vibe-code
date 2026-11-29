@@ -3,6 +3,8 @@
  * prints, so both transports share one parser and the conversation reads the same.
  */
 
+import type { AgentQuestion } from "@vibe-code/shared";
+
 export interface ServeEvent {
   type: string;
   properties?: Record<string, unknown>;
@@ -20,6 +22,7 @@ export interface QuestionAsk {
   id: string;
   sessionID: string;
   text: string;
+  questions: AgentQuestion[];
 }
 
 export type MappedEvent =
@@ -52,6 +55,43 @@ function errorMessage(error: unknown): string {
   if (!error || typeof error !== "object") return String(error ?? "Unknown error");
   const value = error as { name?: string; message?: string; data?: { message?: string } };
   return value.data?.message ?? value.message ?? value.name ?? "Unknown error";
+}
+
+const QUESTION_LIMITS = { questions: 10, options: 20, text: 2_000, header: 60, label: 200 };
+
+/**
+ * The agent's own words, bounded: they go to the browser and into a card. Answers are matched to
+ * the original questions by position and label, so a question that would have to be altered
+ * (too many, empty, or a label that does not fit) makes the whole ask unusable: `[]`.
+ */
+export function parseQuestions(raw: unknown): AgentQuestion[] {
+  if (!Array.isArray(raw) || raw.length > QUESTION_LIMITS.questions) return [];
+  const parsed: AgentQuestion[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") return [];
+    const value = item as Record<string, unknown>;
+    const question = typeof value.question === "string" ? value.question.trim() : "";
+    if (!question) return [];
+    const options: AgentQuestion["options"] = [];
+    for (const option of Array.isArray(value.options) ? value.options : []) {
+      const entry = (option ?? {}) as Record<string, unknown>;
+      const label = typeof entry.label === "string" ? entry.label : "";
+      if (!label.trim() || label.length > QUESTION_LIMITS.label) return [];
+      const description = typeof entry.description === "string" ? entry.description : "";
+      options.push({ label, description: description.slice(0, 500) });
+    }
+    parsed.push({
+      question: question.slice(0, QUESTION_LIMITS.text),
+      header: (typeof value.header === "string" ? value.header : "").slice(
+        0,
+        QUESTION_LIMITS.header
+      ),
+      options: options.slice(0, QUESTION_LIMITS.options),
+      ...(value.multiple === true ? { multiple: true } : {}),
+      ...(value.custom === false ? { custom: false } : {}),
+    });
+  }
+  return parsed;
 }
 
 /** Stateful because the bus repeats a part on every update; each finished part is emitted once. */
@@ -226,15 +266,12 @@ export class ServeEventMapper {
   }
 
   private question(props: Record<string, unknown>): QuestionAsk {
-    const questions = (props.questions as Array<{ question?: string }> | undefined) ?? [];
+    const questions = parseQuestions(props.questions);
     return {
       id: String(props.id ?? ""),
       sessionID: String(props.sessionID ?? ""),
-      text:
-        questions
-          .map((q) => q.question ?? "")
-          .filter(Boolean)
-          .join(" / ") || "Pergunta",
+      text: questions.map((q) => q.question).join(" / ") || "Pergunta",
+      questions,
     };
   }
 }

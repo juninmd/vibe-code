@@ -569,6 +569,9 @@ export class OpenCodeEngine implements AgentEngine {
           signal: options.signal,
           parse: (line) => this.parseLine(JSON.stringify(line), accumulators),
           decide: supervised ? options.decidePermission : undefined,
+          ask: options.askQuestion
+            ? (request) => options.askQuestion?.(request) ?? Promise.resolve(null)
+            : undefined,
           start: this.serveStart,
         }),
         this.heartbeatIntervalMs,

@@ -25,7 +25,9 @@ import { ErrorNotice } from "./ManagementViews";
 import { McpAuthNotice } from "./McpConnections";
 import { ModelPicker } from "./ModelPicker";
 import { STATUS } from "./model";
+import { QuestionList } from "./QuestionCard";
 import { GROUP_LABELS, type GroupBy, groupSessions } from "./surfaces/grouping";
+import { TodoPanel } from "./TodoPanel";
 import type { useRemoteWorkspace } from "./useRemoteWorkspace";
 import { WorkLog } from "./WorkLog";
 
@@ -462,13 +464,22 @@ export function Conversation({
               error={workspace.approvals.error}
               onAnswer={(approval, reply) => void workspace.approvals.answer(approval, reply)}
             />
+            <TodoPanel todos={workspace.todos} />
+            <QuestionList
+              questions={workspace.questions.of(selected.id)}
+              answering={workspace.questions.answering}
+              error={workspace.questions.error}
+              onAnswer={(question, reply) => void workspace.questions.answer(question, reply)}
+            />
             {working && (
               <div className="rw-thinking" role="status">
                 <Spinner />
                 <span>
-                  {workspace.approvals.awaiting.has(selected.id)
-                    ? "Aguardando sua aprovação"
-                    : "Sessão em execução no servidor"}
+                  {workspace.questions.awaiting.has(selected.id)
+                    ? "Aguardando sua resposta"
+                    : workspace.approvals.awaiting.has(selected.id)
+                      ? "Aguardando sua aprovação"
+                      : "Sessão em execução no servidor"}
                 </span>
                 <ElapsedTimer active={working} />
               </div>

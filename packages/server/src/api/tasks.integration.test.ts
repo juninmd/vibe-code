@@ -9,6 +9,7 @@ import { Hono } from "hono";
 import { resolveAccountForIdentity } from "../accounts";
 import { ApprovalBroker } from "../agents/approvals";
 import type { Orchestrator } from "../agents/orchestrator";
+import { QuestionBroker } from "../agents/questions";
 import { createDb } from "../db";
 import type { GitService } from "../git/git-service";
 import { createTasksRouter } from "./tasks";
@@ -1270,6 +1271,79 @@ describe("tool approvals", () => {
     ).toBe(404);
     expect((await answer(app, path, { reply: "reject" })).status).toBe(200);
     expect((await answer(app, path, { reply: "once" })).status).toBe(404);
+  });
+});
+
+describe("agent questions", () => {
+  const questions = [
+    {
+      question: "Qual banco?",
+      header: "Banco",
+      options: [
+        { label: "SQLite", description: "" },
+        { label: "Postgres", description: "" },
+      ],
+      custom: false,
+    },
+  ];
+
+  function setup() {
+    const db = makeDb();
+    const repo = seedRepo(db);
+    const task = db.tasks.create({
+      title: "Chat",
+      description: "x",
+      repoId: repo.id,
+      engine: "opencode",
+      tags: ["remote-session"],
+    });
+    const broker = new QuestionBroker(() => {});
+    const app = buildApp(db, makeOrchestrator({ questions: broker } as Partial<Orchestrator>));
+    return { db, task, app, broker, path: `/api/tasks/${task.id}/questions` };
+  }
+  const post = (app: Hono, path: string, body: unknown) =>
+    app.request(path, {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json" },
+    });
+
+  it("lists the pending question and resumes the agent with the operator's answers", async () => {
+    const { task, app, broker, path } = setup();
+    const pending = broker.request(task.id, "r1", { id: "q_1", questions });
+    const listed = await (await app.request(path)).json();
+    expect(listed.data).toMatchObject([{ id: "q_1", runId: "r1", questions }]);
+    expect((await post(app, `${path}/q_1`, { answers: [["SQLite"]] })).status).toBe(200);
+    expect(await pending).toEqual([["SQLite"]]);
+    expect((await (await app.request(path)).json()).data).toEqual([]);
+  });
+
+  it("resumes the agent with a skip", async () => {
+    const { task, app, broker, path } = setup();
+    const pending = broker.request(task.id, "r1", { id: "q_1", questions });
+    expect((await post(app, `${path}/q_1`, { skip: true })).status).toBe(200);
+    expect(await pending).toBeNull();
+  });
+
+  it("refuses answers that do not fit and keeps the question open", async () => {
+    const { task, app, broker, path } = setup();
+    void broker.request(task.id, "r1", { id: "q_1", questions });
+    expect((await post(app, `${path}/q_1`, { answers: [["Mongo"]] })).status).toBe(400);
+    expect((await post(app, `${path}/q_1`, { answers: [] })).status).toBe(400);
+    expect((await post(app, `${path}/q_1`, { nonsense: 1 })).status).toBe(400);
+    expect(broker.listByTask(task.id)).toHaveLength(1);
+  });
+
+  it("answers 404 for an unknown, answered or other task's question", async () => {
+    const { db, task, app, broker, path } = setup();
+    void broker.request(task.id, "r1", { id: "q_1", questions });
+    const other = db.tasks.create({ title: "o", description: "", repoId: task.repoId });
+    expect(
+      (await post(app, `/api/tasks/${other.id}/questions/q_1`, { answers: [["SQLite"]] })).status
+    ).toBe(404);
+    expect((await post(app, `${path}/nope`, { skip: true })).status).toBe(404);
+    expect((await post(app, `${path}/q_1`, { skip: true })).status).toBe(200);
+    expect((await post(app, `${path}/q_1`, { skip: true })).status).toBe(404);
   });
 });
 

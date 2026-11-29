@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { promptModel, ServeEventMapper } from "./events";
+import { parseQuestions, promptModel, ServeEventMapper } from "./events";
 
 const SID = "ses_main";
 const part = (p: Record<string, unknown>) => ({
@@ -97,8 +97,45 @@ describe("ServeEventMapper", () => {
     });
     expect(mapped).toEqual({
       kind: "question",
-      request: { id: "q1", sessionID: SID, text: "Qual banco?" },
+      request: {
+        id: "q1",
+        sessionID: SID,
+        text: "Qual banco?",
+        questions: [{ question: "Qual banco?", header: "", options: [] }],
+      },
     });
+  });
+});
+
+describe("parseQuestions", () => {
+  it("keeps options, multiple and custom flags and bounds what the agent wrote", () => {
+    const [q] = parseQuestions([
+      {
+        question: "  Qual?  ",
+        header: "H".repeat(100),
+        options: [
+          { label: "A", description: "d" },
+          ...Array.from({ length: 30 }, (_, i) => ({ label: `o${i}`, description: "" })),
+        ],
+        multiple: true,
+        custom: false,
+      },
+    ]);
+    expect(q.question).toBe("Qual?");
+    expect(q.header).toHaveLength(60);
+    expect(q.options).toHaveLength(20);
+    expect(q.options[0]).toEqual({ label: "A", description: "d" });
+    expect(q).toMatchObject({ multiple: true, custom: false });
+  });
+
+  it("makes the whole ask unusable when it would have to be altered, so answers never misalign", () => {
+    const ok = { question: "Q", options: [{ label: "A", description: "" }] };
+    expect(parseQuestions("x")).toEqual([]);
+    expect(parseQuestions([ok, { question: "" }, ok])).toEqual([]);
+    expect(parseQuestions([ok, null])).toEqual([]);
+    expect(parseQuestions(Array.from({ length: 11 }, () => ok))).toEqual([]);
+    expect(parseQuestions([{ question: "Q", options: [{ label: "" }] }])).toEqual([]);
+    expect(parseQuestions([{ question: "Q", options: [{ label: "x".repeat(201) }] }])).toEqual([]);
   });
 });
 

@@ -11,7 +11,9 @@ import { useWebSocket } from "../../hooks/useWebSocket";
 import { withSupervised } from "./approvals";
 import { applyLiveText, type LivePart, withLiveParts } from "./liveText";
 import { messagesFromLogs, projectFromRepo, sessionFromTask } from "./model";
+import { latestTodos } from "./todos";
 import { useApprovals } from "./useApprovals";
+import { useQuestions } from "./useQuestions";
 
 const SUPERVISED_KEY = "rw-supervised";
 const TOOL_ITEM_PAGE = 200;
@@ -97,6 +99,7 @@ export function useRemoteWorkspace() {
     .map(sessionFromTask);
   const selected = sessions.find((s) => s.id === selectedId) ?? null;
   const approvals = useApprovals(sessions);
+  const questions = useQuestions(sessions);
   const project = projects.find((p) => p.id === (selected?.projectId ?? projectId)) ?? projects[0];
   const updatePending = (key: string, pending: boolean) => {
     if (pending) pendingActions.current.add(key);
@@ -159,7 +162,6 @@ export function useRemoteWorkspace() {
   }, [selectedId, socketConnected]);
   // A new turn starts clean: a part an aborted turn never finished must not come back.
   const working = selected?.status === "working";
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when a turn starts.
   useEffect(() => {
     if (working) setLiveParts(new Map());
   }, [working]);
@@ -449,11 +451,13 @@ export function useRemoteWorkspace() {
     }
   };
   return {
+    todos: latestTodos(history.data?.toolItems ?? []),
     rewind,
     supervised,
     setSupervised,
     setSessionSupervised,
     approvals,
+    questions,
     projects,
     sessions,
     archivedSessions,
