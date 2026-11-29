@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { parseQuestions, promptModel, ServeEventMapper } from "./events";
+import { parseQuestions, promptModel, providerFailureHint, ServeEventMapper } from "./events";
 
 const SID = "ses_main";
 const part = (p: Record<string, unknown>) => ({
@@ -103,6 +103,91 @@ describe("ServeEventMapper", () => {
         text: "Qual banco?",
         questions: [{ question: "Qual banco?", header: "", options: [] }],
       },
+    });
+  });
+});
+
+describe("usage and provider failures", () => {
+  const finish = (tokens: Record<string, unknown>, cost = 0) => ({
+    type: "message.part.updated",
+    properties: {
+      sessionID: SID,
+      part: { id: "prt_fin", sessionID: SID, type: "step-finish", cost, tokens },
+    },
+  });
+
+  it("reports the context a finished step holds, with the model the bus named", () => {
+    const mapper = new ServeEventMapper(SID);
+    mapper.map({
+      type: "message.updated",
+      properties: { sessionID: SID, info: { role: "assistant", providerID: "p", modelID: "m" } },
+    });
+    const out = mapper.map(
+      finish({ input: 1000, output: 200, reasoning: 50, cache: { read: 3000, write: 100 } }, 0.02)
+    );
+    expect(out.map((event) => event.kind)).toEqual(["line", "usage"]);
+    expect(out[1]).toEqual({
+      kind: "usage",
+      usage: {
+        contextUsed: 4350,
+        input: 1000,
+        output: 200,
+        reasoning: 50,
+        cacheRead: 3000,
+        cacheWrite: 100,
+        costUsd: 0.02,
+        model: { providerID: "p", modelID: "m" },
+      },
+    });
+  });
+
+  it("ignores a step that reports no tokens, and a user message's model", () => {
+    const mapper = new ServeEventMapper(SID);
+    mapper.map({
+      type: "message.updated",
+      properties: { sessionID: SID, info: { role: "user", providerID: "x", modelID: "y" } },
+    });
+    const out = mapper.map(finish({ input: 0, output: 0, cache: { read: 0, write: 0 } }));
+    expect(out.map((event) => event.kind)).toEqual(["line"]);
+  });
+
+  it("tells running out of credit from being rate limited", () => {
+    expect(providerFailureHint(402, "Payment required")).toMatch(/Sem crédito/);
+    expect(providerFailureHint(undefined, "Your credit balance is too low")).toMatch(/Sem crédito/);
+    expect(providerFailureHint(429, "Too Many Requests")).toMatch(/Limite do provedor/);
+    // A 429 whose text mentions credit is still a wait, not a billing problem.
+    expect(providerFailureHint(429, "insufficient quota, retry later")).toMatch(
+      /Limite do provedor/
+    );
+    expect(providerFailureHint(500, "boom")).toBeUndefined();
+  });
+
+  it("puts the hint in session errors and retry logs", () => {
+    const mapper = new ServeEventMapper(SID);
+    expect(
+      mapper.map({
+        type: "session.error",
+        properties: {
+          sessionID: SID,
+          error: { name: "APIError", data: { message: "Too Many Requests", statusCode: 429 } },
+        },
+      })
+    ).toEqual([
+      {
+        kind: "error",
+        message: "Limite do provedor atingido; tente de novo em instantes: Too Many Requests",
+      },
+    ]);
+    const [retry] = mapper.map({
+      type: "session.status",
+      properties: {
+        sessionID: SID,
+        status: { type: "retry", attempt: 2, message: "rate limit hit" },
+      },
+    });
+    expect(retry).toMatchObject({
+      kind: "log",
+      content: expect.stringContaining("Limite do provedor"),
     });
   });
 });

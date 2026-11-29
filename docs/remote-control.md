@@ -162,6 +162,14 @@ counts as activity for the inactivity watchdog, but is skipped after 30 minutes 
 answer, so they keep rejecting the question and the agent carries on. The agent's plan
 (`todowrite`) is read from the stored tool items; no new storage.
 
+**Context meter.** Each finished model step (`step-finish`) yields a `usage` event: context
+used = input + output + cache read + cache write of that step, plus the model's window from
+`provider.list` (looked up once per model with a 2 s cap; the model is the one named in the
+prompt or, otherwise, the one the bus reported on the assistant message). The hub sends it
+as `agent_usage`, keeps only the latest per task in memory (200 tasks) and replays it when a
+client subscribes. Nothing is stored. Provider failures carry a hint: 402 or billing text is
+out of credit, 429 or quota text is a rate limit to wait out (a 429 wins over credit words).
+
 **Engine handoff.** `POST /api/tasks/:id/messages` accepts `engine` (any
 available engine with `supportsResume`). The task's engine changes, its model is
 cleared unless `model` is also sent, and the turn starts a fresh CLI session of

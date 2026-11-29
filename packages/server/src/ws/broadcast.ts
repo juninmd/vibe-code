@@ -15,6 +15,10 @@ const LOG_BATCH_MS = 30;
 /** How long live text accumulates before it is sent; one snapshot per part per window. */
 const LIVE_BATCH_MS = 50;
 
+const MAX_USAGE_TASKS = 200;
+
+type UsageMessage = Extract<WsServerMessage, { type: "agent_usage" }>;
+
 type LivePartMessage = {
   runId: string;
   partId: string;
@@ -59,6 +63,35 @@ export class BroadcastHub {
 
   subscribe(client: WsClient, taskId: string): void {
     client.subscribedTasks.add(taskId);
+    // A client that opens the session mid-turn still sees the context meter.
+    const usage = this.latestUsage.get(taskId);
+    if (usage) this.sendTo(client, usage);
+  }
+
+  /** The latest context usage per task: replayed on subscribe, never stored on disk. */
+  private latestUsage = new Map<string, UsageMessage>();
+
+  publishUsage(taskId: string, message: UsageMessage): void {
+    this.latestUsage.delete(taskId);
+    this.latestUsage.set(taskId, message);
+    // Oldest tasks go first so a long-lived server holds a bounded number.
+    while (this.latestUsage.size > MAX_USAGE_TASKS) {
+      const oldest = this.latestUsage.keys().next().value;
+      if (oldest === undefined) break;
+      this.latestUsage.delete(oldest);
+    }
+    this.broadcastToTask(taskId, message);
+  }
+
+  private sendTo(client: WsClient, message: WsServerMessage): void {
+    const workspaceId = this.getWorkspaceIdForMessage(message);
+    if (workspaceId !== null && client.workspaceId !== null && client.workspaceId !== workspaceId)
+      return;
+    try {
+      client.ws.send(redactSecrets(JSON.stringify(message)));
+    } catch {
+      this.clients.delete(client);
+    }
   }
 
   unsubscribe(client: WsClient, taskId: string): void {

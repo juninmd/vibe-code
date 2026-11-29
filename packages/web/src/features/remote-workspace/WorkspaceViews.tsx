@@ -9,6 +9,7 @@ import { Skeleton } from "../../ui/Skeleton";
 import { Spinner } from "../../ui/Spinner";
 import { AccessModeSelect, ApprovalList } from "./ApprovalCard";
 import { ChatMarkdown } from "./ChatMarkdown";
+import { ContextMeter } from "./ContextMeter";
 import { CopyButton } from "./CopyButton";
 import {
   absoluteTime,
@@ -465,6 +466,7 @@ export function Conversation({
               onAnswer={(approval, reply) => void workspace.approvals.answer(approval, reply)}
             />
             <TodoPanel todos={workspace.todos} />
+            <ContextMeter usage={workspace.usage} />
             <QuestionList
               questions={workspace.questions.of(selected.id)}
               answering={workspace.questions.answering}

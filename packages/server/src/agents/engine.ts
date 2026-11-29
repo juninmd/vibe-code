@@ -17,10 +17,24 @@ export interface AgentEvent {
     | "session"
     | "tool_use"
     | "tool_result"
-    | "live_text";
+    | "live_text"
+    | "usage";
   stream?: "stdout" | "stderr" | "system";
   content?: string;
   exitCode?: number;
+  /** Context size after a model step, for the meter; not persisted. */
+  usage?: {
+    contextUsed: number;
+    contextLimit?: number;
+    step: {
+      input: number;
+      output: number;
+      reasoning: number;
+      cacheRead: number;
+      cacheWrite: number;
+    };
+    stepCostUsd?: number;
+  };
   /** Text or reasoning still being written: a snapshot of the part, never persisted. */
   live?: { partId: string; partType: "text" | "reasoning"; text: string; done: boolean };
   toolUse?: {

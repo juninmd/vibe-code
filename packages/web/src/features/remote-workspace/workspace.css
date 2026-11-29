@@ -858,3 +858,11 @@
 .rw-todos li[data-status="completed"], .rw-todos li[data-status="cancelled"] { color: var(--rw-muted); text-decoration: line-through; }
 .rw-todos li[data-status="in_progress"] { color: var(--rw-strong); }
 .rw-todo-mark { flex: none; width: 1em; text-align: center; }
+.rw-context { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 10px; font-size: var(--rw-text-sm); color: var(--rw-muted); }
+.rw-context-bar { flex: 0 1 140px; min-width: 60px; height: 6px; border-radius: 3px; background: var(--rw-raised); overflow: hidden; }
+.rw-context-bar > span { display: block; height: 100%; background: var(--rw-accent); transition: width .3s ease; }
+.rw-context-warn .rw-context-bar > span { background: var(--rw-red); }
+.rw-context-value { font-variant-numeric: tabular-nums; color: var(--rw-secondary); }
+.rw-context-warn .rw-context-hint { color: var(--rw-red); }
+@media (prefers-reduced-motion: reduce) { .rw-context-bar > span { transition: none; } }
+.rw-context-gauge { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
