@@ -16,6 +16,7 @@ import {
   resolveDefaultTerminalMode,
 } from "./liveLogStream";
 import { ErrorNotice } from "./ManagementViews";
+import { ModelPicker } from "./ModelPicker";
 import type { useRemoteWorkspace } from "./useRemoteWorkspace";
 
 export function HarnessTerminal({
@@ -261,28 +262,25 @@ export function HarnessTerminal({
           )}
           <ErrorNotice error={models.error} />
           <div className="rw-terminal-selectors">
-            <label>
-              Modelo
-              <select
-                aria-label="Modelo do terminal"
-                disabled={busy || anotherRun || !supported}
+            <div className="rw-terminal-field">
+              <span>Modelo</span>
+              <ModelPicker
+                ariaLabel="Modelo do terminal"
+                placement="down"
+                wide
                 value={model}
-                onChange={(event) => {
-                  setModel(event.target.value);
+                disabled={busy || anotherRun || !supported}
+                models={models.data ?? []}
+                loading={models.isFetching}
+                onRefresh={() => void models.refetch()}
+                refreshing={models.isFetching && models.data !== undefined}
+                defaultLabel="Padrão do harness"
+                onChange={(next) => {
+                  setModel(next);
                   setEffort("");
                 }}
-              >
-                <option value="">Padrão do harness</option>
-                {model && !models.data?.some((entry) => entry.id === model) && (
-                  <option value={model}>{model}</option>
-                )}
-                {models.data?.map((entry) => (
-                  <option value={entry.id} key={entry.id}>
-                    {entry.id}
-                  </option>
-                ))}
-              </select>
-            </label>
+              />
+            </div>
             <label>
               Effort
               <select

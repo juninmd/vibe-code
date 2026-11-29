@@ -60,13 +60,16 @@ Conversational sessions retain uncommitted work between turns and across server
 restarts. They stay out of the automatic backlog/retry loops. A completed turn
 means the agent finished responding; it does **not** certify deterministic
 validation. Ask the agent to run checks and review **Changes & validation**.
-The harness does not automatically commit, push or create a PR after each turn.
+The harness does not automatically commit, push or create a PR after every turn.
 **Create PR** (next to the session status) does it on demand, like Claude Code on
 the web: it commits what the agent left in the workspace, pushes the session
 branch and opens the PR (`POST /api/tasks/:id/pull-request`). Once a PR exists
 the button becomes **Update PR** and later turns are pushed to the same PR. The
-workspace and CLI session stay intact, so the conversation continues. The agent
-can also open PRs itself when asked (GitHub MCP is injected when a token is set).
+workspace and CLI session stay intact, so the conversation continues. Asking for
+the PR in the conversation ("abra um PR", "create a pull request") records an
+explicit grant and publishes it as soon as that turn ends, so no second click is
+needed; the button and the automatic publish are serialized. The agent can also
+open PRs itself when asked (GitHub MCP is injected when a token is set).
 Existing autonomous tasks retain their validation/review/publication pipeline.
 
 History stays visible on desktop and opens as a drawer on phones. The context
@@ -113,7 +116,20 @@ next to the model) runs with OpenCode permissions `edit`, `bash`, `webfetch` and
 `tool_approval_requested`, listed by `GET /api/tasks/:id/approvals` and answered
 with `POST /api/tasks/:id/approvals/:approvalId` (`once`, `always`, `reject`).
 A stopped turn rejects what it was waiting on. The `cli` transport cannot ask and
-says so in the log.
+says so in the log. A `reject` is sent with a note telling the agent not to retry
+the call, so it carries on without it (a bare reject would stop OpenCode's whole
+run). Each answer is retried once with a 10 s bound; if it still cannot be
+delivered the turn ends with an error, because OpenCode would wait forever.
+
+**Turn endings and secrets.** Every OpenCode run denies reading `*.env` and
+`*.env.*` (supervised sessions ask instead); `*.env.example` stays readable. A
+`ContextOverflowError` is not fatal: OpenCode compacts and keeps going, and the
+turn fails only if it goes idle uncompacted. `MessageAbortedError` ends the turn as
+stopped (exit 130). A shell command that exits non-zero is a failed tool even
+though OpenCode reports it completed, and tools still running when a turn ends
+early are closed as interrupted. The server is spawned in its own process group,
+which gets SIGTERM and then SIGKILL after 1 s, so a CLI wrapper cannot leave an
+orphaned `opencode serve` behind.
 
 **Engine handoff.** `POST /api/tasks/:id/messages` accepts `engine` (any
 available engine with `supportsResume`). The task's engine changes, its model is
@@ -160,6 +176,14 @@ Models come from the gateway's `/v1/models`, plus the optional fixed list
 
 ### Choosing models
 
+- **Searchable picker:** the model control in the composer, the terminal and
+  Settings opens a search field. Type to filter by provider, id or display name
+  (several terms work: `go glm`), move with ↑/↓, confirm with Enter and dismiss
+  with Esc; the list is grouped by provider, OpenCode Go first, and has a
+  **Atualizar lista** action when the harness catalog changed. Each group and
+  option says what it costs: `opencode-go/*` is the subscription, `opencode/*`
+  without `-free` spends Zen credits, and `litellm/*` needs the gateway key —
+  without that key the LiteLLM models are not offered at all.
 - **Per project:** pick a harness and model on the new-session composer and tap
   **Definir padrão**. New sessions in that project start with it (stored on the
   repository as `default_engine` / `default_model`, `PATCH /api/repos/:id`). The

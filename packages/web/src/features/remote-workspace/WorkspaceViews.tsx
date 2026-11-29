@@ -23,6 +23,7 @@ import { resolvePublishAction } from "./gitActions";
 import { Icon } from "./Icon";
 import { ErrorNotice } from "./ManagementViews";
 import { McpAuthNotice } from "./McpConnections";
+import { ModelPicker } from "./ModelPicker";
 import { type Change, STATUS } from "./model";
 import { GROUP_LABELS, type GroupBy, groupSessions } from "./surfaces/grouping";
 import type { useRemoteWorkspace } from "./useRemoteWorkspace";
@@ -789,6 +790,9 @@ export function Composer({
     return true;
   };
   const field = useRef<HTMLTextAreaElement>(null);
+  // Phone: harness/model/permission live behind one chip instead of a tall settings block.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const modelLabel = (selected ? workspace.nextModel : workspace.model) || "padrão";
   // Grows with the draft up to 40% of the viewport; CSS keeps the same cap on resize.
   const fitComposer = () => {
     const el = field.current;
@@ -878,6 +882,19 @@ export function Composer({
                 >
                   <Icon name="plus" />
                 </button>
+                <button
+                  type="button"
+                  className="rw-settings-chip"
+                  aria-expanded={settingsOpen}
+                  aria-controls="rw-composer-settings"
+                  title="Harness, modelo e permissão"
+                  onClick={() => setSettingsOpen((open) => !open)}
+                >
+                  <span>
+                    {engineName(selectedEngine)} · {modelLabel.split("/").pop()}
+                  </span>
+                  <Icon name="chevron" size={10} />
+                </button>
                 <span className="rw-composer-hint" id="rw-composer-hint">
                   {working || workspace.sending ? (
                     <>
@@ -923,7 +940,10 @@ export function Composer({
                 )}
               </div>
             </form>
-            <div className="rw-composer-settings">
+            <div
+              className={`rw-composer-settings ${settingsOpen ? "is-open" : ""}`}
+              id="rw-composer-settings"
+            >
               <div className="rw-composer-target">
                 <button type="button" onClick={onRepository} className="rw-inline-button">
                   <Icon name="folder" size={14} />
@@ -1031,55 +1051,42 @@ export function Composer({
                     </option>
                   ))}
                 </select>
-                <select
-                  aria-label="Modelo da sessão"
+                <ModelPicker
+                  ariaLabel="Modelo da sessão"
                   title={selected ? "Modelo do próximo turno" : "Modelo da nova sessão"}
+                  align="end"
                   value={selected ? workspace.nextModel : workspace.model}
                   disabled={!!selected && !canSwitchModel}
-                  onChange={(e) => {
-                    if (selected) {
-                      workspace.setNextModel(e.target.value);
-                      return;
-                    }
-                    workspace.setModel(e.target.value);
-                    workspace.setEffort("");
-                  }}
-                >
-                  <option value="">
-                    {selected
+                  models={
+                    server
+                      ? (models.data ?? []).filter(
+                          (model) =>
+                            !selected || workspace.nextEngine || model.id !== selected.model
+                        )
+                      : [{ id: "demo/modelo-exemplo", name: "demo/modelo-exemplo", efforts: [] }]
+                  }
+                  loading={!!server && models.isFetching}
+                  onRefresh={server ? () => void models.refetch() : undefined}
+                  refreshing={!!server && models.isFetching && models.data !== undefined}
+                  unavailableSuffix={models.isFetching ? "" : " (indisponível agora)"}
+                  defaultLabel={
+                    selected
                       ? workspace.nextEngine
                         ? "Modelo padrão"
                         : selected.model
                       : projectDefault && !workspace.model
                         ? `Padrão do projeto (${projectDefault})`
-                        : "Modelo padrão"}
-                  </option>
-                  {server &&
-                    !selected &&
-                    workspace.model &&
-                    !models.data?.some((m) => m.id === workspace.model) && (
-                      // Keep a saved/default model visible even while the list loads or its
-                      // provider is unreachable, instead of silently showing "Modelo padrão".
-                      <option value={workspace.model}>
-                        {models.isFetching
-                          ? workspace.model
-                          : `${workspace.model} (indisponível agora)`}
-                      </option>
-                    )}
-                  {server ? (
-                    models.data
-                      ?.filter(
-                        (model) => !selected || workspace.nextEngine || model.id !== selected.model
-                      )
-                      .map((model) => (
-                        <option key={model.id} value={model.id}>
-                          {model.id}
-                        </option>
-                      ))
-                  ) : (
-                    <option value="demo/modelo-exemplo">demo/modelo-exemplo</option>
-                  )}
-                </select>
+                        : "Modelo padrão"
+                  }
+                  onChange={(next) => {
+                    if (selected) {
+                      workspace.setNextModel(next);
+                      return;
+                    }
+                    workspace.setModel(next);
+                    workspace.setEffort("");
+                  }}
+                />
                 {selectedEngine === "opencode" && (!selected || selected.conversational) && (
                   <AccessModeSelect
                     supervised={selected ? !!selected.supervised : workspace.supervised}

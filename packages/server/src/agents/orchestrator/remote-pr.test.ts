@@ -4,10 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb } from "../../db";
 import { GitService } from "../../git/git-service";
-import { grantPr } from "../../security/pr-grants";
+import { consumeGrant, findActiveGrant, grantPr } from "../../security/pr-grants";
 import { BroadcastHub } from "../../ws/broadcast";
 import { ensureGitignoreEntry } from "./executor";
-import { publishRemoteSession, RemotePullRequestError, remoteSessionTitle } from "./remote-pr";
+import {
+  findRequestedPullRequest,
+  publishRemoteSession,
+  RemotePullRequestError,
+  remoteSessionTitle,
+} from "./remote-pr";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -86,6 +91,73 @@ describe("remoteSessionTitle", () => {
     );
     expect(remoteSessionTitle({ title: "fallback", description: "" })).toBe("fallback");
     expect(remoteSessionTitle({ title: "x", description: "a".repeat(100) })).toHaveLength(72);
+  });
+});
+
+describe("findRequestedPullRequest", () => {
+  it("returns the grant recorded by an explicit request once the turn completed", async () => {
+    const { db, task, authorize } = await setup();
+    const run = db.runs.listByTask(task.id)[0];
+
+    expect(findRequestedPullRequest(db, task.id, run.id)).toBeNull();
+
+    authorize();
+    const found = findRequestedPullRequest(db, task.id, run.id);
+    expect(found?.task.id).toBe(task.id);
+    expect(found?.targetBranch).toBe("main");
+    expect(found?.grant.head_branch).toBe("vibe-code/abc/session");
+  });
+
+  it("binds a first-message request to the branch the turn created", async () => {
+    const { db, task } = await setup();
+    const repo = db.repos.getById(task.repoId);
+    if (!repo) throw new Error("expected the repository");
+    const run = db.runs.listByTask(task.id)[0];
+    // The message asked for the PR before the session had a branch.
+    db.tasks.updateField(task.id, "branch_name", "");
+    grantPr(db, {
+      taskId: task.id,
+      repoId: repo.id,
+      source: "explicit_command",
+      headBranch: "",
+      targetBranch: "main",
+    });
+    db.tasks.updateField(task.id, "branch_name", "vibe-code/abc/session");
+
+    const found = findRequestedPullRequest(db, task.id, run.id);
+    expect(found?.grant.head_branch).toBe("vibe-code/abc/session");
+    expect(found?.grant.source).toBe("explicit_command");
+    // The pending row is closed, leaving one active grant bound to the branch.
+    expect(
+      findActiveGrant(db, task.id, {
+        repoId: repo.id,
+        headBranch: "",
+        targetBranch: "main",
+      })
+    ).toBeNull();
+  });
+
+  it("does not publish from agent output, an unfinished turn or a consumed grant", async () => {
+    const { db, task, authorize } = await setup();
+    const run = db.runs.listByTask(task.id)[0];
+    authorize();
+
+    db.runs.updateStatus(run.id, "failed");
+    expect(findRequestedPullRequest(db, task.id, run.id)).toBeNull();
+    db.runs.updateStatus(run.id, "completed");
+
+    db.tasks.update(task.id, { tags: [] });
+    expect(findRequestedPullRequest(db, task.id, run.id)).toBeNull();
+    db.tasks.update(task.id, { tags: ["remote-session"] });
+
+    db.tasks.updateField(task.id, "branch_name", "");
+    expect(findRequestedPullRequest(db, task.id, run.id)).toBeNull();
+    db.tasks.updateField(task.id, "branch_name", "vibe-code/abc/session");
+
+    const found = findRequestedPullRequest(db, task.id, run.id);
+    if (!found) throw new Error("expected the explicit request to be found");
+    consumeGrant(db, found.grant.id);
+    expect(findRequestedPullRequest(db, task.id, run.id)).toBeNull();
   });
 });
 

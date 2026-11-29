@@ -120,6 +120,11 @@ spec:
               value: /data
             - name: VIBE_CODE_MAX_AGENTS
               value: "1"
+            # No runner namespace/PVC/RBAC is shipped with this deployment, so an
+            # in-cluster default would make every OpenCode turn fail with
+            # "Runner Kubernetes indisponível". Turns run in the server pod.
+            - name: VIBE_AGENT_RUNNER
+              value: local
             - name: HOME
               value: /home/vibe
             - name: VIBE_CODE_PUBLIC_URL

@@ -1,7 +1,7 @@
 import { realpath } from "node:fs/promises";
 import type { HarnessModel } from "@vibe-code/shared";
 import { resolveOpencodeBinary } from "../agents/engines/opencode";
-import { openCodeProviderLaunch } from "../agents/opencode-providers";
+import { LITELLM_PROVIDER_ID, openCodeProviderLaunch } from "../agents/opencode-providers";
 import type { EngineRegistry } from "../agents/registry";
 import { killProcessTree } from "../utils/process-tree";
 import { readManagedState, writeManagedState } from "./managed-state";
@@ -39,14 +39,69 @@ export async function openCodeV2(): Promise<boolean> {
 
 export function parseOpenCodeCatalog(raw: string): HarnessModel[] {
   const response = JSON.parse(raw) as {
-    data?: { providerID: string; id: string; name: string; variants?: { id: string }[] }[];
+    data?: {
+      providerID: string;
+      modelID?: string;
+      id: string;
+      name?: string;
+      variants?: { id: string }[];
+    }[];
   };
   if (!Array.isArray(response.data)) throw new Error("Catálogo de modelos inválido.");
-  return response.data.map((model) => ({
-    id: `${model.providerID}/${model.id}`,
-    name: model.name,
-    efforts: (model.variants ?? []).map((variant) => variant.id),
-  }));
+  const models = new Map<string, HarnessModel>();
+  for (const model of response.data) {
+    const id = `${model.providerID}/${model.modelID ?? model.id}`;
+    if (models.has(id)) continue;
+    models.set(id, {
+      id,
+      name: model.name || id,
+      efforts: (model.variants ?? []).map((variant) => variant.id),
+    });
+  }
+  return [...models.values()];
+}
+
+/**
+ * `opencode models` prints one `provider/model` per line in both CLI generations.
+ * It is the fallback for `/api/model`, which can answer with an empty catalog
+ * while the background server is still loading providers.
+ */
+export function parseOpenCodeModelList(raw: string): HarnessModel[] {
+  const models = new Map<string, HarnessModel>();
+  for (const line of raw.split(/\r?\n/)) {
+    const id = line.trim();
+    if (!id.includes("/") || /\s/.test(id)) continue;
+    if (!models.has(id)) models.set(id, { id, name: id, efforts: [] });
+  }
+  return [...models.values()];
+}
+
+const CATALOG_RETRY_MS = 300;
+
+/**
+ * `/api/model` is served by the OpenCode background server, which may answer
+ * before its providers (OpenCode Go, LiteLLM, `opencode auth login`) are
+ * loaded. A single empty answer used to leave the model picker empty, so retry
+ * once and then fall back to the CLI list instead of returning nothing.
+ */
+async function openCodeV2Catalog(env: Record<string, string>): Promise<HarnessModel[]> {
+  const binary = resolveOpencodeBinary();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const models = parseOpenCodeCatalog(
+        await harnessCli([binary, "api", "get", "/api/model"], undefined, env)
+      );
+      if (models.length > 0) return models;
+    } catch {
+      // Older servers may not expose the route; the CLI list below still works.
+    }
+    if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, CATALOG_RETRY_MS));
+  }
+  try {
+    return parseOpenCodeModelList(await harnessCli([binary, "models"], undefined, env));
+  } catch {
+    return [];
+  }
 }
 
 export function parseClaudeCatalog(help: string, overrides: string[] = []): HarnessModel[] {
@@ -74,27 +129,36 @@ export async function harnessModels(
   if (name === "opencode") {
     // Same providers as the runs: OpenCode Go key + LiteLLM gateway models.
     const providers = await openCodeProviderLaunch({ discoverModels: true }).catch(() => null);
-    const env = providers?.env;
-    if (await openCodeV2())
-      return parseOpenCodeCatalog(
-        await harnessCli([resolveOpencodeBinary(), "api", "get", "/api/model"], undefined, env)
+    const env = providers?.env ?? {};
+    const catalog = await (async () => {
+      if (await openCodeV2()) return openCodeV2Catalog(env);
+      // V1 verbose output consists of a model id followed by a JSON block.
+      const verbose = await harnessCli(
+        [resolveOpencodeBinary(), "models", "--verbose"],
+        undefined,
+        env
       );
-    // V1 verbose output consists of a model id followed by a JSON block.
-    const verbose = await harnessCli(
-      [resolveOpencodeBinary(), "models", "--verbose"],
-      undefined,
-      env
-    );
-    const models: HarnessModel[] = [];
-    for (const match of verbose.matchAll(/^([^\s{}]+\/[^\s{}]+)\r?\n(\{[\s\S]*?^\})/gm)) {
-      const model = JSON.parse(match[2]) as { name?: string; variants?: Record<string, unknown> };
-      models.push({
-        id: match[1],
-        name: model.name ?? match[1],
-        efforts: Object.keys(model.variants ?? {}),
-      });
-    }
-    if (models.length) return models;
+      const models: HarnessModel[] = [];
+      for (const match of verbose.matchAll(/^([^\s{}]+\/[^\s{}]+)\r?\n(\{[\s\S]*?^\})/gm)) {
+        const model = JSON.parse(match[2]) as {
+          name?: string;
+          variants?: Record<string, unknown>;
+        };
+        models.push({
+          id: match[1],
+          name: model.name ?? match[1],
+          efforts: Object.keys(model.variants ?? {}),
+        });
+      }
+      return models;
+    })();
+    if (catalog.length === 0) return catalog;
+    // Without a LiteLLM key the overlay does not declare the provider and the
+    // run fails with "gateway has no API key"; do not offer those models.
+    const declared = providers?.config.provider as Record<string, unknown> | undefined;
+    return declared?.[LITELLM_PROVIDER_ID]
+      ? catalog
+      : catalog.filter((model) => !model.id.startsWith(`${LITELLM_PROVIDER_ID}/`));
   }
   if (name === "claude-code") {
     const help = await harnessCli(["claude", "--help"]);

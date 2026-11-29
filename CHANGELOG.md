@@ -1,6 +1,19 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- **Seletor de modelos com busca**: o dropdown de modelo do composer, do terminal e das configurações abre um campo de pesquisa, filtra por provedor, nome ou id (aceita mais de um termo, como `go glm`), agrupa por provedor e navega por teclado (↑/↓/Enter/Esc), com ação para atualizar o catálogo do harness. Modelos do OpenCode Go aparecem no topo, com o custo de cada opção visível: `opencode-go` é assinatura, `opencode` sem `-free` gasta créditos Zen e `litellm` é o gateway.
+- **PR pedido na conversa**: escrever "abra um PR" em uma sessão conversacional autoriza e publica o PR automaticamente ao fim do turno (commit, push e abertura/atualização), sem exigir um segundo clique. O botão Criar PR continua disponível e as duas chamadas são serializadas para não empurrar a mesma branch duas vezes.
+
+### Fixed
+- **Modelos que não podem rodar**: o catálogo deixa de oferecer `litellm/*` quando o gateway não tem chave. Antes a opção aparecia e o turno morria com "LiteLLM model selected but the gateway has no API key"; com a chave configurada, a lista continua igual.
+- **Runner do deploy**: o manifesto roda o OpenCode no próprio pod (`VIBE_AGENT_RUNNER=local`). O cluster não tem namespace de runner, PVC de runner nem RBAC, e o padrão in-cluster fazia todo turno falhar com "Runner Kubernetes indisponível" antes de chegar ao agente.
+- **Catálogo de modelos do OpenCode**: `/api/model` pode responder vazio enquanto o servidor do OpenCode carrega os provedores, o que deixava o seletor sem modelos (inclusive `opencode-go/…`). O catálogo agora tenta novamente e cai para `opencode models`, aceita `modelID` do payload V2 e remove duplicatas.
+- **OpenCode (serve)**: recusar uma aprovação envia ao agente uma nota para não repetir o pedido, em vez de parar a run inteira; uma resposta que não chega ao OpenCode encerra o turno com erro em vez de deixá-lo esperando para sempre; estouro de contexto deixa o OpenCode compactar e seguir; parar uma run conta como parada (130), não como falha; comando com exit diferente de zero aparece como falha; ferramentas em andamento são fechadas como interrompidas quando o turno termina antes; o `opencode serve` é encerrado com todo o grupo de processos.
+
+### Security
+- **OpenCode não lê `.env`**: runs sem supervisão negam `*.env` e `*.env.*` (com supervisão, pedem aprovação); `*.env.example` continua liberado.
+
 ### Changed (breaking com login configurado)
 - **Configurações e credenciais por usuário**: cada chave e preferência pertence à conta e é gravada cifrada (exige `VIBE_CODE_CREDENTIAL_KEY`). Não há valor global: o que já estava salvo é ignorado e precisa ser cadastrado de novo. Chaves de provedores em variáveis de ambiente são removidas no boot. Limites de agentes, runner, caminho de skills, auto sweep e flags de segurança vêm só do deploy. A chave de operador não lê nem grava configurações. Sem OAuth (uso local), nada muda.
 

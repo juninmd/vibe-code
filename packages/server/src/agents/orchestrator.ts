@@ -8,7 +8,12 @@ import type { BroadcastHub } from "../ws/broadcast";
 import { ApprovalBroker, approvalLogLine } from "./approvals";
 import { executeAgent } from "./orchestrator/executor";
 import { retryPR } from "./orchestrator/pr-retry";
-import { publishRemoteSession, type RemotePullRequestInput } from "./orchestrator/remote-pr";
+import {
+  findRequestedPullRequest,
+  publishRemoteSession,
+  RemotePullRequestError,
+  type RemotePullRequestInput,
+} from "./orchestrator/remote-pr";
 import { logOrchestratorEvent } from "./orchestrator/terminal-logger";
 import type { EngineRegistry } from "./registry";
 
@@ -57,6 +62,8 @@ export class Orchestrator {
   private retryQueue = new Map<string, PendingRetry>();
   private retryAttempts = new Map<string, number>();
   private retryingTasks = new Set<string>();
+  /** Sessions whose PR is being committed/pushed right now; one publish at a time. */
+  private publishInFlight = new Set<string>();
   private maxConcurrent: number;
   skillsLoader?: SkillsLoader;
   /** Tool calls of supervised sessions waiting for the operator. */
@@ -357,6 +364,9 @@ export class Orchestrator {
           this.approvals.cancelRun(run.id);
           const active = this.activeRuns.get(task.id);
           if (active?.runId === run.id) this.activeRuns.delete(task.id);
+          // "Open a PR" typed in the chat is an explicit grant; publish as soon
+          // as the turn ends instead of waiting for a second click.
+          void this.publishRequestedRemoteSession(task.id, run.id);
           this.checkLoopAndRelaunch(task.id, engineOverride, modelOverride);
           if (this.db.tasks.getById(task.id)?.status !== "failed") {
             this.retryAttempts.delete(task.id);
@@ -424,14 +434,49 @@ export class Orchestrator {
 
   /** Commit, push and open/update the PR of a conversational session. */
   async publishRemoteSession(taskId: string, input: RemotePullRequestInput = {}) {
-    return runAsRepoOwner(this.db, this.db.tasks.getById(taskId)?.repoId, () =>
-      publishRemoteSession(taskId, input, {
-        db: this.db,
-        git: this.git,
-        hub: this.hub,
-        isRunning: (id) => this.activeRuns.has(id),
-      })
-    );
+    // A button click and the end-of-turn auto-publish can race; the second
+    // caller must not push the same branch twice.
+    if (this.publishInFlight.has(taskId))
+      throw new RemotePullRequestError(
+        "invalid_state",
+        "A pull request for this session is already being published."
+      );
+    this.publishInFlight.add(taskId);
+    try {
+      return await runAsRepoOwner(this.db, this.db.tasks.getById(taskId)?.repoId, () =>
+        publishRemoteSession(taskId, input, {
+          db: this.db,
+          git: this.git,
+          hub: this.hub,
+          isRunning: (id) => this.activeRuns.has(id),
+        })
+      );
+    } finally {
+      this.publishInFlight.delete(taskId);
+    }
+  }
+
+  /**
+   * The person asked for the pull request in the conversation ("abra um PR"),
+   * which records an `explicit_command` grant. Once the turn ends, publish it
+   * without a second click, so the request works end to end from any harness —
+   * including OpenCode Go models that only edit files.
+   */
+  private async publishRequestedRemoteSession(taskId: string, runId: string): Promise<void> {
+    if (!findRequestedPullRequest(this.db, taskId, runId)) return;
+    try {
+      const result = await this.publishRemoteSession(taskId);
+      logOrchestratorEvent(
+        `Task ${taskId.slice(0, 8)}: pull request published after an explicit request: ${result.prUrl}`
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (err instanceof RemotePullRequestError && err.code === "nothing_to_publish") return;
+      logOrchestratorEvent(
+        `Task ${taskId.slice(0, 8)}: pull request requested in the conversation failed: ${message}`,
+        "warn"
+      );
+    }
   }
 
   async triggerScheduled(templateTaskId: string): Promise<AgentRun> {
