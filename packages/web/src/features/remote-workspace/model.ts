@@ -2,11 +2,12 @@ import {
   type AgentLog,
   REMOTE_SESSION_TAG,
   type Repository,
+  type RunToolItem,
   SUPERVISED_TAG,
   type TaskWithRun,
 } from "@vibe-code/shared";
 import { buildChatItems } from "../../components/code-mode/chat";
-import { splitWork, type WorkEntry } from "./workEntries";
+import { applyToolItems, splitWork, type WorkEntry } from "./workEntries";
 
 export type SessionStatus = "working" | "waiting" | "review" | "failed";
 export interface Message {
@@ -269,7 +270,11 @@ export function sessionFromTask(task: TaskWithRun): Session {
 }
 const HANDOFF = /\[handoff\] (\S+) → (\S+):/;
 
-export function messagesFromLogs(session: Session, logs: AgentLog[]): Message[] {
+export function messagesFromLogs(
+  session: Session,
+  logs: AgentLog[],
+  toolItems: RunToolItem[] = []
+): Message[] {
   const items = buildChatItems(
     {
       id: session.id,
@@ -285,6 +290,19 @@ export function messagesFromLogs(session: Session, logs: AgentLog[]): Message[] 
     .map((item) => item.kind === "system" && HANDOFF.exec(item.text))
     .find(Boolean);
   let engine = first ? first[1] : session.engine;
+  // Typed tool calls, when stored for a run, fix what the log text cannot say (failed, kind).
+  const typed = toolItems.length
+    ? applyToolItems(
+        items.flatMap((item) =>
+          item.kind === "assistant"
+            ? [{ id: item.id, runId: item.runId, segments: splitWork(item.text) }]
+            : []
+        ),
+        toolItems
+      )
+    : new Map<string, ReturnType<typeof splitWork>>();
+  const segmentsOf = (item: { id: string; text: string }) =>
+    typed.get(item.id) ?? splitWork(item.text);
   return items.flatMap((item): Message[] => {
     if (item.kind === "system") {
       const handoff = HANDOFF.exec(item.text);
@@ -321,7 +339,7 @@ export function messagesFromLogs(session: Session, logs: AgentLog[]): Message[] 
           error: true,
         },
       ];
-    return splitWork(item.text).map((segment, index) => ({
+    return segmentsOf(item).map((segment, index) => ({
       id: `${item.id}-${index}`,
       role: "assistant",
       engine,

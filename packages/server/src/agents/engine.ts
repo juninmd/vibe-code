@@ -15,6 +15,10 @@ export interface AgentEvent {
     toolId: string;
     output: string;
     status?: "success" | "error";
+    /** Engines that report a finished call without a separate tool_use fill these in. */
+    toolName?: string;
+    parameters?: Record<string, unknown>;
+    exitCode?: number;
   };
   costStats?: {
     total_tokens: number;

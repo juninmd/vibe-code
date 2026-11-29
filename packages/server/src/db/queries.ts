@@ -15,6 +15,7 @@ import type {
   RunMetrics,
   RunPhase,
   RunStateSnapshot,
+  RunToolItem,
   SkillEffectiveness,
   Task,
   TaskArtifact,
@@ -972,6 +973,12 @@ export function createRunQueries(db: Database) {
       values.push(id);
       const sql = `UPDATE agent_runs SET ${sets.join(", ")} WHERE id = ? RETURNING *`;
       const row = db.prepare(sql).get(...values) as RunRow | null;
+      // A run that ends with calls still open leaves none stuck as running.
+      if (row && (status === "completed" || status === "failed" || status === "cancelled")) {
+        db.prepare(
+          "UPDATE run_tool_items SET status = 'interrupted', completed_at = datetime('now') WHERE run_id = ? AND status = 'running'"
+        ).run(id);
+      }
       return row ? mapRun(row) : null;
     },
     updateLitellmTokenId: (id: string, tokenId: string | null): void => {
@@ -1202,6 +1209,136 @@ export function createLogQueries(db: Database) {
       if (!row) throw new Error("Failed to create log");
       return mapLog(row);
     },
+  };
+}
+
+// ─── Run tool items ──────────────────────────────────────────────────────────
+
+interface ToolItemRow {
+  id: number;
+  run_id: string;
+  tool_id: string;
+  tool_name: string;
+  kind: string;
+  status: string;
+  input: string;
+  output: string | null;
+  truncated: number;
+  exit_code: number | null;
+  started_at: string;
+  completed_at: string | null;
+}
+
+function parseInput(raw: string): Record<string, unknown> {
+  try {
+    const value = JSON.parse(raw);
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function mapToolItem(row: ToolItemRow): RunToolItem {
+  return {
+    id: row.id,
+    runId: row.run_id,
+    toolId: row.tool_id,
+    toolName: row.tool_name,
+    kind: row.kind as RunToolItem["kind"],
+    status: row.status as RunToolItem["status"],
+    input: parseInput(row.input),
+    output: row.output,
+    truncated: row.truncated === 1,
+    exitCode: row.exit_code,
+    startedAt: row.started_at,
+    completedAt: row.completed_at,
+  };
+}
+
+export interface ToolItemWrite {
+  runId: string;
+  toolId: string;
+  toolName: string;
+  kind: RunToolItem["kind"];
+  status: RunToolItem["status"];
+  input?: Record<string, unknown>;
+  output?: string | null;
+  truncated?: boolean;
+  exitCode?: number | null;
+}
+
+const INPUT_STRING_LIMIT = 2_000;
+const INPUT_LIMIT = 8_000;
+
+/** Inputs carry whole file bodies; keep the shape, cut the long strings, never store more than the limit. */
+function boundedJson(input: Record<string, unknown>): string {
+  const clip = (value: unknown): unknown =>
+    typeof value === "string" && value.length > INPUT_STRING_LIMIT
+      ? `${value.slice(0, INPUT_STRING_LIMIT)}…`
+      : value;
+  const json = JSON.stringify(
+    Object.fromEntries(Object.entries(input).map(([k, v]) => [k, clip(v)]))
+  );
+  return json.length > INPUT_LIMIT ? JSON.stringify({ truncated: true }) : json;
+}
+
+export function createToolItemQueries(db: Database) {
+  const stmts = {
+    // A result may arrive without a prior tool_use (finished calls only), so one upsert serves both.
+    upsert: db.prepare<
+      ToolItemRow,
+      [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string | null,
+        number,
+        number | null,
+        string | null,
+      ]
+    >(
+      `INSERT INTO run_tool_items (run_id, tool_id, tool_name, kind, status, input, output, truncated, exit_code, completed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (run_id, tool_id) DO UPDATE SET
+         status = CASE WHEN run_tool_items.status = 'running' THEN excluded.status ELSE run_tool_items.status END,
+         tool_name = CASE WHEN excluded.tool_name = '' THEN run_tool_items.tool_name ELSE excluded.tool_name END,
+         kind = CASE WHEN excluded.tool_name = '' THEN run_tool_items.kind ELSE excluded.kind END,
+         input = CASE WHEN excluded.input = '{}' THEN run_tool_items.input ELSE excluded.input END,
+         output = COALESCE(excluded.output, run_tool_items.output),
+         truncated = MAX(run_tool_items.truncated, excluded.truncated),
+         exit_code = COALESCE(excluded.exit_code, run_tool_items.exit_code),
+         completed_at = COALESCE(excluded.completed_at, run_tool_items.completed_at)
+       RETURNING *`
+    ),
+    listByRun: db.prepare<ToolItemRow, [string, number, number]>(
+      "SELECT * FROM run_tool_items WHERE run_id = ? AND id > ? ORDER BY id ASC LIMIT ?"
+    ),
+  };
+
+  return {
+    upsert: (item: ToolItemWrite): RunToolItem => {
+      const done = item.status !== "running";
+      const row = stmts.upsert.get(
+        item.runId,
+        item.toolId,
+        item.toolName,
+        item.kind,
+        item.status,
+        redactSecrets(boundedJson(item.input ?? {})),
+        item.output == null ? null : item.output,
+        item.truncated ? 1 : 0,
+        item.exitCode ?? null,
+        done ? new Date().toISOString() : null
+      );
+      if (!row) throw new Error("Failed to save tool item");
+      return mapToolItem(row);
+    },
+    /** Items after `afterId`, oldest first. */
+    listByRun: (runId: string, afterId = 0, limit = 500): RunToolItem[] =>
+      stmts.listByRun.all(runId, afterId, limit).map(mapToolItem),
   };
 }
 

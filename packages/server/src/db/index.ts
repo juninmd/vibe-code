@@ -15,6 +15,7 @@ import {
   createScheduleQueries,
   createSettingsQueries,
   createTaskQueries,
+  createToolItemQueries,
   createWorkspaceQueries,
 } from "./queries";
 import { initDatabase } from "./schema";
@@ -70,6 +71,7 @@ export function createDb(dbPath: string) {
     tasks: createTaskQueries(tracked),
     runs: createRunQueries(tracked),
     logs: createLogQueries(tracked),
+    toolItems: createToolItemQueries(tracked),
     settings: createSettingsQueries(tracked),
     prompts: createPromptTemplateQueries(tracked),
     schedules: createScheduleQueries(tracked),

@@ -62,3 +62,34 @@ describe("GET /api/runs/:id/logs", () => {
     expect(body.error).toBe("not_found");
   });
 });
+
+describe("GET /api/runs/:id/tool-items", () => {
+  it("lists typed tool calls, pages by id and 404s on unknown runs", async () => {
+    const db = makeDb();
+    const { run } = seedRunWithLogs(db);
+    for (const toolId of ["a", "b", "c"]) {
+      db.toolItems.upsert({
+        runId: run.id,
+        toolId,
+        toolName: "bash",
+        kind: "command",
+        status: "completed",
+        input: { command: `echo ${toolId}` },
+        output: toolId,
+      });
+    }
+    const app = buildApp(db);
+    const all = (await (await app.request(`/api/runs/${run.id}/tool-items`)).json()) as {
+      data: Array<{ id: number; toolId: string; kind: string; input: { command: string } }>;
+    };
+    expect(all.data.map((item) => item.toolId)).toEqual(["a", "b", "c"]);
+    expect(all.data[0]).toMatchObject({ kind: "command", input: { command: "echo a" } });
+
+    const page = (await (
+      await app.request(`/api/runs/${run.id}/tool-items?after=${all.data[0].id}&limit=1`)
+    ).json()) as { data: Array<{ toolId: string }> };
+    expect(page.data.map((item) => item.toolId)).toEqual(["b"]);
+
+    expect((await app.request("/api/runs/missing/tool-items")).status).toBe(404);
+  });
+});
