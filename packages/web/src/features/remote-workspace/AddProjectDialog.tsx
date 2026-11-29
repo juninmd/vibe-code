@@ -1,7 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { Icon } from "./Icon";
+
+const PAGE_SIZE = 50;
 
 const normalize = (url: string) =>
   url
@@ -26,12 +28,22 @@ export function AddProjectPanel({
   const [addError, setAddError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const term = useDeferredValue(search.trim());
-  const remotes = useQuery({
+  const remotes = useInfiniteQuery({
     queryKey: ["add-project-remotes", term],
-    queryFn: () => (term ? api.repos.searchGitHub(term) : api.repos.listGitHub()),
+    queryFn: ({ pageParam }) => {
+      const page = { offset: pageParam, limit: PAGE_SIZE };
+      return term ? api.repos.searchGitHub(term, page) : api.repos.listGitHub(page);
+    },
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) =>
+      last.length < PAGE_SIZE ? undefined : pages.length * PAGE_SIZE,
     retry: false,
     staleTime: 60_000,
   });
+  const repos = remotes.data?.pages.flat();
+  const loadMore = () => {
+    if (remotes.hasNextPage && !remotes.isFetchingNextPage) void remotes.fetchNextPage();
+  };
   const clone = useQuery({
     queryKey: ["add-project-clone", repoId],
     queryFn: () => api.repos.get(repoId ?? ""),
@@ -98,8 +110,15 @@ export function AddProjectPanel({
               onChange={(event) => setSearch(event.target.value)}
             />
           </label>
-          <ul className="rw-add-list" aria-label="Repositórios do GitHub">
-            {remotes.data?.map((repo) => (
+          <ul
+            className="rw-add-list"
+            aria-label="Repositórios do GitHub"
+            onScroll={(event) => {
+              const el = event.currentTarget;
+              if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) loadMore();
+            }}
+          >
+            {repos?.map((repo) => (
               <li key={repo.url}>
                 <span>
                   <strong>{repo.name}</strong>
@@ -124,14 +143,17 @@ export function AddProjectPanel({
               </li>
             ))}
           </ul>
-          {remotes.isLoading && (
+          {(remotes.isLoading || remotes.isFetchingNextPage) && (
             <p role="status" className="rw-inline-state">
               Carregando repositórios…
             </p>
           )}
-          {remotes.data?.length === 0 && (
-            <p className="rw-inline-state">Nenhum repositório encontrado.</p>
+          {remotes.hasNextPage && !remotes.isFetchingNextPage && (
+            <button type="button" className="rw-button rw-add-more" onClick={loadMore}>
+              Mostrar mais ({repos?.length ?? 0} carregados)
+            </button>
           )}
+          {repos?.length === 0 && <p className="rw-inline-state">Nenhum repositório encontrado.</p>}
         </>
       )}
       <form

@@ -20,6 +20,12 @@ const createRemoteRepoSchema = z.object({
   isPrivate: z.boolean().default(false),
 });
 
+/** One page of the remote repo picker; the client asks for the next page while `length === limit`. */
+const remotePageSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).max(10_000).default(0),
+});
+
 const purgeLocalClonesSchema = z.object({
   confirm: z.literal(true),
 });
@@ -106,11 +112,13 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
   });
 
   router.get("/github/list", async (c) => {
+    const page = remotePageSchema.safeParse(c.req.query());
+    if (!page.success) return c.json({ error: "validation", message: page.error.message }, 400);
     if (!git.isProviderConfigured("github")) {
       return c.json(providerNotConfigured("github"), 409);
     }
     try {
-      const repos = await git.listRemoteRepos("github", 20);
+      const repos = await git.listRemoteRepos("github", page.data.limit, page.data.offset);
       return c.json({ data: repos });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -121,11 +129,13 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
   router.get("/github/search", async (c) => {
     const q = c.req.query("q")?.trim();
     if (!q) return c.json({ data: [] });
+    const page = remotePageSchema.safeParse(c.req.query());
+    if (!page.success) return c.json({ error: "validation", message: page.error.message }, 400);
     if (!git.isProviderConfigured("github")) {
       return c.json(providerNotConfigured("github"), 409);
     }
     try {
-      const repos = await git.searchRemoteRepos("github", q, 20);
+      const repos = await git.searchRemoteRepos("github", q, page.data.limit, page.data.offset);
       return c.json({ data: repos });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

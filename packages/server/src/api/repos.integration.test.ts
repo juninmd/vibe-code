@@ -372,6 +372,20 @@ describe("remote operations", () => {
     const data = (await res.json()) as any;
     expect(data.data[0].name).toBe("test");
   });
+  it("GET /api/repos/github/list forwards the requested page", async () => {
+    const calls: unknown[][] = [];
+    const git = makeGit({
+      listRemoteRepos: async (...args: unknown[]) => {
+        calls.push(args);
+        return [];
+      },
+    });
+    const app = buildApp(makeDb(), git);
+    expect((await app.request("/api/repos/github/list?offset=100&limit=50")).status).toBe(200);
+    expect(calls[0]).toEqual(["github", 50, 100]);
+    expect((await app.request("/api/repos/github/list?limit=1000")).status).toBe(400);
+    expect((await app.request("/api/repos/github/list?offset=-1")).status).toBe(400);
+  });
   it("GET /api/repos/github/search returns 500 on error", async () => {
     const db = makeDb();
     const git = makeGit({ searchRemoteRepos: async () => Promise.reject(new Error("GH Error")) });

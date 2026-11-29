@@ -35,10 +35,10 @@ export interface GitProviderAdapter {
   getUser(token: string): Promise<{ username: string; displayName?: string }>;
 
   /** List repositories accessible to the authenticated user */
-  listRepos(token: string, limit?: number): Promise<RemoteRepo[]>;
+  listRepos(token: string, limit?: number, offset?: number): Promise<RemoteRepo[]>;
 
   /** Search repositories by query (server-side) */
-  searchRepos(token: string, query: string, limit?: number): Promise<RemoteRepo[]>;
+  searchRepos(token: string, query: string, limit?: number, offset?: number): Promise<RemoteRepo[]>;
 
   /** Create a new remote repository */
   createRepo(token: string, params: CreateRepoParams): Promise<RemoteRepo>;

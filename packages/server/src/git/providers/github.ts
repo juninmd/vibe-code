@@ -1,4 +1,5 @@
 import type { RemoteRepo, RepositoryIssue } from "@vibe-code/shared";
+import { fetchAllPages, filterRepos, GITHUB_PER_PAGE, RepoListCache } from "./github-repos";
 import type {
   CreatePRParams,
   CreateRepoParams,
@@ -33,62 +34,41 @@ export class GitHubProvider implements GitProviderAdapter {
     return { username: data.login, displayName: data.name ?? undefined };
   }
 
-  async listRepos(token: string, limit = 20): Promise<RemoteRepo[]> {
-    const repos: RemoteRepo[] = [];
-    let page = 1;
-    const perPage = Math.min(limit, 100);
+  private readonly repoCache = new RepoListCache();
 
-    while (repos.length < limit) {
-      const res = await fetch(
-        `${GH_API}/user/repos?per_page=${perPage}&page=${page}&sort=updated&affiliation=owner,collaborator,organization_member`,
-        { headers: headers(token) }
-      );
-      if (!res.ok) throw new Error(`GitHub API error: ${res.status} ${res.statusText}`);
-      const data = (await res.json()) as {
-        full_name: string;
-        html_url: string;
-        description: string | null;
-        private: boolean;
-      }[];
-      if (data.length === 0) break;
-      for (const r of data) {
-        repos.push({
+  /** Every repo the token can see (owner, collaborator, org member), most recently updated first. */
+  private allRepos(token: string): Promise<RemoteRepo[]> {
+    return this.repoCache.get(token, () =>
+      fetchAllPages(async (page) => {
+        const res = await fetch(
+          `${GH_API}/user/repos?per_page=${GITHUB_PER_PAGE}&page=${page}&sort=updated&affiliation=owner,collaborator,organization_member`,
+          { headers: headers(token) }
+        );
+        if (!res.ok) throw new Error(`GitHub API error: ${res.status} ${res.statusText}`);
+        const data = (await res.json()) as {
+          full_name: string;
+          html_url: string;
+          description: string | null;
+          private: boolean;
+        }[];
+        return data.map((r) => ({
           name: r.full_name,
           url: r.html_url,
           description: r.description ?? "",
           isPrivate: r.private,
-          provider: "github",
-        });
-      }
-      if (data.length < perPage) break;
-      page++;
-    }
-    return repos.slice(0, limit);
+          provider: "github" as const,
+        }));
+      })
+    );
   }
 
-  async searchRepos(token: string, query: string, limit = 20): Promise<RemoteRepo[]> {
-    const perPage = Math.min(limit, 100);
-    const q = encodeURIComponent(`${query} in:name,description`);
-    const res = await fetch(
-      `${GH_API}/search/repositories?q=${q}&per_page=${perPage}&sort=best-match`,
-      { headers: headers(token) }
-    );
-    if (!res.ok) throw new Error(`GitHub API error: ${res.status} ${res.statusText}`);
-    const json = (await res.json()) as {
-      items: {
-        full_name: string;
-        html_url: string;
-        description: string | null;
-        private: boolean;
-      }[];
-    };
-    return (json.items ?? []).map((r) => ({
-      name: r.full_name,
-      url: r.html_url,
-      description: r.description ?? "",
-      isPrivate: r.private,
-      provider: "github",
-    }));
+  async listRepos(token: string, limit = 20, offset = 0): Promise<RemoteRepo[]> {
+    return (await this.allRepos(token)).slice(offset, offset + limit);
+  }
+
+  /** Searches only the user's own repos (not all of GitHub), so private and org repos match. */
+  async searchRepos(token: string, query: string, limit = 20, offset = 0): Promise<RemoteRepo[]> {
+    return filterRepos(await this.allRepos(token), query).slice(offset, offset + limit);
   }
 
   async createRepo(token: string, params: CreateRepoParams): Promise<RemoteRepo> {
