@@ -131,3 +131,12 @@ compilada com um repositório e uma tarefa locais de teste, sem executar um mode
 As demais capturas dessa pasta documentam o protótipo e integrações anteriores.
 
 Código: `packages/web/src/features/remote-workspace/`; estilos restritos a `rw-*`.
+
+## Protótipo de telas (`/prototipo`)
+
+`/prototipo` abre um protótipo navegável, só com dados fictícios e sem chamadas à API,
+de todas as telas: login, nova sessão (ambiente, repositório e branch), conversa com
+painel de detalhes ou thread lateral, alterações, terminal, sessões, projetos, quadro,
+terminais, skills, provedores, MCP e configurações, no desktop e no celular. Cada tela
+tem link próprio pelo hash (`/prototipo#board`, `/prototipo#chat&split`). O código fica
+em `packages/web/src/features/cc-prototype/` e não altera o workspace real.
