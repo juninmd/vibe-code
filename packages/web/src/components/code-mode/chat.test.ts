@@ -53,6 +53,17 @@ describe("buildChatItems", () => {
     expect(items.map((item) => item.kind)).toEqual(["prompt", "assistant", "error", "assistant"]);
   });
 
+  it("shows an engine failure once when it is logged with and without the engine prefix", () => {
+    const items = buildChatItems(task, [
+      log({ content: "[opencode] Free limit reached", stream: "stderr", id: 1 }),
+      log({ content: "Free limit reached", stream: "stderr", id: 2 }),
+      log({ content: "another problem", stream: "stderr", id: 3 }),
+    ]);
+    const errors = items.filter((item) => item.kind === "error");
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.text).toBe("[opencode] Free limit reached\nanother problem");
+  });
+
   it("keeps system notices discrete", () => {
     const items = buildChatItems(task, [
       log({ content: "phase:validating", stream: "system", id: 1 }),

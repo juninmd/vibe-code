@@ -367,7 +367,7 @@
 .rw-composer-target { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 .rw-inline-button { display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex-shrink: 0; font-size: var(--rw-text-sm); color: var(--rw-secondary); }
 .rw-inline-button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
-.rw-branch { display: inline-flex; align-items: center; gap: 4px; max-width: 200px; min-width: 0; font-size: var(--rw-text-sm); color: var(--rw-muted); }
+.rw-branch { display: inline-flex; align-items: center; gap: 4px; max-width: 320px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--rw-text-sm); color: var(--rw-muted); }
 .rw-branch-label { flex-shrink: 0; color: var(--rw-muted); font-size: var(--rw-text-sm); }
 .rw-branch select { min-width: 56px; max-width: 145px; color: var(--rw-secondary); background: var(--rw-bg); border: 0; font-size: var(--rw-text-sm); padding: 2px; text-overflow: ellipsis; }
 .rw-composer-model { display: flex; align-items: center; gap: 7px; flex-shrink: 0; margin-left: auto; }
