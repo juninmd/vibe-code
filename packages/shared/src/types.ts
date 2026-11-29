@@ -1574,3 +1574,25 @@ export interface UpdateLaneSettingsRequest {
   /** Replaces the overrides; an empty string or a missing lane goes back to the default. */
   labels?: Partial<LaneLabelMap>;
 }
+
+/** CI checks of a pull request's head commit. */
+export interface PrCheckSummary {
+  total: number;
+  passed: number;
+  failed: number;
+  pending: number;
+}
+
+/** Live pull request state shown on board cards (GitHub only; null elsewhere). */
+export interface PrStatus {
+  number: number;
+  state: "open" | "closed" | "merged";
+  draft: boolean;
+  /** null while GitHub is still computing it. */
+  mergeable: boolean | null;
+  reviewDecision: "approved" | "changes_requested" | null;
+  comments: number;
+  /** Author and reviewers, for the avatar stack (at most 3). */
+  people: { login: string; avatarUrl: string }[];
+  checks: PrCheckSummary | null;
+}

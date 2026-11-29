@@ -22,6 +22,7 @@ import type {
   McpConnection,
   Project,
   PromptTemplate,
+  PrStatus,
   RegistryAssetRecord,
   RemotePluginCatalog,
   RemoteRepo,
@@ -609,6 +610,14 @@ export const api = {
     update: (data: UpdateLaneSettingsRequest) =>
       request<LaneSettings>("/lanes", { method: "PUT", body: JSON.stringify(data) }),
     sync: () => request<LaneSettings>("/lanes/sync", { method: "POST" }),
+  },
+
+  prStatus: {
+    /** Live PR state per task id (CI, reviews, comments); null when the task has no GitHub PR. */
+    list: (taskIds: string[]) =>
+      request<Record<string, PrStatus | null>>(
+        `/pr-status?ids=${encodeURIComponent(taskIds.join(","))}`
+      ),
   },
 
   prompts: {

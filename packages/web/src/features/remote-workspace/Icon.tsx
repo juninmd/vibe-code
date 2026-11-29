@@ -31,6 +31,8 @@ const paths = {
   board: "M4 4h4v16H4ZM10 4h4v10h-4ZM16 4h4v13h-4Z",
   cube: "M12 2 3 7v10l9 5 9-5V7Zm0 10v10M3 7l9 5 9-5",
   moon: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z",
+  pr: "M6 8v8m0-8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm0 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm12 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm0-4V9a3 3 0 0 0-3-3h-4m2-2-2 2 2 2",
+  comment: "M4 5h16v11H10l-6 4Z",
 } as const;
 export function Icon({ name, size = 17 }: { name: keyof typeof paths; size?: number }) {
   return (

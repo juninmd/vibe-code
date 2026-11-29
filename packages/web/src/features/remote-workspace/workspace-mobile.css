@@ -24,6 +24,6 @@
   .rw-live-stream-tag { display: none; }
 }
 @media (pointer: coarse) {
-  .rw-root :is(.rw-management-nav button, .rw-settings-tabs button, .rw-inline-button, .rw-composer-model select, .rw-default-toggle, .rw-branch select, .rw-sidebar-search, .rw-text-button, .rw-board select, .rw-terminal-mode-toggle button, .rw-live-follow-btn, .rw-live-copy-btn) { min-height: 44px; }
+  .rw-root :is(.rw-management-nav button, .rw-settings-tabs button, .rw-inline-button, .rw-composer-model select, .rw-default-toggle, .rw-branch select, .rw-sidebar-search, .rw-text-button, .rw-kanban-foot button, .rw-terminal-mode-toggle button, .rw-live-follow-btn, .rw-live-copy-btn) { min-height: 44px; }
   .rw-root :is(input[type="checkbox"], input[type="radio"]) { width: 22px; height: 22px; }
 }
