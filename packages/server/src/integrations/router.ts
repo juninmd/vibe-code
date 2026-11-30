@@ -10,6 +10,7 @@ import { type DefaultMcpId, mcpConnectionStatus, readUserMcpServers } from "../m
 import { createLoginUrl, isGitHubOAuthConfigured } from "../oauth/github";
 import type { ConnectFlows } from "./connect-flows";
 import { fetchGitLabUsername, startGitLabConnect, storeGitLabPersonalToken } from "./gitlab-oauth";
+import { createOnboardingRouter } from "./onboarding";
 
 const httpUrl = z
   .string()
@@ -32,7 +33,7 @@ const enabledSchema = z.object({ enabled: z.boolean() });
 const installSchema = z.object({
   values: z.record(z.string().max(64), z.string().max(2048)).default({}),
 });
-const mcpId = z.enum(["github", "gitlab", "playwright", "context7"]);
+const mcpId = z.enum(["github", "gitlab", "playwright", "context7", "secretmanager"]);
 const authMcpId = z.enum(["github", "gitlab"]);
 
 async function body<T>(c: Context, schema: z.ZodType<T>) {
@@ -49,6 +50,7 @@ export function createIntegrationsRouter(
   fetchImpl: typeof fetch = fetch
 ) {
   const app = new Hono();
+  app.route("/onboarding", createOnboardingRouter(db));
 
   app.get("/mcp", (c) => c.json({ data: mcpConnectionStatus(db.settings) }));
 

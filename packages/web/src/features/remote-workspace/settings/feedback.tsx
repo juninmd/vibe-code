@@ -21,14 +21,14 @@ export function useAction() {
     setNotice("");
     try {
       await work();
-      setNotice(success);
+      if (success) setNotice(success);
     } catch (error) {
       setError(error);
     } finally {
       setBusy("");
     }
   };
-  return { busy, error, notice, run };
+  return { busy, error, notice, run, setNote: setNotice };
 }
 
 /** Server settings plus a save action, shared by every Settings section. */

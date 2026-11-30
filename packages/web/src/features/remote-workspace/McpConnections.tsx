@@ -9,10 +9,12 @@ export const MCP_LABELS: Record<McpConnection["id"], string> = {
   gitlab: "GitLab",
   playwright: "Playwright",
   context7: "Context7",
+  secretmanager: "Secret Manager",
 };
 const PURPOSE: Partial<Record<McpConnection["id"], string>> = {
   playwright: "navegador para testar telas e tirar prints de evidência",
   context7: "documentação atualizada das bibliotecas",
+  secretmanager: "listar, ler e criar segredos do Google Cloud",
 };
 
 export function useMcpConnections(enabled = true) {
@@ -26,7 +28,10 @@ export function useMcpConnections(enabled = true) {
 
 /** Default MCPs that are on but still lack credentials: the app asks the user to sign in. */
 export function pendingMcpAuth(connections: McpConnection[] | undefined): McpConnection[] {
-  return (connections ?? []).filter((item) => item.enabled && !item.overridden && !item.connected);
+  // Secret Manager is opt-in: it stays quiet until a project is configured.
+  return (connections ?? []).filter(
+    (item) => item.enabled && !item.overridden && !item.connected && item.id !== "secretmanager"
+  );
 }
 
 export interface ConnectResult {
@@ -97,6 +102,11 @@ export function McpAuthNotice({
 function describe(item: McpConnection): string {
   if (item.overridden) return "Substituído pelo seu JSON de MCP abaixo.";
   if (item.authless) return `Sem autenticação · ${PURPOSE[item.id] ?? ""}`;
+  if (item.id === "secretmanager") {
+    return item.connected
+      ? `Projeto ${item.account} · credenciais ADC · listar, ler e criar segredos`
+      : "Configure o projeto e as credenciais ADC em Começar.";
+  }
   if (!item.connected) return "Não autenticado · os agentes ficam sem este MCP.";
   const via = item.method === "oauth" ? "OAuth" : "token";
   return `Autenticado via ${via}${item.account ? ` · @${item.account}` : ""}${item.baseUrl ? ` · ${item.baseUrl}` : ""}`;
@@ -205,7 +215,7 @@ export function McpConnections({
                   Entrar com GitLab (OAuth2)
                 </Button>
               )}
-              {item.connected && !item.authless && (
+              {item.connected && !item.authless && item.id !== "secretmanager" && (
                 <Button
                   disabled={busy}
                   onClick={() =>

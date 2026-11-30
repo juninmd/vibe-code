@@ -11,17 +11,19 @@ import type { McpConnection } from "@vibe-code/shared";
 import { currentGitHubActor } from "../git/github-actor";
 import { resolveGitHubToken } from "../git/github-credentials";
 import { freshGitLabToken, gitlabBaseUrl, gitlabOAuthClient } from "../integrations/gitlab-oauth";
+import { credentialSource } from "../secret-manager/client.mjs";
 
 /** Pinned: `npx -y pkg` without a version would run whatever was published last. */
 export const GITLAB_MCP_PACKAGE = "@zereight/mcp-gitlab@2.3.27";
 const GITHUB_MCP_PROXY = resolve(import.meta.dir, "../../scripts/github-mcp-proxy.mjs");
 export const NPX_NEUTRAL = resolve(import.meta.dir, "../../scripts/npx-neutral.mjs");
+const SECRET_MANAGER_MCP = resolve(import.meta.dir, "../../scripts/secret-manager-mcp.mjs");
 export const PLAYWRIGHT_MCP_PACKAGE = "@playwright/mcp@0.0.85";
 export const CONTEXT7_MCP_PACKAGE = "@upstash/context7-mcp@4.7.3";
 /** Where the Playwright MCP saves screenshots; read back when the PR is opened. */
 export const EVIDENCE_DIR = ".vibe-code/evidence";
 
-export type DefaultMcpId = "github" | "gitlab" | "playwright" | "context7";
+export type DefaultMcpId = "github" | "gitlab" | "playwright" | "context7" | "secretmanager";
 const AUTHLESS: DefaultMcpId[] = ["playwright", "context7"];
 export type McpServerConfig = Record<string, unknown>;
 type Settings = { get(key: string): string | null; set(key: string, v: string): void };
@@ -80,6 +82,23 @@ export function context7McpServer(apiKey: string | undefined, which: Which): Mcp
   };
 }
 
+/** The Google Cloud project whose secrets the agents may use; unset keeps the MCP off. */
+export function secretManagerProject(
+  settings: Pick<Settings, "get">,
+  env: Env
+): string | undefined {
+  return settings.get("gcp_secret_manager_project") || env.GOOGLE_CLOUD_PROJECT || undefined;
+}
+
+export function secretManagerMcpServer(project: string, env: Env): McpServerConfig {
+  const environment: Record<string, string> = { GOOGLE_CLOUD_PROJECT: project };
+  for (const key of ["GOOGLE_APPLICATION_CREDENTIALS", "SECRET_MANAGER_READ_ONLY"]) {
+    const value = env[key];
+    if (value) environment[key] = value;
+  }
+  return { type: "local", command: ["node", SECRET_MANAGER_MCP], enabled: true, environment };
+}
+
 export function readUserMcpServers(
   settings: Pick<Settings, "get">
 ): Record<string, McpServerConfig> {
@@ -114,6 +133,9 @@ export async function resolveMcpServers(
       settings.get("context7_api_key") || env.CONTEXT7_API_KEY,
       which
     );
+  const project = secretManagerProject(settings, env);
+  if (!servers.secretmanager && project && isDefaultMcpEnabled(settings, "secretmanager"))
+    servers.secretmanager = secretManagerMcpServer(project, env);
   return servers;
 }
 
@@ -150,6 +172,15 @@ export function mcpConnectionStatus(
       baseUrl: gitlabBaseUrl(settings),
       oauthAvailable: Boolean(gitlabOAuthClient(settings, env)),
       overridden: Boolean(user.gitlab),
+    },
+    {
+      id: "secretmanager",
+      enabled: isDefaultMcpEnabled(settings, "secretmanager"),
+      connected: Boolean(secretManagerProject(settings, env) && credentialSource(env)),
+      method: null,
+      account: secretManagerProject(settings, env),
+      oauthAvailable: false,
+      overridden: Boolean(user.secretmanager),
     },
     ...AUTHLESS.map((id) => ({
       id,

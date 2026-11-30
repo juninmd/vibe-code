@@ -31,6 +31,7 @@ const { api } = vi.hoisted(() => ({
       test: vi.fn(),
     },
     integrations: {
+      onboarding: { get: vi.fn().mockResolvedValue(undefined) },
       mcp: vi.fn(),
       connect: vi.fn(),
       disconnect: vi.fn(),
