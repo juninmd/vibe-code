@@ -629,7 +629,7 @@ in [docs/remote-control.md](docs/remote-control.md).
 
 ### Tour
 
-Prints reais de cada tela, no desktop (1440×900) e no celular (390×844). Parte das capturas mostra dados de exemplo de uma versão anterior.
+Prints reais de cada tela, no desktop (1440×900) e no celular (390×844).
 
 | Tela | Desktop | Celular |
 |---|---|---|
@@ -642,6 +642,8 @@ Prints reais de cada tela, no desktop (1440×900) e no celular (390×844). Parte
 | **Skills**<br/>Biblioteca de skills, plugins e agentes | <img src="docs/screenshots/telas/desktop-08-skills.png" alt="Skills no desktop" width="480" /> | <img src="docs/screenshots/telas/celular-08-skills.png" alt="Skills no celular" width="180" /> |
 | **Provedores**<br/>Chaves e provedores customizados (LiteLLM) | <img src="docs/screenshots/telas/desktop-09-provedores.png" alt="Provedores no desktop" width="480" /> | <img src="docs/screenshots/telas/celular-09-provedores.png" alt="Provedores no celular" width="180" /> |
 | **MCP**<br/>GitHub, GitLab, Playwright e Context7 | <img src="docs/screenshots/telas/desktop-10-mcp.png" alt="MCP no desktop" width="480" /> | <img src="docs/screenshots/telas/celular-10-mcp.png" alt="MCP no celular" width="180" /> |
+| **Marketplace MCP**<br/>Servidores MCP populares instalados com um clique | <img src="docs/screenshots/telas/desktop-14-marketplace-mcp.png" alt="Marketplace MCP no desktop" width="480" /> | <img src="docs/screenshots/telas/celular-14-marketplace-mcp.png" alt="Marketplace MCP no celular" width="180" /> |
+| **Adicionar projeto**<br/>Todos os repositórios do GitHub, com busca | <img src="docs/screenshots/telas/desktop-15-adicionar-projeto.png" alt="Adicionar projeto no desktop" width="480" /> | <img src="docs/screenshots/telas/celular-15-adicionar-projeto.png" alt="Adicionar projeto no celular" width="180" /> |
 | **Quadro**<br/>Kanban de tarefas por etapa | <img src="docs/screenshots/telas/desktop-11-quadro.png" alt="Quadro no desktop" width="480" /> | <img src="docs/screenshots/telas/celular-11-quadro.png" alt="Quadro no celular" width="180" /> |
 | **Terminais**<br/>Harnesses ativos e sessões de CLI | <img src="docs/screenshots/telas/desktop-12-terminais.png" alt="Terminais no desktop" width="480" /> | <img src="docs/screenshots/telas/celular-12-terminais.png" alt="Terminais no celular" width="180" /> |
 | **Navegação**<br/>Projetos e sessões na gaveta lateral | — | <img src="docs/screenshots/telas/celular-03-navegacao.png" alt="Navegação no celular" width="180" /> |
