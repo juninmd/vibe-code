@@ -95,6 +95,16 @@ export function getCurrentUser(db: Db, c: Context): AuthUser | null {
   return row ? mapSession(row) : null;
 }
 
+/** Session lookup for raw requests (WebSocket upgrades bypass the Hono middleware). */
+export function getRequestUser(db: Db, req: Request): AuthUser | null {
+  if (!isAuthEnabled()) return null;
+  const cookies = parseCookie(req.headers.get("cookie") ?? "");
+  const row = getSession(db, cookies[SESSION_COOKIE]);
+  if (!row?.account_id) return null;
+  if (isEmailLoginEnabled() && !accountStillAllowed(db, row.account_id)) return null;
+  return mapSession(row);
+}
+
 /**
  * Auth check for raw requests (WebSocket upgrades bypass the Hono middleware).
  * Mirrors authMiddleware: API key first, then the OAuth session cookie.
