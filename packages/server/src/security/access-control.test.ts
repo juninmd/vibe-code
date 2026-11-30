@@ -84,6 +84,12 @@ describe("access-control", () => {
     expect(enforceRunAccess(db, context, runId)).toBeNull();
   });
 
+  it("denies a known task id that belongs to another workspace", () => {
+    db.raw.prepare("UPDATE repositories SET workspace_id = ? WHERE id = ?").run("ws-2", repoId);
+    // Same gate the /ws socket now applies before attaching a terminal.
+    expect(enforceTaskAccess(db, context, taskId)?.code).toBe("repo_forbidden");
+  });
+
   it("redacts worktree path from external run serialization by default", () => {
     db.raw.prepare("UPDATE repositories SET workspace_id = ? WHERE id = ?").run("ws-1", repoId);
     const run = db.runs.getById(runId);

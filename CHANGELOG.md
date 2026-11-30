@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Segurança: isolamento de workspace no terminal e no VS Code
+
+- O socket `/ws` resolve o workspace pela sessão (não pelo `workspaceId` da query) e aplica `enforceTaskAccess` antes de assinar uma task ou anexar um terminal; um id de task de outro workspace é recusado.
+- `POST/DELETE /api/vscode/tasks/:id` passam pela mesma checagem de ownership das rotas de task.
+
 ### Timing e causa de falha por run
 
 - `run_phases` registra cada transição de fase com duração; `GET /api/runs/:id/phases` expõe a linha do tempo.

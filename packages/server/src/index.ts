@@ -46,7 +46,13 @@ import { createTemplatesRouter } from "./api/templates";
 import { createTerminalRouter } from "./api/terminal";
 import { createWorkspacesRouter } from "./api/workspaces";
 import { ArtifactStore, artifactLimits, setActiveArtifactStore } from "./artifacts/store";
-import { authMiddleware, createAuthRouter, isAuthEnabled, isRequestAuthenticated } from "./auth";
+import {
+  authMiddleware,
+  createAuthRouter,
+  getRequestUser,
+  isAuthEnabled,
+  isRequestAuthenticated,
+} from "./auth";
 import { PrAutomation } from "./automation/pr-automation";
 import { resolveMaxAgents } from "./config/max-agents";
 import { createDb } from "./db";
@@ -57,6 +63,7 @@ import { createIntegrationsRouter } from "./integrations/router";
 import { LaneSyncService } from "./lanes/lane-sync";
 import { createTelegramNotifier } from "./notifications/telegram";
 import { isGitHubOAuthConfigured } from "./oauth/github";
+import { enforceTaskAccess } from "./security/access-control";
 import { rotateAccountCredentials } from "./security/account-credentials";
 import { corsOriginFor } from "./security/cors";
 import { CONTENT_SECURITY_POLICY, PERMISSIONS_POLICY } from "./security/headers";
@@ -536,10 +543,25 @@ const server = Bun.serve({
       const authenticated = isRequestAuthenticated(db, req);
       const refused = rejectUnauthenticatedSocket(authenticated);
       if (refused) return refused;
-      const workspaceId = url.searchParams.get("workspaceId") || null;
+      // The socket carries its own authorization: derive the workspace from the
+      // session, not from the query string, so one account cannot attach to
+      // another workspace's terminal by guessing a task id.
+      const authEnabled = isAuthEnabled();
+      const user = getRequestUser(db, req);
+      const requestedWs = url.searchParams.get("workspaceId");
+      const ownedWs =
+        requestedWs &&
+        user?.accountId &&
+        db.workspaces.get(requestedWs)?.ownerAccountId === user.accountId
+          ? requestedWs
+          : null;
+      const defaultWs = user?.accountId
+        ? (db.workspaces.listByOwner(user.accountId)[0]?.id ?? null)
+        : null;
+      const workspaceId = ownedWs ?? defaultWs;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const success = (server as any).upgrade(req, {
-        data: { workspaceId, authenticated },
+        data: { workspaceId, authenticated, authEnabled },
       });
       if (success) return undefined;
     }
@@ -555,12 +577,27 @@ const server = Bun.serve({
       if (isVsCodeSocket(ws.data)) return vscodeProxy.message(ws as never, message);
       const client = wsClients.get(ws);
       if (!client) return;
+      const access = ws.data as
+        | { workspaceId?: string | null; authenticated?: boolean; authEnabled?: boolean }
+        | undefined;
+      const canUseTask = (taskId: string): boolean => {
+        if (!access?.authenticated) return false;
+        if (!access.authEnabled) return true;
+        if (!access.workspaceId) return false;
+        return (
+          enforceTaskAccess(
+            db,
+            { authEnabled: true, userId: null, workspaceId: access.workspaceId },
+            taskId
+          ) === null
+        );
+      };
       try {
         const msg = JSON.parse(message as string);
         if (msg.type === "ping") {
           ws.send(JSON.stringify({ type: "pong" }));
         } else if (msg.type === "subscribe" && msg.taskId) {
-          hub.subscribe(client, msg.taskId);
+          if (canUseTask(msg.taskId)) hub.subscribe(client, msg.taskId);
         } else if (msg.type === "unsubscribe" && msg.taskId) {
           hub.unsubscribe(client, msg.taskId);
         } else if (typeof msg.type === "string" && msg.type.startsWith("terminal_")) {
@@ -570,6 +607,11 @@ const server = Bun.serve({
             return;
           }
           if (!msg.taskId) return;
+          // Same workspace gate as the HTTP task routes.
+          if (msg.type !== "terminal_close" && !canUseTask(msg.taskId)) {
+            ws.send(JSON.stringify({ type: "error", message: "Access denied" }));
+            return;
+          }
           if (msg.type === "terminal_open") {
             // Attach: the session itself is started over HTTP (POST /api/terminal/:id/start).
             hub.subscribe(client, msg.taskId);
