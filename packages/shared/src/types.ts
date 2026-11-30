@@ -1124,7 +1124,7 @@ export interface CustomProviderInput extends Omit<CustomProviderView, "id" | "se
 // ─── Default MCP connections ────────────────────────────────────────────────
 
 export interface McpConnection {
-  id: "github" | "gitlab" | "playwright" | "context7";
+  id: "github" | "gitlab" | "playwright" | "context7" | "secretmanager";
   enabled: boolean;
   connected: boolean;
   method: "oauth" | "token" | null;
@@ -1134,6 +1134,34 @@ export interface McpConnection {
   overridden: boolean;
   /** Runs without sign-in (Playwright, Context7). */
   authless?: boolean;
+}
+
+// ─── Onboarding ─────────────────────────────────────────────────────────────
+
+/** First-run credential setup. Status and secret names only, never values. */
+export interface OnboardingCredential {
+  id: string;
+  label: string;
+  hint: string;
+  configured: boolean;
+  /** Secret Manager name this credential is imported from / saved to. */
+  secretName: string;
+}
+
+export interface OnboardingState {
+  secretManager: {
+    project: string | null;
+    prefix: string;
+    credentials: "service-account" | "authorized-user" | "metadata" | null;
+  };
+  credentials: OnboardingCredential[];
+}
+
+export interface OnboardingImportResult {
+  imported: string[];
+  missing: string[];
+  failed: { id: string; message: string }[];
+  state: OnboardingState;
 }
 
 // ─── Remote VS Code ─────────────────────────────────────────────────────────

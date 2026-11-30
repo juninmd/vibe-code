@@ -8,7 +8,13 @@ const { api } = vi.hoisted(() => ({
   api: {
     settings: { get: vi.fn(), runner: { get: vi.fn() } },
     repos: { list: vi.fn() },
-    integrations: { mcp: vi.fn(), catalog: vi.fn(), install: vi.fn(), uninstall: vi.fn() },
+    integrations: {
+      mcp: vi.fn(),
+      catalog: vi.fn(),
+      install: vi.fn(),
+      uninstall: vi.fn(),
+      onboarding: { get: vi.fn().mockResolvedValue(undefined) },
+    },
   },
 }));
 vi.mock("../../../api/client", () => ({ api }));

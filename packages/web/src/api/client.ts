@@ -20,6 +20,8 @@ import type {
   LaunchTaskRequest,
   McpCatalogEntry,
   McpConnection,
+  OnboardingImportResult,
+  OnboardingState,
   PendingQuestion,
   Project,
   PromptTemplate,
@@ -234,6 +236,25 @@ export const api = {
       }),
     disconnect: (id: McpConnection["id"]) =>
       request<McpConnection[]>(`/integrations/${id}`, { method: "DELETE" }),
+    onboarding: {
+      get: () => request<OnboardingState>("/integrations/onboarding"),
+      saveSecretManager: (project: string, prefix: string) =>
+        request<OnboardingState>("/integrations/onboarding/secret-manager", {
+          method: "PUT",
+          body: JSON.stringify({ project, prefix }),
+        }),
+      testSecretManager: () =>
+        request<{ count: number }>("/integrations/onboarding/secret-manager/test", {
+          method: "POST",
+        }),
+      importAll: () =>
+        request<OnboardingImportResult>("/integrations/onboarding/import", { method: "POST" }),
+      saveCredential: (id: string, value: string, saveToSecretManager: boolean) =>
+        request<OnboardingState>(`/integrations/onboarding/credentials/${encodeURIComponent(id)}`, {
+          method: "PUT",
+          body: JSON.stringify({ value, saveToSecretManager }),
+        }),
+    },
     catalog: () => request<McpCatalogEntry[]>("/integrations/mcp/catalog"),
     install: (id: string, values: Record<string, string>) =>
       request<McpCatalogEntry[]>(`/integrations/mcp/catalog/${encodeURIComponent(id)}`, {

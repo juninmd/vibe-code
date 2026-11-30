@@ -45,3 +45,20 @@
   .rw-market-grid { grid-template-columns: minmax(0, 1fr); }
   .rw-market-chips button { min-height: 36px; }
 }
+.rw-onb { display: grid; gap: 14px; }
+.rw-onb-steps { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rw-onb-steps li { flex: 1 1 0; min-width: 0; }
+.rw-onb-steps button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--rw-border); border-radius: 8px; background: none; color: var(--rw-secondary); font-size: var(--rw-text-sm); }
+.rw-onb-steps button span { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid currentColor; font-size: var(--rw-text-sm); }
+.rw-onb-steps button.selected { background: var(--rw-raised); color: var(--rw-text); font-weight: 550; border-color: var(--rw-accent); }
+.rw-onb-steps button.done { color: var(--rw-success, var(--rw-text)); }
+.rw-onb-steps button:focus-visible { outline: 2px solid var(--rw-accent); outline-offset: 1px; }
+.rw-onb-source { margin: 0; padding: 8px 11px; border-radius: 6px; border: 1px solid var(--rw-border); color: var(--rw-warn); font-size: var(--rw-text-sm); }
+.rw-onb-source.ok { color: var(--rw-success, var(--rw-text)); }
+.rw-onb-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rw-onb-cred { display: grid; gap: 6px; min-width: 0; flex: 1; }
+.rw-onb-cred small { color: var(--rw-muted); font-size: var(--rw-text-sm); overflow-wrap: anywhere; }
+.rw-onb-cred input[type="password"] { min-width: 0; padding: 8px 11px; border-radius: 6px; border: 1px solid var(--rw-border); background: var(--rw-field); color: var(--rw-text); }
+.rw-onb-mirror { display: flex; align-items: center; gap: 8px; font-size: var(--rw-text-sm); color: var(--rw-secondary); }
+.rw-onb-cred button[type="submit"] { justify-self: start; }
+@media (max-width: 640px) { .rw-onb-steps button { justify-content: center; padding: 8px 4px; } .rw-onb-steps button span { display: none; } }

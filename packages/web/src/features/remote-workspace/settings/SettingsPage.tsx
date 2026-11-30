@@ -8,8 +8,8 @@ import { InterfaceSection } from "./InterfaceSection";
 import { McpMarketplace } from "./McpMarketplace";
 import { McpSection } from "./McpSection";
 import { ModelsSection } from "./ModelsSection";
+import { Onboarding } from "./Onboarding";
 import { ProjectsSection } from "./ProjectsSection";
-import { SetupSection } from "./SetupSection";
 import { normalizeSection, SETTINGS_SECTIONS } from "./sections";
 import "./settings.css";
 
@@ -57,7 +57,7 @@ export function SettingsPage({
       </nav>
       <div className="rw-settings-body">
         <h2 className="rw-settings-title">{current?.label}</h2>
-        {section === "setup" && <SetupSection onGoto={goto} />}
+        {section === "setup" && <Onboarding onGoto={goto} />}
         {section === "accounts" && <AccountsSection />}
         {section === "models" && <ModelsSection />}
         {section === "marketplace" && <McpMarketplace onGoto={goto} />}
