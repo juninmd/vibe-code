@@ -1,4 +1,7 @@
 packages:
   - 'packages/*'
+# pnpm 12 enforces a 24h minimumReleaseAge by default. @juninmd/sonido is bumped
+# the same day it is released, on the owner's request, so only that exact version
+# is excluded from the cooldown.
 minimumReleaseAgeExclude:
-  - '@juninmd/sonido@2.4.0'
+  - '@juninmd/sonido@2.16.0'
