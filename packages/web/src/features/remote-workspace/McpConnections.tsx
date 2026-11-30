@@ -103,8 +103,10 @@ function describe(item: McpConnection): string {
   if (item.overridden) return "Substituído pelo seu JSON de MCP abaixo.";
   if (item.authless) return `Sem autenticação · ${PURPOSE[item.id] ?? ""}`;
   if (item.id === "secretmanager") {
-    return item.connected
-      ? `Projeto ${item.account} · credenciais ADC · listar, ler e criar segredos`
+    if (item.connected)
+      return `Projeto ${item.account} · credenciais ADC · listar, ler e criar segredos`;
+    return item.account
+      ? `Projeto ${item.account} configurado, mas sem credenciais ADC no servidor.`
       : "Configure o projeto e as credenciais ADC em Começar.";
   }
   if (!item.connected) return "Não autenticado · os agentes ficam sem este MCP.";
