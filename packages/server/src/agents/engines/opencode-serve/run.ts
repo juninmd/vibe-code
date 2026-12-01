@@ -10,6 +10,7 @@ import {
   ServeEventMapper,
 } from "./events";
 import { type ServeHandle, type StartServeOptions, startOpencodeServe } from "./process";
+import { resilientEvents } from "./resume";
 
 export type PermissionReply = "once" | "always" | "reject";
 
@@ -32,6 +33,8 @@ export interface ServeTurnInput {
   ask?: (request: QuestionAsk) => Promise<QuestionAnswers | null>;
   start?: (options: StartServeOptions) => Promise<ServeHandle>;
   connect?: (server: ServeHandle, workdir: string) => OpencodeClient;
+  /** Backoff wait between event stream reconnects; tests make it instant. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 const allowOnce = async (): Promise<PermissionReply> => "once";
@@ -107,6 +110,7 @@ export async function* runServeTurn(input: ServeTurnInput): AsyncGenerator<Agent
   let sessionID: string | undefined;
   let exitCode = 0;
   let mapper: ServeEventMapper | undefined;
+  const pendingLogs: string[] = [];
   const limits = new Map<string, number | null>();
   const turn: TurnControl = {
     abandoned: undefined,
@@ -142,7 +146,25 @@ export async function* runServeTurn(input: ServeTurnInput): AsyncGenerator<Agent
 
     // No `signal`: the SDK cancels its reader without awaiting it on abort, and the
     // rejected promise is unhandled, which takes the whole server down.
-    const subscription = await client.event.subscribe(undefined, { sseMaxRetryAttempts: 1 });
+    const activeClient = client;
+    const open = async () =>
+      (await activeClient.event.subscribe(undefined, { sseMaxRetryAttempts: 1 }))
+        .stream as AsyncGenerator<unknown>;
+    const events$ = resilientEvents({
+      client,
+      sessionID,
+      server,
+      signal: events.signal,
+      initial: await open(),
+      open,
+      sleep: input.sleep,
+      wrap: (stream) => untilAborted(stream, events.signal),
+      onReconnect: (attempt, reason) => {
+        pendingLogs.push(
+          `[opencode] connection lost (${reason}); reconnecting, attempt ${attempt}`
+        );
+      },
+    });
     const sent = await client.session.promptAsync({
       sessionID,
       ...promptModel(input.model),
@@ -151,7 +173,9 @@ export async function* runServeTurn(input: ServeTurnInput): AsyncGenerator<Agent
     if (sent.error) throw new Error(`OpenCode rejected the prompt: ${JSON.stringify(sent.error)}`);
 
     mapper = new ServeEventMapper(sessionID);
-    stream: for await (const raw of untilAborted(subscription.stream, events.signal)) {
+    stream: for await (const raw of events$) {
+      while (pendingLogs.length)
+        yield { type: "log", stream: "system", content: pendingLogs.shift() as string };
       for (const mapped of mapper.map(raw as ServeEvent)) {
         const outcome = yield* handle(mapped, input, client, decide, turn);
         if (outcome === "idle") break stream;

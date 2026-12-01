@@ -7,6 +7,7 @@ vi.mock("@vibe-code/core", () => ({
 }));
 
 class TestSocket {
+  static CONNECTING = 0;
   static OPEN = 1;
   static latest: TestSocket;
   readyState = 0;
@@ -69,6 +70,25 @@ describe("terminal WebSocket subscriptions", () => {
     expect(TestSocket.latest.send.mock.calls).toEqual([
       [JSON.stringify({ type: "subscribe", taskId: "current" })],
     ]);
+    unmount();
+  });
+
+  it("reconnects at once when the browser comes back online", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("WebSocket", TestSocket);
+    const { result, unmount } = renderHook(() => useWebSocket(vi.fn()));
+    act(() => {
+      TestSocket.latest.open();
+      TestSocket.latest.close();
+    });
+    expect(result.current.connected).toBe(false);
+    const dropped = TestSocket.latest;
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(TestSocket.latest).not.toBe(dropped);
+    act(() => TestSocket.latest.open());
+    expect(result.current.connected).toBe(true);
     unmount();
   });
 });

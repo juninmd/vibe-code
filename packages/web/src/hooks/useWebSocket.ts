@@ -103,7 +103,23 @@ export function useWebSocket(onMessage: MessageHandler) {
 
     connect();
 
+    // Backoff timers are throttled while the tab sleeps and the network can return at any time:
+    // retry at once when the tab wakes or the browser goes back online.
+    function retryNow() {
+      if (destroyed) return;
+      if (document.visibilityState === "hidden") return;
+      const state = wsRef.current?.readyState;
+      if (state === WebSocket.OPEN || state === WebSocket.CONNECTING) return;
+      clearTimeout(reconnectTimer);
+      attempts = 0;
+      connect();
+    }
+    window.addEventListener("online", retryNow);
+    document.addEventListener("visibilitychange", retryNow);
+
     return () => {
+      window.removeEventListener("online", retryNow);
+      document.removeEventListener("visibilitychange", retryNow);
       destroyed = true;
       clearTimeout(reconnectTimer);
       if (pingTimer) clearInterval(pingTimer);
