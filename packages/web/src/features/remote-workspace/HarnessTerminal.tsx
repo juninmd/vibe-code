@@ -17,6 +17,7 @@ import {
 } from "./liveLogStream";
 import { ErrorNotice } from "./ManagementViews";
 import { ModelPicker } from "./ModelPicker";
+import { TerminalKeys } from "./TerminalKeys";
 import type { useRemoteWorkspace } from "./useRemoteWorkspace";
 
 export function HarnessTerminal({
@@ -217,6 +218,12 @@ export function HarnessTerminal({
               }}
             />
           </section>
+          <TerminalKeys
+            taskId={taskId}
+            onSend={(message) => {
+              if (socket.connected) socket.send(message);
+            }}
+          />
           <div className="rw-terminal-actions">
             <span>
               {state.data?.model ?? "Modelo padrão"}

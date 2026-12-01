@@ -53,3 +53,11 @@
   .rw-composer-settings:not(.is-open) { display: none; }
   .rw-composer-settings { margin-top: 6px; }
 }
+
+/* Terminal helper keys: only where there is no hardware keyboard. */
+.rw-term-keys { display: none; }
+@media (pointer: coarse) {
+  .rw-term-keys { display: flex; gap: 6px; overflow-x: auto; padding: 6px 2px; scrollbar-width: none; }
+  .rw-term-keys button { flex: none; min-width: 44px; min-height: 40px; padding: 0 10px; border: 1px solid var(--rw-border-strong); border-radius: 8px; background: var(--rw-raised); color: var(--rw-text); font: 0.8125rem var(--rw-mono); }
+  .rw-term-keys button:active { background: var(--rw-hover); }
+}

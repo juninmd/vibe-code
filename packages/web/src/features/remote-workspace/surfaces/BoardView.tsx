@@ -6,6 +6,7 @@ import { sessionTitle } from "../model";
 import type { Workspace } from "../WorkspaceViews";
 import { BoardCard } from "./BoardCard";
 import { BOARD_COLUMNS, elapsed, groupBoard } from "./board";
+import { type BoardFilters, filterBoard, hasFilters, noFilters, PR_FILTERS } from "./boardFilters";
 import { SurfaceHeading } from "./SurfaceHeading";
 
 const PR_REFRESH_MS = 60_000;
@@ -34,7 +35,9 @@ export function BoardView({
     refetchInterval: PR_REFRESH_MS,
     staleTime: PR_REFRESH_MS / 2,
   });
-  const columns = useMemo(() => groupBoard(tasks, prs.data ?? {}), [tasks, prs.data]);
+  const [filters, setFilters] = useState<BoardFilters>(noFilters);
+  const all = useMemo(() => groupBoard(tasks, prs.data ?? {}), [tasks, prs.data]);
+  const columns = useMemo(() => filterBoard(all, filters), [all, filters]);
   const archived = tasks.filter((t) => t.status === "archived");
   const [showArchived, setShowArchived] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -51,6 +54,39 @@ export function BoardView({
         description="Colunas seguem o estado real: execução, você, CI e revisões do PR."
         count={total}
       />
+      <div className="rw-board-filters">
+        <input
+          type="search"
+          aria-label="Buscar no quadro"
+          placeholder="Buscar sessão ou branch"
+          value={filters.query}
+          onChange={(event) => setFilters({ ...filters, query: event.target.value })}
+        />
+        {PR_FILTERS.map(({ id, label }) => {
+          const on = filters.pr.has(id);
+          return (
+            <button
+              type="button"
+              key={id}
+              className={`rw-board-chip ${on ? "is-on" : ""}`}
+              aria-pressed={on}
+              onClick={() => {
+                const next = new Set(filters.pr);
+                on ? next.delete(id) : next.add(id);
+                setFilters({ ...filters, pr: next });
+              }}
+            >
+              {label}
+              {on && <span aria-hidden="true"> ×</span>}
+            </button>
+          );
+        })}
+        {hasFilters(filters) && (
+          <button type="button" className="rw-board-clear" onClick={() => setFilters(noFilters())}>
+            Limpar tudo
+          </button>
+        )}
+      </div>
       <div className="rw-kanban">
         {BOARD_COLUMNS.map(({ id, label }) => (
           <section
