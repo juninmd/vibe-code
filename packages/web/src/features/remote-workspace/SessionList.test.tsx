@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "./model";
 import { SessionList } from "./SessionList";
 
@@ -28,7 +28,9 @@ function setup(unseen: string[] = []) {
 }
 
 describe("SessionList", () => {
-  it("shows today's sessions under Hoje and flags the one with a pull request", () => {
+  beforeEach(() => localStorage.clear());
+  it("keeps the by-day grouping available and flags the one with a pull request", () => {
+    localStorage.setItem("rw.sessionGrouping", "day");
     setup();
     const today = screen.getByRole("region", { name: "Hoje" });
     expect(
@@ -41,10 +43,13 @@ describe("SessionList", () => {
     );
   });
 
-  it("lets an unseen update replace the status dot so news stands out", () => {
+  it("shows the state glyph and makes an unseen session bold instead of adding a badge", () => {
     setup(["b"]);
-    expect(screen.getByRole("img", { name: "Novidade não vista" })).toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: "Em execução" })).not.toBeInTheDocument();
+    expect(document.querySelectorAll(".rw-state-glyph.is-working")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /novidade não vista/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Novo quadro/ }).closest(".rw-session-row")
+    ).toHaveClass("is-unseen");
   });
 
   it("opens and archives the right session", () => {
@@ -69,5 +74,122 @@ describe("SessionList", () => {
       />
     );
     expect(screen.getByText("Nenhuma correspondência")).toBeInTheDocument();
+  });
+});
+
+describe("SessionList attention view", () => {
+  const list = [
+    { ...base, id: "r", title: "Pronta", status: "review" },
+    { ...base, id: "w", title: "Rodando", status: "working" },
+    { ...base, id: "q", title: "Pergunta", status: "working" },
+  ] as Session[];
+  const renderList = (extra: Partial<React.ComponentProps<typeof SessionList>> = {}) =>
+    render(
+      <SessionList
+        sessions={list}
+        projectName={() => "vibe-code"}
+        selectedId={null}
+        unseen={new Set()}
+        archivingId={null}
+        emptyLabel="Nenhuma sessão ainda"
+        onOpen={vi.fn()}
+        onArchive={vi.fn()}
+        signals={{ questions: new Set(["q"]) }}
+        {...extra}
+      />
+    );
+  const titles = () =>
+    screen.getAllByRole("button", { name: /^(Pronta|Rodando|Pergunta)/ }).map((b) => b.textContent);
+
+  it("starts with what needs you, then work, then results", () => {
+    localStorage.clear();
+    renderList();
+    expect(screen.getByRole("region", { name: "Precisa de você" })).toBeInTheDocument();
+    expect(titles()[0]).toMatch(/^Pergunta/);
+    expect(titles()[1]).toMatch(/^Rodando/);
+    expect(titles()[2]).toMatch(/^Pronta/);
+  });
+
+  it("pins a session to the top and remembers it", () => {
+    localStorage.clear();
+    renderList();
+    fireEvent.click(screen.getByRole("button", { name: "Fixar Pronta" }));
+    expect(screen.getByRole("region", { name: "Fixadas" })).toBeInTheDocument();
+    expect(titles()[0]).toMatch(/^Pronta/);
+    expect(localStorage.getItem("rw.pinnedSessions")).toBe('["r"]');
+  });
+
+  it("filters by state and says so when nothing matches", () => {
+    localStorage.clear();
+    renderList();
+    fireEvent.click(screen.getByRole("button", { name: /Filtros/ }));
+    fireEvent.click(screen.getByLabelText("Com PR"));
+    expect(screen.getByText("Nenhuma sessão com esses filtros.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Limpar" }));
+    expect(titles()).toHaveLength(3);
+  });
+
+  it("renames on double click and ignores Escape", () => {
+    localStorage.clear();
+    const onRename = vi.fn();
+    renderList({ onRename });
+    fireEvent.doubleClick(screen.getByRole("button", { name: /^Rodando/ }));
+    const input = screen.getByRole("textbox", { name: "Renomear sessão" });
+    fireEvent.change(input, { target: { value: "Novo nome" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onRename).toHaveBeenCalledWith("w", "Novo nome");
+    fireEvent.doubleClick(screen.getByRole("button", { name: /^Pronta/ }));
+    const second = screen.getByRole("textbox", { name: "Renomear sessão" });
+    fireEvent.change(second, { target: { value: "Descartado" } });
+    fireEvent.keyDown(second, { key: "Escape" });
+    expect(onRename).toHaveBeenCalledTimes(1);
+  });
+
+  it("selects with ctrl-click and shift-click, and asks before deleting", () => {
+    localStorage.clear();
+    const onDeleteMany = vi.fn();
+    const onOpen = vi.fn();
+    renderList({ onDeleteMany, onOpen });
+    fireEvent.click(screen.getByRole("button", { name: /^Pergunta/ }), { ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: /^Pronta/ }), { shiftKey: true });
+    expect(screen.getByText("3 selecionadas")).toBeInTheDocument();
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Apagar" }));
+    expect(onDeleteMany).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Apagar 3? Confirmar" }));
+    expect(onDeleteMany).toHaveBeenCalledWith(expect.arrayContaining(["q", "w", "r"]));
+  });
+
+  it("can group by day again", () => {
+    localStorage.clear();
+    renderList();
+    fireEvent.click(screen.getByRole("button", { name: /Filtros/ }));
+    fireEvent.click(screen.getByLabelText("Dia"));
+    expect(screen.getByRole("region", { name: "Hoje" })).toBeInTheDocument();
+  });
+});
+
+describe("SessionList creation progress", () => {
+  it("shows the preparing line and offers Retry after a failed launch", () => {
+    localStorage.clear();
+    const onRetry = vi.fn();
+    const one = [{ ...base, id: "n", title: "Nova" }] as Session[];
+    const props = {
+      sessions: one,
+      projectName: () => "p",
+      selectedId: null,
+      unseen: new Set<string>(),
+      archivingId: null,
+      emptyLabel: "x",
+      onOpen: vi.fn(),
+      onArchive: vi.fn(),
+      onRetry,
+    };
+    const { rerender } = render(<SessionList {...props} signals={{ creating: new Set(["n"]) }} />);
+    expect(screen.getByText("Preparando a worktree…")).toBeInTheDocument();
+    rerender(<SessionList {...props} signals={{ launchErrors: new Map([["n", "ENOSPC"]]) }} />);
+    expect(screen.getByText(/Falhou ao iniciar: ENOSPC/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(onRetry).toHaveBeenCalledWith("n");
   });
 });

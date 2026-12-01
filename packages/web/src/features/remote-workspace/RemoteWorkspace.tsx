@@ -507,6 +507,16 @@ export default function RemoteWorkspace({
               emptyLabel={search ? "Nenhuma correspondência" : "Nenhuma sessão ainda"}
               onOpen={openSession}
               onArchive={(id) => void workspace.archiveSession(id)}
+              signals={{
+                approvals: workspace.approvals.awaiting,
+                questions: workspace.questions.awaiting,
+                creating: workspace.creating,
+                launchErrors: workspace.launchErrors,
+              }}
+              onRetry={(id) => void workspace.retryLaunch(id)}
+              onRename={(id, title) => void workspace.renameSession(id, title)}
+              onArchiveMany={(ids) => void workspace.archiveSessions(ids)}
+              onDeleteMany={(ids) => void workspace.deleteSessions(ids)}
             />
           )}
           {!workspace.data.isLoading && workspace.projects.length === 0 && (

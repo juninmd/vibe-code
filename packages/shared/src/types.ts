@@ -696,6 +696,8 @@ export type HarnessEngine = (typeof HARNESS_ENGINES)[number];
 export const MANUAL_TASK_TAG = "manual";
 /** Conversational runs preserve their workspace and await the next remote message. */
 export const REMOTE_SESSION_TAG = "remote-session";
+/** The operator named the session; its title wins over the first line of the request. */
+export const RENAMED_TAG = "renamed";
 
 /** Why a skill is part of a task's agent plugin. */
 export type SkillSource =
