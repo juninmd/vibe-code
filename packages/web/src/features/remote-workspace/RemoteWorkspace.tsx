@@ -6,7 +6,10 @@ import { Button } from "../../ui/Button";
 import { Skeleton } from "../../ui/Skeleton";
 import { AddProjectPanel } from "./AddProjectDialog";
 import { CommandPalette, ShortcutList } from "./CommandPalette";
+import { ChangesView } from "./changes/ChangesView";
+import { PullRequestActions } from "./changes/PullRequestActions";
 import { type Command, isTypingTarget, matchShortcut, SHORTCUTS } from "./commands";
+import { Composer } from "./composer/Composer";
 import { draftStore, promptHistory, recordPrompt } from "./composerHistory";
 import { HarnessTerminal } from "./HarnessTerminal";
 import { Icon } from "./Icon";
@@ -20,13 +23,7 @@ import { useAttention } from "./useAttention";
 import { useRemoteWorkspace } from "./useRemoteWorkspace";
 import { useViewHeading } from "./useViewHeading";
 import { VsCodeButton } from "./VsCodeButton";
-import {
-  ChangesView,
-  Composer,
-  Conversation,
-  PullRequestActions,
-  SessionOverview,
-} from "./WorkspaceViews";
+import { Conversation, SessionOverview } from "./WorkspaceViews";
 import "./workspace.css";
 import "./workspace-console.css";
 import "./workspace-mobile.css";
