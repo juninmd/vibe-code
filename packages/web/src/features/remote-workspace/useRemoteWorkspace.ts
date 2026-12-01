@@ -456,6 +456,7 @@ export function useRemoteWorkspace() {
     }
   };
   return {
+    socketConnected,
     usage,
     todos: latestTodos(history.data?.toolItems ?? []),
     rewind,

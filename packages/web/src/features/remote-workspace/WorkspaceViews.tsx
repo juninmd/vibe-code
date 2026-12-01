@@ -816,6 +816,7 @@ export function Composer({
       <div className="rw-composer-wrap">
         {selected && <DiffSummaryStrip workspace={workspace} onChanges={onChanges} />}
         {selected && <ArtifactsStrip taskId={selected.id} />}
+        <ConnectionNotice connected={workspace.socketConnected} />
         <ErrorNotice
           error={
             workspace.sendError ||
@@ -1471,6 +1472,25 @@ export function SessionOverview({
           ])
         )}
       </div>
+    </div>
+  );
+}
+
+/** A dropped socket resumes by itself; this only says so, after a grace period for blips. */
+function ConnectionNotice({ connected }: { connected: boolean }) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (connected) {
+      setLate(false);
+      return;
+    }
+    const timer = setTimeout(() => setLate(true), 2_000);
+    return () => clearTimeout(timer);
+  }, [connected]);
+  if (connected || !late) return null;
+  return (
+    <div className="rw-readonly-note" role="status">
+      Conexão perdida. Reconectando… a sessão continua no servidor.
     </div>
   );
 }

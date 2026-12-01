@@ -3,6 +3,7 @@ import type { OpencodeClient } from "@opencode-ai/sdk/v2/client";
 import type { AgentEvent } from "../../engine";
 import { OpenCodeEngine } from "../opencode";
 import type { ServeHandle } from "./process";
+import { MAX_RESUBSCRIBES } from "./resume";
 import { deliverReply, runServeTurn, type ServeTurnInput } from "./run";
 
 const SID = "ses_fake";
@@ -15,6 +16,10 @@ interface FakeOptions {
   dropStream?: boolean;
   /** What `provider.list` returns. */
   providers?: unknown;
+  /** Events of each later subscription; a connection after the list runs out drops at once. */
+  resumed?: unknown[][];
+  /** What `session.status` reports; absent means the session is idle. */
+  busy?: boolean;
   /** `permission.reply` fails every time. */
   replyFails?: boolean;
 }
@@ -28,6 +33,7 @@ function fakeClient(options: FakeOptions) {
     providerList: [],
     abort: [],
     subscribeSignal: [],
+    subscribes: [],
   };
   const client = {
     session: {
@@ -38,6 +44,7 @@ function fakeClient(options: FakeOptions) {
         calls.prompt.push(body);
         return { data: undefined };
       },
+      status: async () => ({ data: options.busy ? { [SID]: { type: "busy" } } : {} }),
       abort: async (body: unknown) => {
         calls.abort.push(body);
         return { data: true };
@@ -62,9 +69,14 @@ function fakeClient(options: FakeOptions) {
     event: {
       subscribe: async (_params: unknown, opts: { signal?: AbortSignal }) => {
         calls.subscribeSignal = [opts.signal];
+        calls.subscribes.push(1);
+        const nth = calls.subscribes.length - 1;
+        if (nth > 0 && !options.resumed) throw new Error("connection refused");
+        const events = nth === 0 ? options.events : options.resumed?.[nth - 1];
         return {
           stream: (async function* () {
-            for (const event of options.events ?? []) yield event;
+            for (const event of events ?? []) yield event;
+            if (nth > 0 && !events) throw new Error("socket closed");
             // Like a live SSE stream: never ends on its own.
             if (options.dropStream) throw new Error("socket closed");
             if (options.hang) await new Promise<void>(() => {});
@@ -81,7 +93,7 @@ function input(fake: ReturnType<typeof fakeClient>, extra: Partial<ServeTurnInpu
   const server: ServeHandle = {
     url: "http://127.0.0.1:1",
     authorization: "Basic x",
-    exited: Promise.resolve(0),
+    exited: new Promise<number>(() => {}),
     close: () => {
       closed = true;
     },
@@ -98,6 +110,7 @@ function input(fake: ReturnType<typeof fakeClient>, extra: Partial<ServeTurnInpu
       parse: (line: Record<string, unknown>) => engine.parseLine(JSON.stringify(line)),
       start: async () => server,
       connect: () => fake.client,
+      sleep: async () => {},
       ...extra,
     } satisfies ServeTurnInput,
   };
@@ -332,13 +345,52 @@ describe("runServeTurn", () => {
     expect(events.at(-1)).toEqual({ type: "complete", exitCode: 130 });
   });
 
-  it("fails the turn, not as a stop, when the event stream drops", async () => {
-    const fake = fakeClient({ dropStream: true });
+  it("fails the turn once the event stream cannot be resumed", async () => {
+    const fake = fakeClient({ dropStream: true, busy: true });
     const turn = input(fake);
     const events = await collect(runServeTurn(turn.value));
-    expect(events.some((e) => e.type === "error" && e.content === "socket closed")).toBe(true);
+    expect(events.some((e) => e.type === "error" && e.content?.includes("event stream lost"))).toBe(
+      true
+    );
+    expect(fake.calls.subscribes).toHaveLength(1 + MAX_RESUBSCRIBES);
     expect(fake.calls.abort).toEqual([]);
     expect(turn.isClosed()).toBe(true);
+    expect(events.at(-1)).toEqual({ type: "complete", exitCode: 1 });
+  });
+
+  it("resubscribes after a dropped stream and keeps the turn going", async () => {
+    const fake = fakeClient({ dropStream: true, busy: true, resumed: [[idle]] });
+    const events = await collect(runServeTurn(input(fake).value));
+    expect(fake.calls.subscribes).toHaveLength(2);
+    expect(events.some((e) => e.type === "error")).toBe(false);
+    expect(events.some((e) => e.content?.includes("reconnecting"))).toBe(true);
+    expect(events.at(-1)).toEqual({ type: "complete", exitCode: 0 });
+  });
+
+  it("finishes when the session went idle while the stream was down", async () => {
+    const fake = fakeClient({ dropStream: true, busy: false });
+    const events = await collect(runServeTurn(input(fake).value));
+    expect(fake.calls.subscribes).toHaveLength(1);
+    expect(events.some((e) => e.type === "error")).toBe(false);
+    expect(events.at(-1)).toEqual({ type: "complete", exitCode: 0 });
+  });
+
+  it("does not resubscribe when the serve process is gone", async () => {
+    const fake = fakeClient({ dropStream: true, busy: true });
+    const base = input(fake).value;
+    const events = await collect(
+      runServeTurn({
+        ...base,
+        start: async () => ({
+          url: "http://127.0.0.1:1",
+          authorization: "Basic x",
+          exited: Promise.resolve(137),
+          close: () => {},
+        }),
+      })
+    );
+    expect(fake.calls.subscribes).toHaveLength(1);
+    expect(events.some((e) => e.type === "error" && e.content?.includes("exited"))).toBe(true);
     expect(events.at(-1)).toEqual({ type: "complete", exitCode: 1 });
   });
 
