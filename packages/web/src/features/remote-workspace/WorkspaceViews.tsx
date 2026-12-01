@@ -297,13 +297,16 @@ export function Conversation({
                     {STATUS[selected.status]}
                   </span>
                   <span>·</span>
-                  {engineLabel(selected.engine)}
-                  {selected.model && selected.model !== "Modelo padrão" && (
+                  {workspace.project && (
                     <>
+                      <span className="rw-session-chip is-project" title="Projeto">
+                        <Icon name="folder" size={11} />
+                        {workspace.project.name}
+                      </span>
                       <span>·</span>
-                      <span className="rw-session-chip">{selected.model}</span>
                     </>
                   )}
+                  {engineLabel(selected.engine)}
                   {selected.branch && selected.branch !== "—" && (
                     <>
                       <span>·</span>

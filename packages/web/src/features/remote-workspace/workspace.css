@@ -163,6 +163,7 @@
 .rw-session-intro p > span { margin: 0; }
 .rw-intro-state { display: inline-flex; align-items: center; gap: 5px; color: var(--rw-secondary); }
 .rw-session-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rw-secondary); font: var(--rw-text-sm) var(--rw-mono); text-decoration: none; }
+.rw-session-chip.is-project { color: var(--rw-text); font-family: inherit; font-weight: 500; }
 .rw-session-chip.is-pr { padding: 1px 6px; border: 1px solid var(--rw-accent-line); border-radius: 4px; background: var(--rw-accent-soft); color: var(--rw-accent); font-family: inherit; }
 .rw-session-chip.is-pr:hover { border-color: var(--rw-accent); }
 .rw-message { margin-bottom: 26px; font-size: var(--rw-text-sm); line-height: 1.8; }
@@ -545,7 +546,9 @@
   .rw-backdrop { display: block; position: fixed; inset: 0; z-index: 65; background: #0008; }
   .rw-topbar { padding-inline: 10px; gap: 5px; height: 52px; }
   .rw-breadcrumb { gap: 6px; font-size: var(--rw-text-sm); }
-  .rw-breadcrumb-project, .rw-breadcrumb-slash, .rw-top-search { display: none; }
+  .rw-breadcrumb-slash, .rw-top-search { display: none; }
+  .rw-breadcrumb-project { max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+  .rw-breadcrumb-project + .rw-breadcrumb-slash { display: inline; }
   .rw-source-badge { margin-left: 5px; font-size: var(--rw-text-sm); padding: 3px 5px; }
   .rw-source-badge > .rw-status-dot { display: none; }
   .rw-session-toolbar { min-height: 45px; padding-inline: 17px; }
