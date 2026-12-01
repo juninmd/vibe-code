@@ -51,6 +51,19 @@ export function PullRequestActions({ workspace }: { workspace: Workspace }) {
       {workspace.publishError && (
         <span className="rw-pr-error" role="alert">
           {workspace.publishError}
+          {selected.status !== "working" && (
+            <button
+              type="button"
+              className="rw-list-link"
+              onClick={() =>
+                void workspace.send(
+                  `Publicar o PR falhou com este erro:\n\n${workspace.publishError}\n\nCorrija a causa e deixe o branch pronto para publicar.`
+                )
+              }
+            >
+              Corrigir com IA
+            </button>
+          )}
         </span>
       )}
     </span>

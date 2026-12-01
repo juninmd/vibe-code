@@ -819,7 +819,11 @@ export default function RemoteWorkspace({
                       aria-labelledby="rw-tab-changes"
                       hidden={tab !== "changes"}
                     >
-                      <ChangesView key={selected.id} workspace={workspace} />
+                      <ChangesView
+                        key={selected.id}
+                        workspace={workspace}
+                        onNotesSent={() => setTab("conversation")}
+                      />
                     </div>
                   </>
                 )}
