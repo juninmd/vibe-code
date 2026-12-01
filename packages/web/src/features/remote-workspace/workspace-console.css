@@ -126,3 +126,19 @@
 .rw-progress-bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 35%; background: var(--rw-st-working); animation: rw-indeterminate 1.4s var(--rw-ease) infinite; }
 @keyframes rw-indeterminate { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @media (prefers-reduced-motion: reduce) { .rw-progress-bar::after { animation: none; width: 100%; opacity: 0.5; } }
+
+/* Composer: message queue and slash menu. */
+.rw-queue { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.rw-queue-title { margin: 0; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--rw-muted); font-weight: 600; }
+.rw-queue ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.rw-queue-card { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--rw-border); border-radius: 10px; background: var(--rw-panel); }
+.rw-queue-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; }
+.rw-queue-card button { min-width: 24px; height: 24px; padding: 0 6px; border-radius: 6px; font-size: 0.75rem; color: var(--rw-secondary); }
+.rw-queue-card button:hover:not(:disabled) { background: var(--rw-hover); color: var(--rw-text); }
+.rw-queue-card button:disabled { opacity: 0.35; }
+.rw-composer { position: relative; }
+.rw-slash-menu { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 4px; z-index: 20; max-height: 240px; overflow: auto; padding: 4px; border: 1px solid var(--rw-border-strong); border-radius: 10px; background: var(--rw-raised); box-shadow: 0 10px 24px var(--rw-shadow); }
+.rw-slash-group { padding: 6px 8px 2px; font-size: 0.625rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--rw-muted); font-weight: 600; }
+.rw-slash-menu button { display: flex; width: 100%; gap: 10px; align-items: baseline; padding: 6px 8px; border-radius: 6px; text-align: left; font-size: 0.8125rem; }
+.rw-slash-menu button small { margin-left: auto; color: var(--rw-muted); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
+.rw-slash-menu button.is-hl, .rw-slash-menu button:hover { background: color-mix(in srgb, var(--rw-text) 13%, var(--rw-raised)); box-shadow: inset 0 0 0 1px var(--rw-border-strong); }

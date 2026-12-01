@@ -12,6 +12,9 @@ import { ErrorNotice } from "../ManagementViews";
 import { ModelPicker } from "../ModelPicker";
 import { ArtifactsStrip, ConnectionNotice, DiffSummaryStrip } from "../WorkspaceViews";
 import type { Workspace } from "../workspaceTypes";
+import { MessageQueue } from "./MessageQueue";
+import { enqueue, useMessageQueue } from "./messageQueue";
+import { filterSlash, type SlashItem, slashQuery } from "./slashMenu";
 
 const HARNESS_CATALOG = new Set(["opencode", "claude-code"]);
 
@@ -71,7 +74,45 @@ export function Composer({
   const [recall, setRecall] = useState<{ text: string; draft: string } | null>(null);
   const position = recall?.draft === draft ? history.indexOf(recall.text) : -1;
   const composedText = history[position] ?? draft;
+  const slash = slashQuery(composedText);
+  const skills = useQuery({
+    queryKey: ["composer-skills", project?.id],
+    queryFn: () => api.repos.skills(project?.id ?? ""),
+    enabled: slash !== null && !!project,
+    staleTime: 120_000,
+    retry: false,
+  });
+  const slashItems: SlashItem[] = (skills.data?.skills ?? []).map((skill) => ({
+    name: skill.name,
+    description: skill.description ?? "",
+  }));
+  const slashMatches = slash === null ? [] : filterSlash(slashItems, slash);
+  const [slashIndex, setSlashIndex] = useState(0);
+  const pickSlash = (item: SlashItem) => {
+    setRecall(null);
+    setDraft(`/${item.name} `);
+    field.current?.focus();
+  };
+  const { queue, update: updateQueue } = useMessageQueue(selected?.id);
+  const sendingQueued = useRef(false);
+  // Queued messages go out one at a time as soon as the agent is free.
+  useEffect(() => {
+    if (!queue.length || working || workspace.sending || sendingQueued.current) return;
+    const [next] = queue;
+    sendingQueued.current = true;
+    void workspace.send(next.text).then((sent) => {
+      if (sent) updateQueue((current) => current.filter((m) => m.id !== next.id));
+      sendingQueued.current = false;
+    });
+  }, [queue, working, workspace.sending, workspace.send, updateQueue]);
   const send = async () => {
+    if (working && composedText.trim() && selected) {
+      updateQueue((current) => enqueue(current, composedText, crypto.randomUUID()));
+      onPromptSent(composedText);
+      setRecall(null);
+      if (position === -1) setDraft("");
+      return;
+    }
     if (!composedText.trim() || working || workspace.sending) return;
     if (await workspace.send(composedText)) {
       onPromptSent(composedText);
@@ -117,6 +158,19 @@ export function Composer({
             workspace.engines.error
           }
         />
+        {selected?.conversational && (
+          <MessageQueue
+            queue={queue}
+            working={working}
+            onChange={updateQueue}
+            onEdit={(message) => {
+              updateQueue((current) => current.filter((m) => m.id !== message.id));
+              setDraft(message.text);
+              field.current?.focus();
+            }}
+            onSendNow={() => void workspace.stop()}
+          />
+        )}
         {selected && !selected.conversational ? (
           <div className="rw-readonly-note">
             <Icon name="terminal" /> Continue a sessão no harness atual.
@@ -134,6 +188,27 @@ export function Composer({
                 send();
               }}
             >
+              {slashMatches.length > 0 && (
+                <div className="rw-slash-menu" role="listbox" aria-label="Skills">
+                  <div className="rw-slash-group">Skills</div>
+                  {slashMatches.map((item, index) => (
+                    <button
+                      type="button"
+                      key={item.name}
+                      role="option"
+                      aria-selected={index === Math.min(slashIndex, slashMatches.length - 1)}
+                      className={
+                        index === Math.min(slashIndex, slashMatches.length - 1) ? "is-hl" : ""
+                      }
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => pickSlash(item)}
+                    >
+                      <span>/{item.name}</span>
+                      <small>{item.description}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
               <textarea
                 ref={field}
                 aria-label="Mensagem para o agente"
@@ -141,21 +216,37 @@ export function Composer({
                 aria-keyshortcuts="Enter"
                 placeholder={
                   working
-                    ? "O agente está trabalhando…"
+                    ? "O agente está trabalhando… Enter enfileira a mensagem"
                     : selected
                       ? "Continue a conversa ou descreva o próximo passo…"
                       : "Descreva o que você quer construir…"
                 }
                 rows={2}
                 value={composedText}
-                disabled={working || workspace.sending}
+                disabled={workspace.sending}
                 title="Shift+Enter quebra a linha · ↑/↓ recupera prompts anteriores"
                 onChange={(e) => {
                   setRecall(null);
+                  setSlashIndex(0);
                   setDraft(e.target.value);
                 }}
                 onKeyDown={(e) => {
                   if (e.nativeEvent.isComposing) return;
+                  if (slashMatches.length > 0) {
+                    const last = slashMatches.length - 1;
+                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setSlashIndex((i) =>
+                        e.key === "ArrowDown" ? (i >= last ? 0 : i + 1) : i <= 0 ? last : i - 1
+                      );
+                      return;
+                    }
+                    if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+                      e.preventDefault();
+                      pickSlash(slashMatches[Math.min(slashIndex, last)]);
+                      return;
+                    }
+                  }
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
                     send();
