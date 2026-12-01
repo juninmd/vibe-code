@@ -1,6 +1,10 @@
-import { Icon } from "./Icon";
-import { type Session, STATUS } from "./model";
+import { useMemo, useState } from "react";
+import { type AgentSignals, agentState, byAttention, STATE_GROUPS } from "./agentStatus";
+import type { Session } from "./model";
+import { SessionListBulkBar, SessionListToolbar } from "./SessionListToolbar";
+import { SessionRow } from "./SessionRow";
 import { groupSessionsByDay } from "./sessionDays";
+import { matchesFilters, type SessionFilter, useSessionListPrefs } from "./sessionListPrefs";
 
 interface SessionListProps {
   sessions: Session[];
@@ -11,68 +15,178 @@ interface SessionListProps {
   emptyLabel: string;
   onOpen: (id: string) => void;
   onArchive: (id: string) => void;
+  /** What the agents wait on; drives the state glyph and the attention order. */
+  signals?: AgentSignals;
+  onRename?: (id: string, title: string) => void;
+  onArchiveMany?: (ids: string[]) => void;
+  onDeleteMany?: (ids: string[]) => void;
+  onRetry?: (id: string) => void;
 }
 
-/** Sidebar sessions grouped by the day they last changed (Hoje, Ontem, dates). */
-export function SessionList({
-  sessions,
-  projectName,
-  selectedId,
-  unseen,
-  archivingId,
-  emptyLabel,
-  onOpen,
-  onArchive,
-}: SessionListProps) {
-  const groups = groupSessionsByDay(sessions);
-  if (!groups.length) return <p className="rw-project-empty">{emptyLabel}</p>;
+interface Section {
+  id: string;
+  label: string;
+  items: { session: Session; state: ReturnType<typeof agentState> }[];
+}
+
+/**
+ * Sidebar sessions: pinned first, then by attention (or by day), with filters and multi-select.
+ * Pinning is per browser; rename, archive and delete go through the callbacks.
+ */
+export function SessionList(props: SessionListProps) {
+  const { sessions, signals, selectedId, unseen } = props;
+  const prefs = useSessionListPrefs();
+  const [filters, setFilters] = useState<ReadonlySet<SessionFilter>>(new Set());
+  const [selectMode, setSelectMode] = useState(false);
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
+  const [lastClicked, setLastClicked] = useState<string | null>(null);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const now = Date.now();
+
+  const sections = useMemo<Section[]>(() => {
+    const rows = sessions
+      .map((session) => ({ session, state: agentState(session, signals, now) }))
+      .filter((row) => matchesFilters(row.session, row.state, filters));
+    const pinned = rows.filter((row) => prefs.pinned.has(row.session.id)).sort(byAttention);
+    const rest = rows.filter((row) => !prefs.pinned.has(row.session.id));
+    const out: Section[] = pinned.length ? [{ id: "pin", label: "Fixadas", items: pinned }] : [];
+    if (prefs.groupBy === "day") {
+      const byId = new Map(rest.map((row) => [row.session.id, row]));
+      for (const group of groupSessionsByDay(rest.map((row) => row.session))) {
+        out.push({
+          id: `day-${group.label}`,
+          label: group.label,
+          items: group.sessions.flatMap((s) => byId.get(s.id) ?? []),
+        });
+      }
+      return out;
+    }
+    for (const group of STATE_GROUPS) {
+      const items = rest.filter((row) => group.states.includes(row.state)).sort(byAttention);
+      if (items.length) out.push({ id: group.id, label: group.label, items });
+    }
+    return out;
+  }, [sessions, signals, filters, prefs.pinned, prefs.groupBy, now]);
+
+  const visibleIds = sections
+    .filter((s) => !folded.has(s.id))
+    .flatMap((s) => s.items.map((i) => i.session.id));
+  const clear = () => {
+    setChecked(new Set());
+    setSelectMode(false);
+  };
+  const activate = (id: string, event: React.MouseEvent | React.KeyboardEvent) => {
+    const toggle = event.metaKey || event.ctrlKey;
+    if (event.shiftKey && lastClicked) {
+      const a = visibleIds.indexOf(lastClicked);
+      const b = visibleIds.indexOf(id);
+      if (a >= 0 && b >= 0) {
+        setChecked(new Set([...checked, ...visibleIds.slice(Math.min(a, b), Math.max(a, b) + 1)]));
+        return;
+      }
+    }
+    if (toggle || selectMode || checked.size) {
+      const next = new Set(checked);
+      next.has(id) ? next.delete(id) : next.add(id);
+      setChecked(next);
+      setLastClicked(id);
+      return;
+    }
+    setLastClicked(id);
+    props.onOpen(id);
+  };
+  const ids = [...checked];
+
   return (
-    <>
-      {groups.map((group) => (
-        <section key={group.label} className="rw-day-group" aria-label={group.label}>
-          <h3 className="rw-day-label">{group.label}</h3>
-          {group.sessions.map((session) => {
-            const selected = session.id === selectedId;
-            return (
-              <div key={session.id} className={`rw-session-row ${selected ? "selected" : ""}`}>
-                <button
-                  type="button"
-                  onClick={() => onOpen(session.id)}
-                  className="rw-session-row-main"
-                  aria-current={selected ? "page" : undefined}
-                  title={`${projectName(session.projectId)} · ${session.title}`}
-                >
-                  <span className="rw-session-title">{session.title}</span>
-                  {session.prUrl && (
-                    <span className="rw-session-pr" role="img" aria-label="Com pull request">
-                      <Icon name="branch" size={12} />
-                    </span>
-                  )}
-                  {unseen.has(session.id) ? (
-                    <span className="rw-unseen" role="img" aria-label="Novidade não vista" />
-                  ) : (
-                    <span
-                      className={`rw-status-dot ${session.status}`}
-                      role="img"
-                      aria-label={STATUS[session.status]}
-                    />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className="rw-session-row-action"
-                  aria-label={`Arquivar ${session.title}`}
-                  title="Arquivar sessão"
-                  disabled={archivingId === session.id}
-                  onClick={() => onArchive(session.id)}
-                >
-                  <Icon name="archive" size={12} />
-                </button>
-              </div>
-            );
-          })}
-        </section>
-      ))}
-    </>
+    <div
+      className="rw-session-list"
+      role="presentation"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && (checked.size || selectMode)) clear();
+      }}
+    >
+      <SessionListToolbar
+        filters={filters}
+        onFilters={setFilters}
+        groupBy={prefs.groupBy}
+        onGroupBy={prefs.setGroupBy}
+        selectMode={selectMode}
+        onSelectMode={(on) => (on ? setSelectMode(true) : clear())}
+        total={sessions.length}
+      />
+      {!sections.length && (
+        <p className="rw-project-empty">
+          {filters.size && sessions.length ? "Nenhuma sessão com esses filtros." : props.emptyLabel}
+        </p>
+      )}
+      {sections.map((section) => {
+        const open = !folded.has(section.id);
+        return (
+          <section key={section.id} className="rw-day-group" aria-label={section.label}>
+            <h3 className="rw-day-label">
+              <button
+                type="button"
+                className="rw-section-toggle"
+                aria-expanded={open}
+                onClick={() => {
+                  const next = new Set(folded);
+                  open ? next.add(section.id) : next.delete(section.id);
+                  setFolded(next);
+                }}
+              >
+                <span aria-hidden="true" className="rw-section-caret" />
+                {section.label} <span className="rw-section-count">{section.items.length}</span>
+              </button>
+            </h3>
+            {open &&
+              section.items.map(({ session, state }) => (
+                <SessionRow
+                  key={session.id}
+                  session={session}
+                  state={state}
+                  projectName={props.projectName(session.projectId)}
+                  current={session.id === selectedId}
+                  unseen={unseen.has(session.id)}
+                  pinned={prefs.pinned.has(session.id)}
+                  checked={checked.has(session.id)}
+                  archiving={props.archivingId === session.id}
+                  onActivate={(event) => activate(session.id, event)}
+                  onTogglePin={() => prefs.setPins([session.id], !prefs.pinned.has(session.id))}
+                  onArchive={() => props.onArchive(session.id)}
+                  launchError={signals?.launchErrors?.get(session.id)}
+                  onRetry={props.onRetry ? () => props.onRetry?.(session.id) : undefined}
+                  onRename={
+                    props.onRename ? (title) => props.onRename?.(session.id, title) : undefined
+                  }
+                />
+              ))}
+          </section>
+        );
+      })}
+      {checked.size > 0 && (
+        <SessionListBulkBar
+          count={checked.size}
+          onPin={() => {
+            prefs.setPins(ids, true);
+            clear();
+          }}
+          onArchive={
+            props.onArchiveMany &&
+            (() => {
+              props.onArchiveMany?.(ids);
+              clear();
+            })
+          }
+          onDelete={
+            props.onDeleteMany &&
+            (() => {
+              props.onDeleteMany?.(ids);
+              clear();
+            })
+          }
+          onCancel={clear}
+        />
+      )}
+    </div>
   );
 }

@@ -38,6 +38,12 @@
   --rw-diff-hunk: #9eaec1;
   --rw-dialog-bg: #1b1a18;
   --rw-shadow: rgb(0 0 0 / 0.5);
+  --rw-st-working: #e3c565;
+  --rw-st-wait: #f2a465;
+  --rw-st-ready: #9ab59c;
+  --rw-st-fail: #e1a19a;
+  --rw-st-info: #9eaec1;
+  --rw-st-idle: #6b6860;
 }
 /* Light palette: warm paper, the same hues darkened to keep text at 4.5:1 or better. */
 :root[data-theme="light"] :where(.rw-root, .rw-login, .rw-dialog) {
@@ -72,6 +78,12 @@
   --rw-diff-hunk: #3b5b80;
   --rw-dialog-bg: #fdfcfa;
   --rw-shadow: rgb(60 45 25 / 0.14);
+  --rw-st-working: #8a6a0a;
+  --rw-st-wait: #a85314;
+  --rw-st-ready: #3a7342;
+  --rw-st-fail: #ad3f33;
+  --rw-st-info: #3b5b80;
+  --rw-st-idle: #8e877b;
 }
 .rw-root {
   display: flex;

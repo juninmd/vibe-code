@@ -33,6 +33,7 @@ const paths = {
   moon: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z",
   pr: "M6 8v8m0-8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm0 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm12 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm0-4V9a3 3 0 0 0-3-3h-4m2-2-2 2 2 2",
   comment: "M4 5h16v11H10l-6 4Z",
+  pin: "M15 3l6 6-3 1-3.5 3.5.5 4.500-1.500 1.500L9.500 14 4 19.500M14 4l-3 6-4 1 7 7 1-4 6-3",
 } as const;
 export function Icon({ name, size = 17 }: { name: keyof typeof paths; size?: number }) {
   return (

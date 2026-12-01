@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   MANUAL_TASK_TAG,
   REMOTE_SESSION_TAG,
+  RENAMED_TAG,
   type RunToolItem,
   SUPERVISED_TAG,
 } from "@vibe-code/shared";
@@ -67,6 +68,15 @@ export function useRemoteWorkspace() {
   const [effort, setEffort] = useState(() => preferences().effort);
   const pendingActions = useRef(new Set<string>());
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(() => new Set());
+  /** Sessions whose launch failed after the task existed: the list offers Retry. */
+  const [launchErrors, setLaunchErrors] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const setLaunchError = (id: string, message: string | null) =>
+    setLaunchErrors((current) => {
+      const next = new Map(current);
+      if (message) next.set(id, message);
+      else next.delete(id);
+      return next;
+    });
   const [sendError, setSendError] = useState<string | null>(null);
   const [branch, setBranch] = useState("main");
   /** Project (1 project : n repositories) of the next session and the branch its PR targets. */
@@ -301,7 +311,13 @@ export function useRemoteWorkspace() {
         sendVersion = navigationVersion.current;
       }
       await data.refetch();
-      if (conversational) await api.tasks.launch(task.id);
+      if (conversational) {
+        try {
+          await api.tasks.launch(task.id);
+        } catch (error) {
+          setLaunchError(task.id, error instanceof Error ? error.message : String(error));
+        }
+      }
       await data.refetch();
       return true;
     } catch (error) {
@@ -441,6 +457,47 @@ export function useRemoteWorkspace() {
       setArchivingId(null);
     }
   };
+  const forgetIfSelected = (ids: string[]) => {
+    if (!selectedId || !ids.includes(selectedId)) return;
+    setSelectedId(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("session");
+    window.history.replaceState(null, "", url);
+  };
+  /** Several sessions at once (multi-select); one refetch, failures reported together. */
+  const changeMany = async (ids: string[], run: (id: string) => Promise<unknown>) => {
+    setSendError(null);
+    const results = await Promise.allSettled(ids.map(run));
+    const failed = results.filter((r) => r.status === "rejected").length;
+    if (failed) setSendError(`${failed} de ${ids.length} sessões não puderam ser alteradas.`);
+    forgetIfSelected(ids);
+    await data.refetch();
+  };
+  const archiveSessions = (ids: string[]) =>
+    changeMany(ids, (id) => api.tasks.update(id, { status: "archived" }));
+  const deleteSessions = (ids: string[]) => changeMany(ids, (id) => api.tasks.remove(id));
+  const renameSession = async (id: string, title: string) => {
+    setSendError(null);
+    try {
+      const tags = sessions.find((s) => s.id === id)?.tags ?? [];
+      await api.tasks.update(id, { title, tags: [...new Set([...tags, RENAMED_TAG])] });
+      await data.refetch();
+    } catch (error) {
+      setSendError(error instanceof Error ? error.message : String(error));
+    }
+  };
+  const retryLaunch = async (id: string) => {
+    updatePending(`session:${id}`, true);
+    setLaunchError(id, null);
+    try {
+      await api.tasks.launch(id);
+    } catch (error) {
+      setLaunchError(id, error instanceof Error ? error.message : String(error));
+    } finally {
+      updatePending(`session:${id}`, false);
+      await data.refetch();
+    }
+  };
   /** Restore a previously archived session back to active. */
   const restoreSession = async (id: string) => {
     if (archivingId) return;
@@ -469,7 +526,15 @@ export function useRemoteWorkspace() {
     sessions,
     archivedSessions,
     archivingId,
+    creating: new Set(
+      [...pendingKeys].filter((k) => k.startsWith("session:")).map((k) => k.slice(8))
+    ),
+    launchErrors,
+    retryLaunch,
     archiveSession,
+    archiveSessions,
+    deleteSessions,
+    renameSession,
     restoreSession,
     selected,
     project,

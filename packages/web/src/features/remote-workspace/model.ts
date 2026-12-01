@@ -1,6 +1,7 @@
 import {
   type AgentLog,
   REMOTE_SESSION_TAG,
+  RENAMED_TAG,
   type Repository,
   type RunToolItem,
   SUPERVISED_TAG,
@@ -57,6 +58,8 @@ export interface Session {
   reviewAvailable?: boolean;
   /** Pull request opened from this session, when there is one. */
   prUrl?: string | null;
+  /** The task is blocked (access or input only the operator can give). */
+  blocked?: boolean;
 }
 export const STATUS: Record<SessionStatus, string> = {
   working: "Em execução",
@@ -78,7 +81,10 @@ export function projectFromRepo(repo: Repository): Project {
  * What the session list shows: the first line of the request, like Claude Code,
  * instead of the generated `<host>-<slug>` name (which stays the branch/name).
  */
-export function sessionTitle(task: Pick<TaskWithRun, "title" | "description">): string {
+export function sessionTitle(
+  task: Pick<TaskWithRun, "title" | "description"> & { tags?: string[] }
+): string {
+  if (task.tags?.includes(RENAMED_TAG)) return task.title;
   const line = (task.description ?? "")
     .split(/\r?\n/)
     .map((l) => l.replace(/^[#>*\-\s]+/, "").trim())
@@ -110,6 +116,7 @@ export function sessionFromTask(task: TaskWithRun): Session {
     updatedAt: task.updatedAt,
     reviewAvailable: !!task.branchName,
     prUrl: task.prUrl,
+    blocked: task.status === "blocked",
   };
 }
 const HANDOFF = /\[handoff\] (\S+) → (\S+):/;
