@@ -100,6 +100,7 @@ export function SessionList(props: SessionListProps) {
   return (
     <div
       className="rw-session-list"
+      role="presentation"
       onKeyDown={(event) => {
         if (event.key === "Escape" && (checked.size || selectMode)) clear();
       }}
