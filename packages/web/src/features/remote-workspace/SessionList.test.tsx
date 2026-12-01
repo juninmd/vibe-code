@@ -46,7 +46,7 @@ describe("SessionList", () => {
   it("shows the state glyph and makes an unseen session bold instead of adding a badge", () => {
     setup(["b"]);
     expect(document.querySelectorAll(".rw-state-glyph.is-working")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: /novidade não vista/ })).toBeInTheDocument();
+    expect(screen.getByText(/novidade não vista/)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /^Novo quadro/ }).closest(".rw-session-row")
     ).toHaveClass("is-unseen");

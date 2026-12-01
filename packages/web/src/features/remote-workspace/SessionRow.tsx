@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { AGENT_STATE_LABEL, type AgentState, needsYou } from "./agentStatus";
 import { relativeTime } from "./chatView";
 import { Icon } from "./Icon";
@@ -39,6 +39,7 @@ export function SessionRow(props: SessionRowProps) {
   };
   const canRename = !!props.onRename;
   const creating = state === "creating";
+  const descriptionId = useId();
   return (
     <div
       className={`rw-session-row ${current ? "selected" : ""} ${checked ? "is-checked" : ""} ${unseen ? "is-unseen" : ""}`}
@@ -71,6 +72,7 @@ export function SessionRow(props: SessionRowProps) {
           className="rw-session-row-main"
           aria-current={current ? "page" : undefined}
           aria-pressed={checked || undefined}
+          aria-describedby={descriptionId}
           title={`${props.projectName} · ${session.title}${canRename ? " (duplo clique para renomear)" : ""}`}
         >
           <StateGlyph state={state} decorative />
@@ -85,7 +87,9 @@ export function SessionRow(props: SessionRowProps) {
               </span>
             )}
             {!props.launchError && SHOWS_STATE_LINE(state) && (
-              <span className={`rw-session-state is-${state}`}>{AGENT_STATE_LABEL[state]}</span>
+              <span className={`rw-session-state is-${state}`} aria-hidden="true">
+                {AGENT_STATE_LABEL[state]}
+              </span>
             )}
           </span>
           {session.prUrl && (
@@ -93,11 +97,9 @@ export function SessionRow(props: SessionRowProps) {
               <Icon name="branch" size={12} />
             </span>
           )}
-          <span className="rw-sr-only">
-            {AGENT_STATE_LABEL[state]}
-            {unseen ? ", novidade não vista" : ""}
+          <span className="rw-session-age" aria-hidden="true">
+            {relativeTime(session.updatedAt)}
           </span>
-          <span className="rw-session-age">{relativeTime(session.updatedAt)}</span>
         </button>
       )}
       {(props.launchError || creating) && (
@@ -110,6 +112,10 @@ export function SessionRow(props: SessionRowProps) {
           )}
         </div>
       )}
+      <span id={descriptionId} className="rw-sr-only">
+        {AGENT_STATE_LABEL[state]}
+        {unseen ? ", novidade não vista" : ""}, {relativeTime(session.updatedAt)}
+      </span>
       <button
         type="button"
         className={`rw-session-row-action rw-session-pin ${pinned ? "is-on" : ""}`}

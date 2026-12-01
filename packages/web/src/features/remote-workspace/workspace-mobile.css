@@ -1,6 +1,10 @@
 .rw-sidebar-tools { display: none; }
 /* Phone polish, loaded after workspace.css: the title keeps the top bar, tabs fit without scrolling, controls are finger-sized. */
 @media (max-width: 480px) {
+  .rw-session-row-main { min-height: 44px; }
+  .rw-session-row-action { width: 36px; height: 36px; }
+  .rw-list-tool, .rw-bulk-bar button { min-height: 36px; }
+  .rw-session-age { display: none; }
   .rw-source-badge { justify-content: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; }
   .rw-source-badge > .rw-status-dot { display: inline-block; width: 8px; height: 8px; flex-basis: 8px; }
   .rw-source-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
