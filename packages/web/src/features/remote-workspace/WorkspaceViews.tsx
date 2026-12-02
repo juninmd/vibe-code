@@ -9,6 +9,7 @@ import { Spinner } from "../../ui/Spinner";
 import { ApprovalList } from "./ApprovalCard";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { ContextMeter } from "./ContextMeter";
+import { ConversationFind } from "./ConversationFind";
 import { CopyButton } from "./CopyButton";
 import { absoluteTime, groupTurns, hasNewContent, isAtBottom, relativeTime } from "./chatView";
 import { Icon } from "./Icon";
@@ -78,7 +79,11 @@ function ElapsedTimer({ active }: { active: boolean }) {
   if (!active) return null;
   const mins = Math.floor(seconds / 60);
   const secs = String(seconds % 60).padStart(2, "0");
-  return <span className="rw-thinking-timer">{`${mins}:${secs}`}</span>;
+  return (
+    <span className="rw-thinking-timer" aria-hidden="true">
+      {`${mins}:${secs}`}
+    </span>
+  );
 }
 
 /** T3 Code–style compact diff summary card right above the composer. */
@@ -133,6 +138,7 @@ export function Conversation({
   const previousCount = useRef(0);
   const [behind, setBehind] = useState(false);
   const [unseen, setUnseen] = useState(false);
+  const [finding, setFinding] = useState(false);
   const { selected, messages } = workspace;
   const engineLabel = (name: string) =>
     workspace.engines.data?.find((engine) => engine.name === name)?.displayName ??
@@ -181,6 +187,23 @@ export function Conversation({
       setUnseen(true);
     previousCount.current = count;
   }, [count, behind]);
+  const canFind = !!selected;
+  useEffect(() => {
+    if (!canFind) {
+      setFinding(false);
+      return;
+    }
+    const listener = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        setFinding(true);
+      }
+    };
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [canFind]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a different session starts a fresh search.
+  useEffect(() => setFinding(false), [selected?.id]);
   const jumpToLatest = () => {
     const el = scroll.current;
     if (!el) return;
@@ -191,6 +214,13 @@ export function Conversation({
   };
   return (
     <div className="rw-conversation-shell">
+      {finding && (
+        <ConversationFind
+          root={scroll}
+          refreshKey={count + streamed}
+          onClose={() => setFinding(false)}
+        />
+      )}
       <section
         className="rw-conversation"
         ref={scroll}

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { AgentQuestion, PendingQuestion } from "@vibe-code/shared";
 import { describe, expect, it, vi } from "vitest";
-import { answersFromDrafts, QuestionList } from "./QuestionCard";
+import { answersFromDrafts, firstUnanswered, QuestionList } from "./QuestionCard";
 
 const single: AgentQuestion = {
   question: "Qual banco?",
@@ -108,5 +108,43 @@ describe("QuestionList", () => {
     expect(screen.queryByLabelText(/Outra resposta/)).toBeNull();
     expect(screen.getByRole("button", { name: "Pular" })).toBeDisabled();
     expect(screen.getByRole("alert")).toHaveTextContent("falhou");
+  });
+});
+
+describe("number-key shortcuts", () => {
+  const pending: PendingQuestion = {
+    id: "q1",
+    taskId: "t1",
+    runId: "r1",
+    questions: [single, multi],
+    createdAt: "2026-11-29T00:00:00Z",
+  };
+  const render1 = (onAnswer = vi.fn()) =>
+    render(
+      <QuestionList questions={[pending]} answering={null} error={null} onAnswer={onAnswer} />
+    );
+
+  it("picks the option on the first unanswered question, then moves to the next", () => {
+    render1();
+    fireEvent.keyDown(window, { key: "2" });
+    expect(screen.getAllByRole("radio")[1]).toBeChecked();
+    fireEvent.keyDown(window, { key: "1" });
+    expect(
+      firstUnanswered(
+        [single, multi],
+        [
+          { picked: ["Postgres"], text: "" },
+          { picked: ["SQLite"], text: "" },
+        ]
+      )
+    ).toBe(0);
+  });
+
+  it("ignores digits typed into a text field and out-of-range digits", () => {
+    render1();
+    const box = screen.getAllByRole("textbox")[0];
+    fireEvent.keyDown(box, { key: "1" });
+    fireEvent.keyDown(window, { key: "9" });
+    for (const radio of screen.getAllByRole("radio")) expect(radio).not.toBeChecked();
   });
 });

@@ -13,6 +13,7 @@ import { ModelPicker } from "../ModelPicker";
 import { ArtifactsStrip, ConnectionNotice, DiffSummaryStrip } from "../WorkspaceViews";
 import type { Workspace } from "../workspaceTypes";
 import { MessageQueue } from "./MessageQueue";
+import { MAX_MESSAGE_CHARS } from "./messageLimit";
 import { enqueue, useMessageQueue } from "./messageQueue";
 import { filterSlash, type SlashItem, slashQuery } from "./slashMenu";
 
@@ -105,7 +106,9 @@ export function Composer({
       sendingQueued.current = false;
     });
   }, [queue, working, workspace.sending, workspace.send, updateQueue]);
+  const tooLong = composedText.length > MAX_MESSAGE_CHARS;
   const send = async () => {
+    if (tooLong) return;
     if (working && composedText.trim() && selected) {
       updateQueue((current) => enqueue(current, composedText, crypto.randomUUID()));
       onPromptSent(composedText);
@@ -247,7 +250,11 @@ export function Composer({
                       return;
                     }
                   }
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  if (e.key === "Escape" && recall) {
+                    // Leaves prompt recall and brings back what was being typed.
+                    e.preventDefault();
+                    setRecall(null);
+                  } else if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
                     send();
                   } else if (
@@ -262,6 +269,12 @@ export function Composer({
                   }
                 }}
               />
+              {tooLong && (
+                <p role="alert" className="rw-composer-limit">
+                  Mensagem longa demais: {composedText.length.toLocaleString("pt-BR")} de{" "}
+                  {MAX_MESSAGE_CHARS.toLocaleString("pt-BR")} caracteres.
+                </p>
+              )}
               <div className="rw-composer-tools">
                 <button
                   type="button"
@@ -318,6 +331,7 @@ export function Composer({
                     className="rw-send"
                     disabled={
                       !composedText.trim() ||
+                      tooLong ||
                       workspace.sending ||
                       !project ||
                       (!selected && !workspace.engines.data)
