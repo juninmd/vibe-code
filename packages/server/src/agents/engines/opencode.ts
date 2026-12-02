@@ -4,6 +4,7 @@ import type { SkillPayload } from "@vibe-code/shared";
 import type { Subprocess } from "bun";
 import { agentProcessEnv } from "../../utils/agent-env";
 import { processDirEnv } from "../../utils/process-dir-env";
+import { killProcessTree } from "../../utils/process-tree";
 import type { AgentEngine, AgentEvent, EngineOptions } from "../engine";
 import {
   getOpenCodeProviderSettings,
@@ -13,8 +14,15 @@ import {
 } from "../opencode-providers";
 import { type BlockedArgs, filterCustomArgs } from "./blocked-args";
 import { getHeartbeatIntervalMs, withHeartbeat } from "./heartbeat";
+import { humanizeOpenCodeError } from "./opencode-errors";
 import type { ServeStarter } from "./opencode-serve/process";
 import { runServeTurn, type ServeTurnInput } from "./opencode-serve/run";
+import {
+  extractApplyPatchFiles,
+  isOpenCodeCommandFailed,
+  isOpenCodeToolInterrupted,
+  unwrapNativeReadOutput,
+} from "./opencode-tool-normalizer";
 
 // Maps raw tool names to readable labels and extracts the most useful arg
 function humanizeToolCall(tool: string, input: Record<string, unknown>): string {
@@ -320,6 +328,8 @@ export interface OpenCodeAccumulators {
   input_cost: number;
   output_cost: number;
   total_cost: number;
+  /** Optional part-ID set used to deduplicate repeated step-finish events. */
+  seenStepIds?: Set<string>;
 }
 
 function emptyAccumulators(): OpenCodeAccumulators {
@@ -331,6 +341,7 @@ function emptyAccumulators(): OpenCodeAccumulators {
     input_cost: 0,
     output_cost: 0,
     total_cost: 0,
+    seenStepIds: new Set<string>(),
   };
 }
 
@@ -395,26 +406,37 @@ export class OpenCodeEngine implements AgentEngine {
     return args;
   }
 
-  async isAvailable(): Promise<boolean> {
+  private async runVersionProbe(timeoutMs = 10_000): Promise<{ ok: boolean; line: string | null }> {
     try {
-      const proc = Bun.spawn(["opencode", "--version"], { stdout: "pipe", stderr: "pipe" });
-      await proc.exited;
-      return proc.exitCode === 0;
+      const proc = Bun.spawn([resolveOpencodeBinary(), "--version"], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        if (proc.pid) void killProcessTree(proc.pid).catch(() => {});
+      }, timeoutMs);
+      try {
+        await proc.exited;
+      } finally {
+        clearTimeout(timer);
+      }
+      if (timedOut || proc.exitCode !== 0) return { ok: false, line: null };
+      const text = proc.stdout ? await new Response(proc.stdout).text() : "";
+      const line = text.trim().split("\n")[0] || null;
+      return { ok: true, line };
     } catch {
-      return false;
+      return { ok: false, line: null };
     }
   }
 
+  async isAvailable(): Promise<boolean> {
+    return (await this.runVersionProbe()).ok;
+  }
+
   async getVersion(): Promise<string | null> {
-    try {
-      const proc = Bun.spawn(["opencode", "--version"], { stdout: "pipe", stderr: "pipe" });
-      await proc.exited;
-      if (proc.exitCode !== 0) return null;
-      const text = await new Response(proc.stdout).text();
-      return text.trim().split("\n")[0] || null;
-    } catch {
-      return null;
-    }
+    return (await this.runVersionProbe()).line;
   }
 
   async selectFreeModel(): Promise<string> {
@@ -1138,6 +1160,7 @@ export class OpenCodeEngine implements AgentEngine {
         if (
           eventType === "tool_use" ||
           eventType === "tool" ||
+          part.type === "tool" ||
           part.type === "tool_use" ||
           part.type === "tool_call" ||
           part.type === "function_call"
@@ -1153,7 +1176,13 @@ export class OpenCodeEngine implements AgentEngine {
           const output = state.output ?? part.output ?? part.result;
           const error = state.error ?? part.error;
 
-          if (status === "calling" || status === "pending" || !status || status === "active") {
+          if (
+            status === "calling" ||
+            status === "pending" ||
+            status === "running" ||
+            !status ||
+            status === "active"
+          ) {
             results.push({
               type: "tool_use",
               toolUse: { toolId: callId, toolName, parameters: input as Record<string, unknown> },
@@ -1163,27 +1192,47 @@ export class OpenCodeEngine implements AgentEngine {
             results.push({ type: "log", stream: "stdout", content: label });
           } else if (status === "completed" || status === "success" || status === "done") {
             const metadata = (state.metadata ?? part.metadata ?? {}) as Record<string, unknown>;
+            const rawExit = metadata.exitCode ?? metadata.exit;
+            const exit =
+              typeof rawExit === "number" && Number.isFinite(rawExit) ? rawExit : undefined;
             // OpenCode reports a shell command as completed whatever its exit code.
-            const exit = Number(metadata.exitCode ?? metadata.exit);
-            const commandFailed = Number.isFinite(exit) && exit !== 0;
-            const callLabel = humanizeToolCall(toolName, input as Record<string, unknown>);
+            const commandFailed = isOpenCodeCommandFailed(toolName, metadata);
+            const inputRecord = (input ?? {}) as Record<string, unknown>;
+            const patchFiles =
+              toolName.toLowerCase() === "apply_patch" ? extractApplyPatchFiles(metadata) : [];
+            const labelInput =
+              patchFiles.length > 0 && !str(inputRecord.filePath ?? inputRecord.path)
+                ? {
+                    ...inputRecord,
+                    filePath:
+                      patchFiles.length === 1
+                        ? patchFiles[0].path
+                        : `${patchFiles[0].path} (+${patchFiles.length - 1} more)`,
+                  }
+                : inputRecord;
+            const callLabel = humanizeToolCall(toolName, labelInput);
             const label = humanizeToolResult(toolName, output);
+            const rawOutput = typeof output === "string" ? output : JSON.stringify(output ?? "");
+            const normalizedOutput =
+              toolName.toLowerCase() === "read" && typeof output === "string"
+                ? unwrapNativeReadOutput(rawOutput)
+                : rawOutput;
 
             results.push({ type: "log", stream: "stdout", content: callLabel });
             results.push({
               type: "tool_result",
               toolResult: {
                 toolId: callId,
-                output: typeof output === "string" ? output : JSON.stringify(output ?? ""),
+                output: normalizedOutput,
                 status: error || commandFailed ? "error" : "success",
                 toolName,
-                parameters: input as Record<string, unknown>,
-                ...(Number.isFinite(exit) ? { exitCode: exit } : {}),
+                parameters: inputRecord,
+                ...(exit !== undefined ? { exitCode: exit } : {}),
               },
             });
             if (label) results.push({ type: "log", stream: "stdout", content: label });
 
-            if (commandFailed) {
+            if (commandFailed && exit !== undefined) {
               results.push({
                 type: "log",
                 stream: "stderr",
@@ -1191,12 +1240,20 @@ export class OpenCodeEngine implements AgentEngine {
               });
             }
           } else if (status === "failed" || status === "error" || error) {
-            const msg = error ? String(error) : String(part.errorMessage ?? "Failed");
+            const metadata = (state.metadata ?? part.metadata ?? {}) as Record<string, unknown>;
+            const msg = error
+              ? typeof error === "string"
+                ? error
+                : humanizeOpenCodeError(error)
+              : String(part.errorMessage ?? "Failed");
+            const interrupted = isOpenCodeToolInterrupted(toolName, msg, metadata);
+            const toolOutput =
+              interrupted && !isOpenCodeToolInterrupted(toolName, msg) ? "Tool interrupted" : msg;
             results.push({
               type: "tool_result",
               toolResult: {
                 toolId: callId,
-                output: msg,
+                output: toolOutput,
                 status: "error",
                 toolName,
                 parameters: input as Record<string, unknown>,
@@ -1221,9 +1278,13 @@ export class OpenCodeEngine implements AgentEngine {
           continue;
         }
 
-        // thinking events
+        // thinking / reasoning events
         if (
-          (eventType === "thinking" || part.type === "thinking" || part.type === "thought") &&
+          (eventType === "thinking" ||
+            eventType === "reasoning" ||
+            part.type === "thinking" ||
+            part.type === "thought" ||
+            part.type === "reasoning") &&
           (part.text || part.content || part.thought)
         ) {
           results.push({ type: "status", content: "Thinking..." });
@@ -1238,7 +1299,8 @@ export class OpenCodeEngine implements AgentEngine {
         if (
           eventType === "step_start" ||
           eventType === "step-start" ||
-          part.type === "step_start"
+          part.type === "step_start" ||
+          part.type === "step-start"
         ) {
           results.push({ type: "status", content: "Working..." });
           continue;
@@ -1246,33 +1308,44 @@ export class OpenCodeEngine implements AgentEngine {
         if (
           eventType === "step_finish" ||
           eventType === "step-finish" ||
-          part.type === "step_finish"
+          part.type === "step_finish" ||
+          part.type === "step-finish"
         ) {
+          const stepId = typeof part.id === "string" && part.id ? part.id : undefined;
+          if (accumulators && stepId) {
+            if (!accumulators.seenStepIds) accumulators.seenStepIds = new Set<string>();
+            if (accumulators.seenStepIds.has(stepId)) continue;
+            accumulators.seenStepIds.add(stepId);
+          }
+
           const tokens = (part.tokens ?? part.usage ?? raw) as {
             input?: number;
             output?: number;
+            reasoning?: number;
             total?: number;
             cache?: { read?: number; write?: number };
           };
           const input = Number(tokens?.input ?? 0);
           const output = Number(tokens?.output ?? 0);
+          const reasoning = Number(tokens?.reasoning ?? 0);
+          const effectiveOutput = output + reasoning;
           const cacheRead = Number(tokens?.cache?.read ?? 0);
           const cacheWrite = Number(tokens?.cache?.write ?? 0);
-          const total = Number(tokens?.total ?? input + output);
+          const total = Number(tokens?.total ?? input + effectiveOutput);
 
           // cost in USD for this step
           const stepCostUsd = Number(part.cost ?? 0);
           const stepCostMicro = Math.round(stepCostUsd * 1_000_000);
 
           // split cost proportional to input vs output tokens
-          const stepTotalTokens = input + output;
+          const stepTotalTokens = input + effectiveOutput;
           const inputRatio = stepTotalTokens > 0 ? input / stepTotalTokens : 0.5;
           const stepInputCost = Math.round(stepCostMicro * inputRatio);
           const stepOutputCost = stepCostMicro - stepInputCost;
 
           if (accumulators) {
             accumulators.input_tokens += input;
-            accumulators.output_tokens += output;
+            accumulators.output_tokens += effectiveOutput;
             accumulators.total_tokens += total;
             accumulators.cached += cacheRead;
             accumulators.input_cost += stepInputCost;
@@ -1293,13 +1366,13 @@ export class OpenCodeEngine implements AgentEngine {
             });
           } else {
             // fallback if no accumulator (e.g. standard tests)
-            if (input || output || cacheRead || cacheWrite || total) {
+            if (input || effectiveOutput || cacheRead || cacheWrite || total) {
               results.push({
                 type: "cost",
                 costStats: {
                   total_tokens: total,
                   input_tokens: input,
-                  output_tokens: output,
+                  output_tokens: effectiveOutput,
                   cached: cacheRead || undefined,
                   input: stepInputCost || undefined,
                   output: stepOutputCost || undefined,
@@ -1309,15 +1382,15 @@ export class OpenCodeEngine implements AgentEngine {
             }
           }
 
-          if (input || output || cacheRead || cacheWrite || total) {
+          if (input || effectiveOutput || cacheRead || cacheWrite || total) {
             const cacheNote =
               cacheRead || cacheWrite
-                ? `  (cache r:${cacheRead.toLocaleString()} w:${cacheWrite.toLocaleString()})`
+                ? `  (cache r:${cacheRead.toLocaleString("en-US")} w:${cacheWrite.toLocaleString("en-US")})`
                 : "";
             results.push({
               type: "log",
               stream: "system",
-              content: `  tokens in:${input.toLocaleString()} out:${output.toLocaleString()}${cacheNote}`,
+              content: `  tokens in:${input.toLocaleString("en-US")} out:${effectiveOutput.toLocaleString("en-US")}${cacheNote}`,
             });
           }
           continue;
@@ -1325,7 +1398,7 @@ export class OpenCodeEngine implements AgentEngine {
 
         // error events
         if (eventType === "error" || part.type === "error" || raw.error) {
-          const msg = str(part.message ?? part.error ?? raw.error ?? "Unknown error");
+          const msg = humanizeOpenCodeError(raw.error ?? part.error ?? part);
           results.push({ type: "log", stream: "stderr", content: msg });
           results.push({ type: "error", content: msg });
           continue;

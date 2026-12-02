@@ -1,4 +1,5 @@
 import type { RunToolKind, RunToolStatus } from "@vibe-code/shared";
+import { isOpenCodeToolInterrupted, safeTruncate } from "./engines/opencode-tool-normalizer";
 
 /** Stored output is cut here; the full text stays in the run log. */
 export const TOOL_OUTPUT_LIMIT = 8_000;
@@ -22,18 +23,17 @@ export function toolKind(toolName: string): RunToolKind {
 }
 
 export function clipOutput(output: string): { text: string; truncated: boolean } {
-  return output.length > TOOL_OUTPUT_LIMIT
-    ? { text: output.slice(0, TOOL_OUTPUT_LIMIT), truncated: true }
-    : { text: output, truncated: false };
+  return safeTruncate(output, TOOL_OUTPUT_LIMIT);
 }
-
-/** The parser's PR-1 marker for a call that never finished. */
-const INTERRUPTED = "Tool interrupted";
 
 export function toolStatus(result: {
   status?: "success" | "error";
   output: string;
+  toolName?: string;
+  metadata?: unknown;
 }): RunToolStatus {
   if (result.status !== "error") return "completed";
-  return result.output === INTERRUPTED ? "interrupted" : "failed";
+  return isOpenCodeToolInterrupted(result.toolName ?? "", result.output, result.metadata)
+    ? "interrupted"
+    : "failed";
 }
