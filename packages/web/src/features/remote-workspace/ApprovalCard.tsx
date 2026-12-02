@@ -1,4 +1,6 @@
 import type { ApprovalReply, ToolApproval } from "@vibe-code/shared";
+import { useEffect, useState } from "react";
+import { Spinner } from "../../ui/Spinner";
 import { diffLines, permissionLabel } from "./approvals";
 import { Icon } from "./Icon";
 
@@ -42,10 +44,21 @@ function ApprovalCard({
   busy: boolean;
   onAnswer: (reply: ApprovalReply) => void;
 }) {
+  const [pendingReply, setPendingReply] = useState<ApprovalReply | null>(null);
+  useEffect(() => {
+    if (!busy) setPendingReply(null);
+  }, [busy]);
+
+  const choose = (reply: ApprovalReply) => {
+    setPendingReply(reply);
+    onAnswer(reply);
+  };
   const label = permissionLabel(approval.permission);
   const headingId = `rw-approval-${approval.id}`;
+  const activeReply = busy ? (pendingReply ?? "once") : null;
+
   return (
-    <article className="rw-approval" aria-labelledby={headingId}>
+    <article className="rw-approval" aria-labelledby={headingId} aria-busy={busy || undefined}>
       <header>
         <span className="rw-approval-icon" aria-hidden="true">
           <Icon name={approval.permission === "bash" ? "terminal" : "file"} size={14} />
@@ -83,20 +96,21 @@ function ApprovalCard({
           type="button"
           className="rw-approval-allow"
           disabled={busy}
-          onClick={() => onAnswer("once")}
+          onClick={() => choose("once")}
         >
-          <Icon name="check" size={13} /> Permitir
+          {activeReply === "once" ? <Spinner size={12} /> : <Icon name="check" size={13} />}{" "}
+          Permitir
         </button>
-        <button type="button" disabled={busy} onClick={() => onAnswer("always")}>
-          Sempre nesta sessão
+        <button type="button" disabled={busy} onClick={() => choose("always")}>
+          {activeReply === "always" && <Spinner size={12} />} Sempre nesta sessão
         </button>
         <button
           type="button"
           className="rw-approval-reject"
           disabled={busy}
-          onClick={() => onAnswer("reject")}
+          onClick={() => choose("reject")}
         >
-          Recusar
+          {activeReply === "reject" && <Spinner size={12} />} Recusar
         </button>
       </div>
     </article>

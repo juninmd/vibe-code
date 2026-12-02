@@ -72,9 +72,97 @@ export function isAtBottom(
   return scrollHeight - scrollTop - clientHeight <= slack;
 }
 
+/** Delay before revealing the scroll-to-bottom pill so layout settling never flashes it. */
+export const FOLLOW_PILL_DELAY_MS = 150;
+
 /** New messages arrived while the reader was scrolled up. */
 export function hasNewContent(behind: boolean, previousCount: number, count: number): boolean {
   return behind && count > previousCount;
+}
+
+export interface FollowState {
+  following: boolean;
+  behind: boolean;
+}
+
+export type FollowEvent =
+  | { type: "session-change" }
+  | { type: "jump" }
+  | { type: "user-send" }
+  | { type: "user-scroll-up" }
+  | { type: "scroll"; atBottom: boolean; userInitiated: boolean };
+
+/**
+ * Transitions timeline follow mode while distinguishing user scroll-up gestures
+ * from programmatic or layout-shift scroll events (e.g. expanding an older work log).
+ */
+export function nextFollowState(state: FollowState, event: FollowEvent): FollowState {
+  if (event.type === "session-change" || event.type === "jump" || event.type === "user-send") {
+    return { following: true, behind: false };
+  }
+  if (event.type === "user-scroll-up") {
+    return { following: false, behind: true };
+  }
+  if (event.atBottom) {
+    return { following: true, behind: false };
+  }
+  if (state.following && !event.userInitiated) {
+    return state;
+  }
+  return { following: false, behind: true };
+}
+
+export function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+export interface TurnMinimapEntry {
+  key: string;
+  index: number;
+  promptPreview: string;
+  replyPreview: string;
+}
+
+function summarizeSnippet(text: string, maxLength: number): string {
+  const cleaned = text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/^\s*[#>*\-+]+\s+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "";
+  return cleaned.length > maxLength ? `${cleaned.slice(0, maxLength - 1).trimEnd()}…` : cleaned;
+}
+
+/** Extracts user turn anchors and concise previews for the timeline minimap. */
+export function extractTurnMinimapEntries<T extends TimelineMessage & { text: string }>(
+  turns: readonly Turn<T>[]
+): TurnMinimapEntry[] {
+  const entries: TurnMinimapEntry[] = [];
+  for (let i = 0; i < turns.length; i++) {
+    const turn = turns[i];
+    if (turn.role !== "user") continue;
+    const promptText = turn.messages[0]?.text ?? "";
+    const next = turns[i + 1];
+    const replyText =
+      next?.role === "assistant"
+        ? next.messages
+            .map((message) => message.text)
+            .filter(Boolean)
+            .join(" ")
+        : "";
+    entries.push({
+      key: turn.key,
+      index: entries.length,
+      promptPreview: summarizeSnippet(promptText, 90) || "Mensagem do usuário",
+      replyPreview: summarizeSnippet(replyText, 140),
+    });
+  }
+  return entries;
 }
 
 /** Keeps the textarea between its resting height and the viewport cap. */
