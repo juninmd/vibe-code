@@ -87,8 +87,10 @@ export function useRemoteWorkspace() {
   const [nextModel, setNextModel] = useState("");
   /** Engine that takes over the open session on the next turn (empty = keep the session's). */
   const [nextEngine, setNextEngine] = useState("");
-  /** New sessions ask before edits and commands (OpenCode only). */
+  /** Global default (Settings → Agentes): new sessions ask before edits and commands (OpenCode only). */
   const [supervised, setSupervisedState] = useState(() => readSupervised());
+  /** Override for the next new session only; null follows the global default. */
+  const [draftSupervised, setDraftSupervised] = useState<boolean | null>(null);
   const [savingDefault, setSavingDefault] = useState(false);
   const data = useQuery({
     queryKey: ["unified-prototype", "server"],
@@ -300,9 +302,12 @@ export function useRemoteWorkspace() {
         tags: [
           MANUAL_TASK_TAG,
           ...(conversational ? [REMOTE_SESSION_TAG] : []),
-          ...(conversational && supervised && engine === "opencode" ? [SUPERVISED_TAG] : []),
+          ...(conversational && (draftSupervised ?? supervised) && engine === "opencode"
+            ? [SUPERVISED_TAG]
+            : []),
         ],
       });
+      setDraftSupervised(null);
       createdKey = `session:${task.id}`;
       updatePending(createdKey, true);
       // Open the created session before launch only if the user stayed on its draft.
@@ -519,6 +524,8 @@ export function useRemoteWorkspace() {
     rewind,
     supervised,
     setSupervised,
+    draftSupervised,
+    setDraftSupervised,
     setSessionSupervised,
     approvals,
     questions,

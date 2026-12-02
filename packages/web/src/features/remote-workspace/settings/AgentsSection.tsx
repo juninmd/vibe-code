@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../../api/client";
 import { Button } from "../../../ui/Button";
+import { AccessModeSelect } from "../ApprovalCard";
 import { ModelPicker } from "../ModelPicker";
 import type { useRemoteWorkspace } from "../useRemoteWorkspace";
 import { ActionFeedback, useServerSettings } from "./feedback";
@@ -124,6 +125,17 @@ export function AgentsSection({ workspace }: { workspace: Workspace }) {
               }}
             />
           </div>
+          <label>
+            Permissões do agente
+            <AccessModeSelect
+              supervised={workspace.supervised}
+              onChange={workspace.setSupervised}
+            />
+          </label>
+          <p className="rw-section-note">
+            Vale para novas sessões do OpenCode; cada sessão pode mudar no compositor. Em pod ou
+            local o comportamento é o mesmo.
+          </p>
           <label>
             Effort / raciocínio
             <select
