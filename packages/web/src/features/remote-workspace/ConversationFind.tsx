@@ -43,7 +43,7 @@ export function ConversationFind({
     input.current?.focus();
     input.current?.select();
   }, []);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: total re-applies highlights after the matches are re-collected.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: query and refreshKey re-apply highlights over freshly collected ranges.
   useEffect(() => {
     const api = registry();
     if (api && HighlightCtor) {
@@ -60,7 +60,7 @@ export function ConversationFind({
       block: "center",
       behavior: "auto",
     });
-  }, [index, total]);
+  }, [index, total, query, refreshKey]);
   useEffect(
     () => () => {
       registry()?.delete("rw-find");
