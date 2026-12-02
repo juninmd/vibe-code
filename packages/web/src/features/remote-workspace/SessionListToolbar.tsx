@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { type GroupBy, SESSION_FILTERS, type SessionFilter } from "./sessionListPrefs";
+import { useInlineConfirm } from "./useInlineConfirm";
 
 interface ToolbarProps {
   filters: ReadonlySet<SessionFilter>;
@@ -92,7 +93,8 @@ export function SessionListBulkBar({
   onDelete?: () => void;
   onCancel: () => void;
 }) {
-  const [confirm, setConfirm] = useState(false);
+  const { isArmed, confirmProps } = useInlineConfirm(`bulk-delete-${count}`);
+  const deleteArmed = isArmed("delete");
   return (
     <div className="rw-bulk-bar" role="toolbar" aria-label="Ações em lote">
       <span>
@@ -106,16 +108,15 @@ export function SessionListBulkBar({
           Arquivar
         </button>
       )}
-      {onDelete &&
-        (confirm ? (
-          <button type="button" className="is-danger" onClick={onDelete}>
-            Apagar {count}? Confirmar
-          </button>
-        ) : (
-          <button type="button" className="is-danger" onClick={() => setConfirm(true)}>
-            Apagar
-          </button>
-        ))}
+      {onDelete && (
+        <button
+          type="button"
+          className={`is-danger${deleteArmed ? " is-armed" : ""}`}
+          {...confirmProps("delete", onDelete)}
+        >
+          {deleteArmed ? `Apagar ${count}? Confirmar` : "Apagar"}
+        </button>
+      )}
       <button type="button" className="is-ghost" onClick={onCancel}>
         Cancelar
       </button>

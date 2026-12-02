@@ -30,6 +30,7 @@ function openPicker() {
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -183,5 +184,51 @@ describe("ModelPicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "Modelo da sessão" }));
     fireEvent.click(screen.getByRole("button", { name: "Atualizar lista" }));
     expect(onRefresh).toHaveBeenCalled();
+  });
+
+  it("pins starred models into a Favoritos group at the top and persists them", () => {
+    setup();
+    openPicker();
+    expect(screen.queryByText("Favoritos")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Adicionar google/gemini-4-neon aos favoritos" })
+    );
+    expect(screen.getByText("Favoritos")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Favoritos" })).toHaveTextContent(
+      "google/gemini-4-neon"
+    );
+    expect(screen.getAllByRole("option")).toHaveLength(models.length + 1);
+  });
+
+  it("renders inline EffortGlyph and a docked Effort radio column with keyboard navigation", () => {
+    const onEffortChange = vi.fn();
+    const { container } = render(
+      <ModelPicker
+        value="opencode-go/glm-5.3"
+        models={models}
+        onChange={vi.fn()}
+        defaultLabel="Modelo padrão"
+        ariaLabel="Modelo da sessão"
+        effort="high"
+        efforts={["high", "low"]}
+        onEffortChange={onEffortChange}
+      />
+    );
+    expect(container.querySelector("svg[data-effort-glyph='true']")).toBeTruthy();
+
+    openPicker();
+    const radioGroup = screen.getByRole("radiogroup", { name: "Effort do modelo" });
+    expect(radioGroup).toBeInTheDocument();
+    const highRadio = screen.getByRole("radio", { name: "High" });
+    expect(highRadio).toHaveAttribute("aria-checked", "true");
+
+    const lowRadio = screen.getByRole("radio", { name: "Low" });
+    fireEvent.click(lowRadio);
+    expect(onEffortChange).toHaveBeenCalledWith("low");
+
+    // Keyboard jump by first letter moves focus inside the docked effort column.
+    highRadio.focus();
+    fireEvent.keyDown(radioGroup, { key: "l" });
+    expect(document.activeElement).toBe(lowRadio);
   });
 });
