@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased (desktop app)
+
+- **App desktop (Tauri 2)** em `desktop/`: janela nativa que carrega o mesmo
+  workspace do PWA, sem segundo backend. Endereço por `VIBE_DESKTOP_URL`,
+  `desktop.json` no diretório de configuração do app, ou o padrão embutido; sem
+  endereço válido abre uma página de ajuda em vez de tela em branco. Bundle de
+  poucos MB (WebView do sistema), permissões só `core:default`. Scripts
+  `desktop:dev`, `desktop:build` e `desktop:icons` na raiz. Ver
+  `docs/desktop.md`.
+- **Ícone do app** gerado dos PNGs do PWA (`scripts/generate-desktop-icon.ts`).
+
 ## Unreleased (push notifications, install and update UX)
 
 - **Notificações push:** o PWA avisa quando o agente faz uma pergunta, pede
