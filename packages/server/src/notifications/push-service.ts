@@ -183,8 +183,14 @@ function resolveKeys(db: Db, env: NodeJS.ProcessEnv): VapidKeys {
   const privateKey = env.VIBE_PUSH_VAPID_PRIVATE?.trim() || db.settings.get(SETTING_PRIVATE);
   if (publicKey && privateKey) return { publicKey, privateKey };
   const generated = generateVapidKeys();
-  db.settings.set(SETTING_PUBLIC, generated.publicKey);
-  db.settings.set(SETTING_PRIVATE, generated.privateKey);
+  try {
+    db.settings.set(SETTING_PUBLIC, generated.publicKey);
+    db.settings.set(SETTING_PRIVATE, generated.privateKey);
+  } catch (error) {
+    // Push is optional: never take the server down because the key could not be
+    // persisted. The pair stays in memory for this process.
+    console.warn("[push] VAPID keys are not persisted:", error);
+  }
   return generated;
 }
 

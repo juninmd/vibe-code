@@ -21,7 +21,13 @@ export const INFRA_KEYS = new Set([
 ]);
 
 /** Server state that is not user configuration. */
-const SERVER_STATE = new Set(["system_hygiene_report"]);
+const SERVER_STATE = new Set([
+  "system_hygiene_report",
+  // Web Push VAPID identity is server-wide: it must exist before any request
+  // and cannot belong to the account that happened to be signed in.
+  "push_vapid_public",
+  "push_vapid_private",
+]);
 
 const SHARED_PROVIDER_ENV = [
   "ANTHROPIC_API_KEY",

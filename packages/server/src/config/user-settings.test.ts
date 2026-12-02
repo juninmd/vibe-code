@@ -76,4 +76,11 @@ describe("per-user settings", () => {
     expect(env.LITELLM_MASTER_KEY).toBeUndefined();
     expect(env.GITHUB_OAUTH_CLIENT_SECRET).toBe("s");
   });
+
+  it("lets server state be written at boot without a signed-in account", () => {
+    // Regression: the push service generates the VAPID pair during startup, when
+    // no account is acting. A per-account write threw and the server crash-looped.
+    expect(() => db.settings.set("push_vapid_public", "key")).not.toThrow();
+    expect(db.settings.get("push_vapid_public")).toBe("key");
+  });
 });

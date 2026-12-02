@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased (fix: push keys are server state)
+
+- **Incidente em produção:** com login OAuth configurado (`isPerUserMode`), o
+  serviço de push gerava o par VAPID no boot e tentava gravá-lo em `settings`
+  sem conta atuando; `scopedSettings` recusava e o processo entrava em
+  `CrashLoopBackOff` (`"push_vapid_public" needs a signed-in account`). As
+  chaves VAPID agora são estado do servidor (`SERVER_STATE`), e uma falha ao
+  persistir não derruba mais o processo — o par fica em memória e um aviso é
+  registrado. Testes cobrem os dois caminhos.
+
 ## Unreleased (performance: first load and transfer)
 
 - **Primeira carga 66% menor (gzip):** o entry preload caiu de ~1 653 kB crus /
