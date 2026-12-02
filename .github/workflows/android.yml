@@ -33,9 +33,12 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: android-actions/setup-android@v3
-
       - uses: gradle/actions/setup-gradle@v4
+
+      # ubuntu-latest ships the Android SDK; the setup-android action now fails
+      # while installing the removed 'tools' package, so use the image one.
+      - name: Check the Android SDK
+        run: ls "$ANDROID_HOME/platforms"
 
       - run: bun install --frozen-lockfile
 
