@@ -1,7 +1,9 @@
 import type { TaskWithRun } from "@vibe-code/shared";
 import type { ReactNode } from "react";
+import { agentState } from "../agentStatus";
 import { Icon } from "../Icon";
-import { sessionTitle } from "../model";
+import { sessionFromTask, sessionTitle } from "../model";
+import { StateGlyph } from "../StateGlyph";
 import { type BoardCard as Card, elapsed, prNumber } from "./board";
 
 function EngineMark({ engine }: { engine: string | null | undefined }) {
@@ -38,6 +40,7 @@ export function BoardCard({
         aria-label={`${title}, ${activity.text}`}
       >
         <span className="rw-kcard-title">
+          <StateGlyph state={agentState(sessionFromTask(task))} />
           <EngineMark engine={task.latestRun?.engine ?? task.engine} />
           <strong>{title}</strong>
         </span>

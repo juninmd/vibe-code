@@ -104,3 +104,13 @@
   .rw-external-actions { flex-wrap: wrap; }
   .rw-external-actions > span { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* Board filters and card state glyph. */
+.rw-board-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 2px 10px; }
+.rw-board-filters input { height: 28px; width: 220px; max-width: 100%; padding: 0 10px; border: 1px solid var(--rw-border); border-radius: 8px; background: var(--rw-field); color: var(--rw-text); outline: none; }
+.rw-board-filters input:focus { border-color: var(--rw-accent-line); }
+.rw-board-chip { height: 24px; padding: 0 10px; border: 1px dashed var(--rw-border-strong); border-radius: 99px; font-size: 0.75rem; color: var(--rw-muted); }
+.rw-board-chip:hover { background: var(--rw-hover); color: var(--rw-text); }
+.rw-board-chip.is-on { border-style: solid; border-color: var(--rw-accent-line); background: var(--rw-accent-soft); color: var(--rw-accent); }
+.rw-board-clear { font-size: 0.75rem; color: var(--rw-accent); }
+.rw-kcard-title .rw-state-glyph { margin-right: 2px; }
