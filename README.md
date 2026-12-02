@@ -29,7 +29,9 @@ resultado de forma determinística e entrega a mudança como branch e PR, com ev
 
 A porta de entrada é o **workspace remoto** em `/`: projetos e sessões à esquerda, a conversa
 com o agente no centro, e ambiente, alterações e terminal à mão. Funciona no desktop e no
-celular, e instala como PWA (Adicionar à tela inicial).
+celular, instala como PWA (Adicionar à tela inicial) e avisa por notificação quando o agente
+faz uma pergunta ou termina o turno. Há também um **app desktop** (Tauri) e um **APK Android**
+(Capacitor) que abrem o mesmo servidor.
 
 ## 🧭 A experiência
 
@@ -272,7 +274,10 @@ bun run lint         # biome check packages/
 | [docs/k8s-runner.md](docs/k8s-runner.md) | Runner em Kubernetes |
 | [docs/oauth-setup.md](docs/oauth-setup.md) | Login Google, GitHub e GitLab |
 | [docs/lanes.md](docs/lanes.md) | Lanes do quadro por labels |
-| [docs/homologacao-e2e.md](docs/homologacao-e2e.md) | Homologação ponta a ponta |
+| [docs/homologacao-e2e.md](docs/homologacao-e2e.md) | Homologação ponta a ponta (local e cluster) |
+| [docs/notifications.md](docs/notifications.md) | Notificações push no celular e no desktop |
+| [docs/desktop.md](docs/desktop.md) | App desktop (Tauri 2) e instaladores |
+| [docs/android.md](docs/android.md) | App Android (APK via Capacitor) |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Deploy |
 
 ## 📝 License
