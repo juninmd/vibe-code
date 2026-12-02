@@ -103,7 +103,7 @@ try {
 
     if (await clickIfPresent(page, "button", "Configurações")) {
       await shot(page, `${label}-02-configuracoes`);
-      for (const section of ["Modelos", "Agentes", "Interface"]) {
+      for (const section of ["Modelos", "Notificações", "Agentes", "Interface"]) {
         if (await clickIfPresent(page, "button", new RegExp(section))) {
           if (section === "Modelos") {
             await focusHeading(page, /Integra..o com o OpenCode/);

@@ -9,7 +9,7 @@
  *
  * Bump CACHE_VERSION whenever the shell contract changes.
  */
-const CACHE_VERSION = "vibe-code-v1";
+const CACHE_VERSION = "vibe-code-v2";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const ASSET_CACHE = `${CACHE_VERSION}-assets`;
 
@@ -42,6 +42,53 @@ self.addEventListener("activate", (event) => {
         keys.filter((key) => !key.startsWith(CACHE_VERSION)).map((key) => caches.delete(key))
       );
       await self.clients.claim();
+    })()
+  );
+});
+
+// The page asks a waiting worker to take over when the person accepts the update.
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
+});
+
+// Web Push (RFC 8030): the server sends {title, body, tag, url} encrypted end to end.
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { body: event.data ? event.data.text() : "" };
+  }
+  const title = payload.title || "Vibe Code";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: payload.body || "Nova atividade na sessão.",
+      tag: payload.tag || "vibe-code",
+      renotify: Boolean(payload.tag),
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: payload.url || "/" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const client of windows) {
+        if (client.url === target && "focus" in client) return client.focus();
+      }
+      // Reuse an open tab so the session opens in the app the person already has.
+      for (const client of windows) {
+        if ("navigate" in client && "focus" in client) {
+          await client.navigate(target);
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(target);
     })()
   );
 });

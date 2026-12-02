@@ -8,6 +8,7 @@ import { InterfaceSection } from "./InterfaceSection";
 import { McpMarketplace } from "./McpMarketplace";
 import { McpSection } from "./McpSection";
 import { ModelsSection } from "./ModelsSection";
+import { NotificationsSection } from "./NotificationsSection";
 import { Onboarding } from "./Onboarding";
 import { ProjectsSection } from "./ProjectsSection";
 import { normalizeSection, SETTINGS_SECTIONS } from "./sections";
@@ -72,6 +73,7 @@ export function SettingsPage({
             setInspector={setInspector}
           />
         )}
+        {section === "notifications" && <NotificationsSection />}
       </div>
     </div>
   );

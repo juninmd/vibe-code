@@ -27,6 +27,8 @@ import type {
   Project,
   PromptTemplate,
   PrStatus,
+  PushConfig,
+  PushSendResult,
   QuestionAnswers,
   RegistryAssetRecord,
   RemotePluginCatalog,
@@ -632,6 +634,21 @@ export const api = {
       request<HarnessModel[]>(`/engines/${encodeURIComponent(name)}/harness-models`),
     doctor: (name: string) =>
       request<EngineDoctorReport>(`/engines/${encodeURIComponent(name)}/doctor`),
+  },
+
+  push: {
+    config: () => request<PushConfig>("/push/config"),
+    subscribe: (body: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+      request<{ subscribed: boolean }>("/push/subscribe", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    unsubscribe: (endpoint: string) =>
+      request<{ removed: number }>("/push/unsubscribe", {
+        method: "POST",
+        body: JSON.stringify({ endpoint }),
+      }),
+    test: () => request<PushSendResult>("/push/test", { method: "POST" }),
   },
 
   agentTemplates: {

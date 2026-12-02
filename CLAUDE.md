@@ -125,6 +125,9 @@ POST /api/tasks/{id}/launch
 | `VIBE_REQUIRE_GITLEAKS` | unset (image: `1`) — `1` blocks pushes when gitleaks is missing instead of skipping the scan |
 | `VIBE_PREPUSH_TESTS` / `VIBE_PREPUSH_TEST_TIMEOUT` | `on` / `900` s — the pre-push test run |
 | `CONTEXT7_API_KEY` | unset — optional key for the default Context7 MCP (or setting `context7_api_key`) |
+| `VIBE_PUSH_ENABLED` | on — `false` refuses push subscriptions and stops sending |
+| `VIBE_PUSH_VAPID_PUBLIC` / `_PRIVATE` | generated on first boot — fix the pair to keep subscriptions valid across a data reset |
+| `VIBE_PUSH_SUBJECT` | `VIBE_CODE_PUBLIC_URL` — VAPID contact (`mailto:`/`https:`), see [docs/notifications.md](docs/notifications.md) |
 
 The three `*_SESSIONS_DIR` variables accept a comma-separated list and are only
 needed when a CLI stores its sessions somewhere other than the defaults.
