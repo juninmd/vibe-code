@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Integração OpenCode e melhorias de UI/UX absorvidas do T3 Code
+
+- **OpenCode lifecycle e protocolo:** ledger atômico em disco (`opencode-serve/ledger.ts`) para colher `opencode serve` órfãos no startup sem risco de reuso de PID; probe v1/v2 (`/api/info` e `/global/health`) com `OPENCODE_PASSWORD` para v2; leitor SSE `O(n)` sem vazamento no abort (`opencode-serve/sse.ts`); retry automático de `SQLITE_BUSY` no boot e `closePools()` no `SIGINT`/`SIGTERM`.
+
 ### Segurança: isolamento de workspace no terminal e no VS Code
 
 - O socket `/ws` resolve o workspace pela sessão (não pelo `workspaceId` da query) e aplica `enforceTaskAccess` antes de assinar uma task ou anexar um terminal; um id de task de outro workspace é recusado.

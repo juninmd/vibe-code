@@ -18,6 +18,7 @@ Arquivos que seguem um desenho específico citam a origem num comentário de uma
 | Aviso ciente de presença quando a sessão termina, ponto de não visto e contador no título | Paseo `agent-attention-policy.ts` | `features/remote-workspace/attention.ts` |
 | Botão de publicar derivado do estado (turno, diff, PR existente) | T3 Code `GitActionsControl.logic.ts` | `features/remote-workspace/gitActions.ts` |
 | Login GitHub-primeiro + chave de API na mesma linguagem visual; início com projeto e atalhos; tokens no lugar de hex | T3 Code `DraftHeroHeadline`, Paseo `docs/design.md` | `features/auth/LoginScreen.tsx` |
+| OpenCode: ledger em disco anti-órfãos, probe v1/v2 (`/api/info`, `/global/health`), leitor SSE `O(n)`, retry `SQLITE_BUSY` e shutdown gracioso do pool | T3 Code `OpenCodeServerLedger`, `versionProbe`, `@opencode-ai/sdk` SSE patch | `packages/server/src/agents/engines/opencode-serve/{ledger,probe,sse,process}.ts`, `registry.ts`, `index.ts` |
 
 ## Fora do escopo por ora
 
