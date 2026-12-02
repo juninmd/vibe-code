@@ -1,4 +1,4 @@
-import { isValidElement, type ReactNode, useRef } from "react";
+import { isValidElement, type ReactNode, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CopyButton } from "./CopyButton";
@@ -15,18 +15,59 @@ function languageOf(children: ReactNode): string | null {
 function CodeBlock({ children }: { children?: ReactNode }) {
   const pre = useRef<HTMLPreElement>(null);
   const language = languageOf(children);
+  const [wrap, setWrap] = useState(false);
   return (
     <div className="rw-code-block">
       <div className="rw-code-head">
         <span>{language ?? "código"}</span>
-        <CopyButton text={() => pre.current?.textContent ?? ""} label="Copiar código" />
+        <span className="rw-code-actions">
+          <button
+            type="button"
+            className="rw-code-wrap"
+            aria-pressed={wrap}
+            title="Quebrar linhas longas"
+            onClick={() => setWrap((on) => !on)}
+          >
+            Quebrar linhas
+          </button>
+          <CopyButton text={() => pre.current?.textContent ?? ""} label="Copiar código" />
+        </span>
       </div>
-      <pre ref={pre}>{children}</pre>
+      <pre ref={pre} className={wrap ? "is-wrapped" : undefined}>
+        {children}
+      </pre>
+    </div>
+  );
+}
+
+/** Wide tables scroll inside the message instead of stretching the whole transcript. */
+function TableBlock({ children }: { children?: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const toTsv = () => {
+    const rows = box.current?.querySelectorAll("tr") ?? [];
+    return Array.from(rows)
+      .map((row) =>
+        Array.from(row.querySelectorAll("th,td"))
+          .map((cell) => (cell.textContent ?? "").replace(/\s+/g, " ").trim())
+          .join("\t")
+      )
+      .join("\n");
+  };
+  return (
+    <div className="rw-table" ref={box}>
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be keyboard reachable. */}
+      <div className="rw-table-scroll" tabIndex={0} role="region" aria-label="Tabela">
+        <table>{children}</table>
+      </div>
+      <CopyButton text={toTsv} label="Copiar tabela" className="rw-table-copy" />
     </div>
   );
 }
 
 const components: Components = {
+  table({ children }) {
+    return <TableBlock>{children}</TableBlock>;
+  },
   pre({ children }) {
     return <CodeBlock>{children}</CodeBlock>;
   },

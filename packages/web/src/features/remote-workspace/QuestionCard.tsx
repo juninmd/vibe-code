@@ -1,5 +1,5 @@
 import type { AgentQuestion, PendingQuestion, QuestionAnswers } from "@vibe-code/shared";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 
 /** What the person picked or typed for one question. */
@@ -29,6 +29,36 @@ export function answersFromDrafts(
   return answers;
 }
 
+/** The first question still without an answer, where number keys land. */
+export function firstUnanswered(
+  questions: readonly AgentQuestion[],
+  drafts: readonly Draft[]
+): number {
+  const at = questions.findIndex((question, index) => {
+    const draft = drafts[index];
+    return !draft?.picked.length && !(question.custom !== false && draft?.text.trim());
+  });
+  return at === -1 ? 0 : at;
+}
+
+/** 1-9 picks an option, unless a field, menu or modifier owns the key. */
+export function optionForKey(event: KeyboardEvent, count: number): number | null {
+  if (event.defaultPrevented || event.repeat || event.isComposing) return null;
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return null;
+  if (!/^[1-9]$/.test(event.key)) return null;
+  const target = event.target;
+  if (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target.closest(
+        "input:not([type=radio]):not([type=checkbox]),textarea,select,[role=dialog],[role=menu]"
+      ))
+  )
+    return null;
+  const index = Number(event.key) - 1;
+  return index < count ? index : null;
+}
+
 export function QuestionList({
   questions,
   answering,
@@ -43,9 +73,10 @@ export function QuestionList({
   if (!questions.length) return null;
   return (
     <section className="rw-approvals" aria-label="Perguntas do agente" aria-live="polite">
-      {questions.map((question) => (
+      {questions.map((question, position) => (
         <QuestionCard
           key={question.id}
+          keys={position === 0}
           question={question}
           busy={answering === question.id}
           onAnswer={(reply) => onAnswer(question, reply)}
@@ -63,8 +94,10 @@ export function QuestionList({
 function QuestionCard({
   question,
   busy,
+  keys,
   onAnswer,
 }: {
+  keys: boolean;
   question: PendingQuestion;
   busy: boolean;
   onAnswer: (reply: QuestionAnswers | "skip") => void;
@@ -76,6 +109,28 @@ function QuestionCard({
       current.map((draft, at) => (at === index ? { ...draft, ...change } : draft))
     );
   const headingId = `rw-question-${question.id}`;
+  useEffect(() => {
+    if (!keys || busy) return;
+    const listener = (event: KeyboardEvent) => {
+      const target = firstUnanswered(question.questions, drafts);
+      const item = question.questions[target];
+      const option = item ? optionForKey(event, item.options.length) : null;
+      if (option === null || !item) return;
+      event.preventDefault();
+      const label = item.options[option].label;
+      const current = drafts[target]?.picked ?? [];
+      update(target, {
+        picked: item.multiple
+          ? current.includes(label)
+            ? current.filter((l) => l !== label)
+            : [...current, label]
+          : [label],
+        ...(item.multiple ? {} : { text: "" }),
+      });
+    };
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  });
   return (
     <article className="rw-approval rw-question" aria-labelledby={headingId}>
       <header>
@@ -93,6 +148,13 @@ function QuestionCard({
           <legend>
             {item.header && <strong>{item.header}</strong>} {item.question}
           </legend>
+          {keys &&
+            index === firstUnanswered(question.questions, drafts) &&
+            item.options.length > 0 && (
+              <small className="rw-question-keys">
+                Teclas 1–{Math.min(item.options.length, 9)} escolhem uma opção
+              </small>
+            )}
           {item.options.map((option) => {
             const checked = drafts[index]?.picked.includes(option.label) ?? false;
             const toggle = () =>
