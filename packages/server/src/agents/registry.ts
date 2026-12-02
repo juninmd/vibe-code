@@ -14,29 +14,36 @@ import { KimiEngine } from "./engines/kimi";
 import { KiroCliEngine } from "./engines/kiro-cli";
 import { OpenClawEngine } from "./engines/openclaw";
 import { OpenCodeEngine } from "./engines/opencode";
-import { createServePool } from "./engines/opencode-serve/pool";
+import { createServePool, type ServePool } from "./engines/opencode-serve/pool";
 import { type ServeStarter, startOpencodeServe } from "./engines/opencode-serve/process";
 import { PiEngine } from "./engines/pi";
 
 /** One server per worktree across turns; `VIBE_OPENCODE_SERVE_POOL=off` goes back to one per turn. */
-function pooledStart(start: ServeStarter | undefined): ServeStarter | undefined {
-  if (process.env.VIBE_OPENCODE_SERVE_POOL === "off") return start;
+function buildServePool(start: ServeStarter | undefined): {
+  start: ServeStarter | undefined;
+  pool: ServePool | null;
+} {
+  if (process.env.VIBE_OPENCODE_SERVE_POOL === "off") return { start, pool: null };
   const idle = Number(process.env.VIBE_OPENCODE_SERVE_IDLE_MS);
-  return createServePool(start ?? startOpencodeServe, idle > 0 ? idle : undefined).start;
+  const pool = createServePool(start ?? startOpencodeServe, idle > 0 ? idle : undefined);
+  return { start: pool.start, pool };
 }
 
 export class EngineRegistry {
   private engines: Map<string, AgentEngine> = new Map();
   private versionCache: Map<string, string | null> = new Map();
   private versionFetchInFlight: Map<string, Promise<string | null>> = new Map();
+  private servePool: ServePool | null = null;
 
   constructor(options: { seedDefaults?: boolean; opencodeServeStart?: ServeStarter } = {}) {
     // Tests create isolated registries and register their own mocks; production
     // keeps the default set of engines.
     if (options.seedDefaults === false) return;
+    const serve = buildServePool(options.opencodeServeStart);
+    this.servePool = serve.pool;
     this.register(new ClaudeCodeEngine());
     this.register(new AiderEngine());
-    this.register(new OpenCodeEngine(undefined, pooledStart(options.opencodeServeStart)));
+    this.register(new OpenCodeEngine(undefined, serve.start));
     this.register(new GeminiEngine());
     this.register(new CopilotEngine());
     this.register(new CodexEngine());
@@ -49,6 +56,11 @@ export class EngineRegistry {
     this.register(new KiroCliEngine());
     this.register(new GrokEngine());
     this.register(new AcpxEngine());
+  }
+
+  /** Gracefully stops pooled `opencode serve` instances on server shutdown. */
+  async closePools(): Promise<void> {
+    await this.servePool?.closeAll();
   }
 
   register(engine: AgentEngine): void {

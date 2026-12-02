@@ -12,6 +12,8 @@ import { cors } from "hono/cors";
 import { allowedLoginEmails, pruneDisallowedSessions } from "./accounts";
 import { AgentTemplateRegistry } from "./agents/agent-templates";
 import { customProviderSecrets } from "./agents/custom-providers";
+import { createOpenCodeServerLedger } from "./agents/engines/opencode-serve/ledger";
+import { startOpencodeServe } from "./agents/engines/opencode-serve/process";
 import { useDbForOpenCodeProviders } from "./agents/opencode-providers";
 import { Orchestrator } from "./agents/orchestrator";
 import { sweepEnvironments } from "./agents/orchestrator/environment-gc";
@@ -172,11 +174,20 @@ const git = new GitService(DATA_DIR);
 const providerRegistry = new ProviderRegistry(db);
 git.providers = providerRegistry;
 const hub = new BroadcastHub(db);
+// Reap any detached `opencode serve` left behind by a previous crashed server process.
+const opencodeLedger = createOpenCodeServerLedger(DATA_DIR);
+void opencodeLedger
+  .reapOrphans()
+  .then((count) => {
+    if (count > 0) console.info(`[startup] reaped ${count} orphaned OpenCode server(s)`);
+  })
+  .catch((err) => console.warn("[startup] OpenCode orphan cleanup failed:", err));
 // Settings → Execução: OpenCode turns run here or in one pod per task, deleted after inactivity.
 const agentRunner = new AgentRunner({
   settings: () => runnerSettings(),
   dataDir: DATA_DIR,
   ownerOf: (workdir) => taskOwner(db, workdir),
+  localStart: (options) => startOpencodeServe({ ...options, ledger: opencodeLedger }),
 });
 const registry = new EngineRegistry({ opencodeServeStart: agentRunner.start });
 // Restore max_agents from DB (overrides env var if previously set via UI)
@@ -210,7 +221,10 @@ const terminalController = new TerminalController({
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     terminalController.service.closeAll();
-    process.exit(0);
+    void registry
+      .closePools()
+      .catch(() => {})
+      .finally(() => process.exit(0));
   });
 }
 // Board lanes follow the labels of the linked GitHub/GitLab issues (opt-in, see Settings).
