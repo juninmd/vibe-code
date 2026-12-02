@@ -28,7 +28,7 @@ export default function ServerSetup() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[#1c1c1b] p-6 text-[#e9e6df]">
       <form onSubmit={connect} className="w-full max-w-sm space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Harness Remote</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Vibe Code</h1>
         <p className="text-sm text-[#b7b3aa]">
           Informe o endereço do servidor (ex.: 192.168.0.10:3000).
         </p>

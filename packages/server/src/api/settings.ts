@@ -339,7 +339,7 @@ export function createSettingsRouter(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           chat_id: telegram.chatId,
-          text: "✅ <b>vibe-code</b> — Telegram integration is working!",
+          text: "✅ <b>Vibe Code</b> — Telegram integration is working!",
           parse_mode: "HTML",
         }),
       });

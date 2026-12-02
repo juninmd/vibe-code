@@ -1,16 +1,17 @@
 /**
  * Generates the PWA icon set (PNG + ICO) with zero runtime dependencies.
  *
- * The harness logo is drawn procedurally into an RGBA buffer and encoded as a
+ * The Vibe Code logo is drawn procedurally into an RGBA buffer and encoded as a
  * real PNG (zlib via node:zlib). Run with:
  *
  *   bun run scripts/generate-pwa-icons.ts
  *
  * Outputs land in packages/web/public so Vite copies them to dist/ verbatim.
  */
-import { deflateSync } from "node:zlib";
+
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { deflateSync } from "node:zlib";
 
 const OUT_DIR = join(import.meta.dir, "..", "packages", "web", "public");
 
@@ -58,10 +59,7 @@ function encodePng(width: number, height: number, rgba: Uint8Array): Buffer {
   const raw = Buffer.alloc((stride + 1) * height);
   for (let y = 0; y < height; y++) {
     raw[y * (stride + 1)] = 0;
-    Buffer.from(rgba.buffer, rgba.byteOffset + y * stride, stride).copy(
-      raw,
-      y * (stride + 1) + 1
-    );
+    Buffer.from(rgba.buffer, rgba.byteOffset + y * stride, stride).copy(raw, y * (stride + 1) + 1);
   }
 
   return Buffer.concat([
@@ -143,7 +141,7 @@ function roundedRectSdf(
 }
 
 /**
- * Renders the harness mark: a rounded tile with a terminal prompt glyph
+ * Renders the Vibe Code mark: a rounded tile with a terminal prompt glyph
  * (`>` chevron plus a `_` cursor line).
  */
 function renderIcon(size: number, opts: { maskable: boolean }): Uint8Array {
@@ -267,6 +265,42 @@ writeIcon(join("icons", "icon-192.png"), 192, { maskable: false });
 writeIcon(join("icons", "icon-512.png"), 512, { maskable: false });
 writeIcon(join("icons", "maskable-512.png"), 512, { maskable: true });
 writeIcon(join("icons", "apple-touch-icon.png"), 180, { maskable: true });
+
+// Android launcher (Capacitor) uses the same mark, not the template default.
+const ANDROID_RES = join(
+  import.meta.dir,
+  "..",
+  "packages",
+  "web",
+  "android",
+  "app",
+  "src",
+  "main",
+  "res"
+);
+const DENSITIES: Array<[string, number]> = [
+  ["mdpi", 48],
+  ["hdpi", 72],
+  ["xhdpi", 96],
+  ["xxhdpi", 144],
+  ["xxxhdpi", 192],
+];
+for (const [density, px] of DENSITIES) {
+  const dir = join(ANDROID_RES, `mipmap-${density}`);
+  writeFileSync(
+    join(dir, "ic_launcher.png"),
+    encodePng(px, px, renderIcon(px, { maskable: false }))
+  );
+  writeFileSync(
+    join(dir, "ic_launcher_round.png"),
+    encodePng(px, px, renderIcon(px, { maskable: true }))
+  );
+  const fg = Math.round(px * 2.25);
+  writeFileSync(
+    join(dir, "ic_launcher_foreground.png"),
+    encodePng(fg, fg, renderIcon(fg, { maskable: true }))
+  );
+}
 
 const favicon32 = encodePng(32, 32, renderIcon(32, { maskable: false }));
 mkdirSync(OUT_DIR, { recursive: true });

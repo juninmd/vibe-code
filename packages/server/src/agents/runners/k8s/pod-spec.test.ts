@@ -141,6 +141,10 @@ describe("podManifest", () => {
     expect(JSON.stringify(pod)).not.toContain("pw");
     expect(container.envFrom[0].secretRef.name).toBe("vibe-agent-x-env");
     const secret = secretManifest(config, input);
-    expect(secret.stringData).toEqual({ OPENCODE_API_KEY: "k", OPENCODE_SERVER_PASSWORD: "pw" });
+    expect(secret.stringData).toEqual({
+      OPENCODE_API_KEY: "k",
+      OPENCODE_SERVER_PASSWORD: "pw",
+      OPENCODE_PASSWORD: "pw",
+    });
   });
 });

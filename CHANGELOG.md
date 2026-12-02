@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased (name, icons, OpenCode hardening)
+
+- One app name, **Vibe Code**, in the UI, page title, PWA manifest, service worker, Capacitor/Android labels, login, block page and docs. Android package ids are unchanged.
+- One icon: the Android launcher and the in-app logo now use the same tile as the PWA icon and favicon (`scripts/generate-pwa-icons.ts`).
+- A permission request nobody answers is refused after 30 minutes (like questions), freeing the run slot.
+- k8s runner pods also get `OPENCODE_PASSWORD` (OpenCode 2.x) and a 5 s termination grace.
+
 ## [Unreleased]
 
 ### Integração OpenCode e melhorias de UI/UX absorvidas do T3 Code

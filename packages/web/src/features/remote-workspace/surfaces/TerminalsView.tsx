@@ -46,11 +46,11 @@ export function TerminalsView({
     <div className="rw-overview">
       <SurfaceHeading
         title="Terminais"
-        description="Harnesses ativos no servidor e sessões de CLI abertas fora do vibe-code."
+        description="Harnesses ativos no servidor e sessões de CLI abertas fora do Vibe Code."
         count={live.sessions.length + conversations.length + outside.length}
       />
       <ErrorNotice error={live.error ?? error} />
-      <h2 className="rw-surface-section">Ativos no vibe-code</h2>
+      <h2 className="rw-surface-section">Ativos no Vibe Code</h2>
       {live.sessions.length === 0 ? (
         <p className="rw-lane-empty">
           Nenhum harness em execução. Abra a aba Terminal de uma sessão para iniciar um.
@@ -106,7 +106,7 @@ export function TerminalsView({
           </div>
         </>
       )}
-      <h2 className="rw-surface-section">Detectados fora do vibe-code</h2>
+      <h2 className="rw-surface-section">Detectados fora do Vibe Code</h2>
       {outside.length === 0 ? (
         <p className="rw-lane-empty">
           Nenhuma sessão recente do OpenCode, Claude Code ou Antigravity neste servidor.

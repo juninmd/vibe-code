@@ -182,7 +182,7 @@ async function loadWorkflows(basePath: string): Promise<WorkflowEntry[]> {
 const VIRTUAL_MASTER_SKILL: SkillEntry = {
   name: "vibe-code-orchestrator",
   description:
-    "Meta-skill enabling you to create sub-tasks, delegate work, and orchestrate other Vibe-Code agents.",
+    "Meta-skill enabling you to create sub-tasks, delegate work, and orchestrate other Vibe Code agents.",
   category: "skill",
   filePath: "virtual://vibe-code-orchestrator",
   scope: "global",
@@ -191,9 +191,9 @@ const VIRTUAL_MASTER_SKILL: SkillEntry = {
 };
 
 const VIRTUAL_MASTER_SKILL_CONTENT = `
-# Vibe-Code Meta-Orchestrator Skill
+# Vibe Code Meta-Orchestrator Skill
 
-You are operating within the Vibe-Code orchestration platform. You have the ability to break down your current task and delegate work to other specialized agents by creating sub-tasks.
+You are operating within the Vibe Code orchestration platform. You have the ability to break down your current task and delegate work to other specialized agents by creating sub-tasks.
 
 ## Environment Variables Provided
 - \`VIBE_CODE_API_URL\`: The base URL for the REST API (e.g. \`http://localhost:3000\`)

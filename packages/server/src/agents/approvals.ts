@@ -13,6 +13,9 @@ export type ApprovalNotice =
 
 const DIFF_LIMIT = 8_000;
 
+/** After this long unanswered, a permission request is refused so the run does not hold its slot forever. */
+export const APPROVAL_MAX_WAIT_MS = 30 * 60_000;
+
 /** OpenCode diffs name the absolute worktree path; show the operator the repo path instead. */
 function relativeDiff(ask: ApprovalAsk): string | undefined {
   const diff = ask.metadata?.diff;
@@ -27,10 +30,17 @@ function relativeDiff(ask: ApprovalAsk): string | undefined {
 export class ApprovalBroker {
   private pending = new Map<
     string,
-    { approval: ToolApproval; resolve: (reply: ApprovalReply) => void }
+    {
+      approval: ToolApproval;
+      resolve: (reply: ApprovalReply) => void;
+      timer?: ReturnType<typeof setTimeout>;
+    }
   >();
 
-  constructor(private readonly notify: (notice: ApprovalNotice) => void) {}
+  constructor(
+    private readonly notify: (notice: ApprovalNotice) => void,
+    private readonly maxWaitMs = APPROVAL_MAX_WAIT_MS
+  ) {}
 
   request(taskId: string, runId: string, ask: ApprovalAsk): Promise<ApprovalReply> {
     const diff = relativeDiff(ask);
@@ -44,7 +54,16 @@ export class ApprovalBroker {
       createdAt: new Date().toISOString(),
     };
     return new Promise((resolve) => {
-      this.pending.set(ask.id, { approval, resolve });
+      const entry = {
+        approval,
+        resolve,
+        timer: undefined as ReturnType<typeof setTimeout> | undefined,
+      };
+      entry.timer = setTimeout(() => {
+        if (this.pending.get(ask.id) === entry) this.resolve(taskId, ask.id, "reject");
+      }, this.maxWaitMs);
+      entry.timer.unref?.();
+      this.pending.set(ask.id, entry);
       this.notify({ kind: "requested", approval });
     });
   }
@@ -54,6 +73,7 @@ export class ApprovalBroker {
     const entry = this.pending.get(approvalId);
     if (!entry || entry.approval.taskId !== taskId) return false;
     this.pending.delete(approvalId);
+    clearTimeout(entry.timer);
     entry.resolve(reply);
     this.notify({ kind: "resolved", approval: entry.approval, reply });
     return true;
@@ -75,6 +95,7 @@ export class ApprovalBroker {
     for (const [id, entry] of this.pending) {
       if (entry.approval.runId !== runId) continue;
       this.pending.delete(id);
+      clearTimeout(entry.timer);
       entry.resolve("reject");
       this.notify({ kind: "resolved", approval: entry.approval, reply: "reject" });
     }

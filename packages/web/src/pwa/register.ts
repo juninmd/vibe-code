@@ -1,5 +1,5 @@
 /**
- * Registers the Harness Remote service worker.
+ * Registers the Vibe Code service worker.
  *
  * Only runs for the production bundle: in dev the Vite server serves the shell
  * and a SW would fight HMR. Safe to call unconditionally.

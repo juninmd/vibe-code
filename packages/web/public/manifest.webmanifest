@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Harness Remote",
-  "short_name": "Harness",
+  "name": "Vibe Code",
+  "short_name": "Vibe Code",
   "description": "Drive autonomous coding agents from your phone. Remote control for Claude Code, OpenCode and more.",
   "start_url": "/",
   "scope": "/",

@@ -1,5 +1,5 @@
 /*
- * Harness Remote service worker.
+ * Vibe Code service worker.
  *
  * Strategy:
  *  - Navigations: network-first with a cached app shell fallback (works offline).
@@ -9,7 +9,7 @@
  *
  * Bump CACHE_VERSION whenever the shell contract changes.
  */
-const CACHE_VERSION = "harness-remote-v1";
+const CACHE_VERSION = "vibe-code-v1";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const ASSET_CACHE = `${CACHE_VERSION}-assets`;
 
@@ -74,7 +74,7 @@ self.addEventListener("fetch", (event) => {
           const cached = (await cache.match("/")) || (await cache.match("/index.html"));
           return (
             cached ||
-            new Response("<h1>Offline</h1><p>Harness Remote is unreachable.</p>", {
+            new Response("<h1>Offline</h1><p>Vibe Code is unreachable.</p>", {
               status: 503,
               headers: { "Content-Type": "text/html; charset=utf-8" },
             })
