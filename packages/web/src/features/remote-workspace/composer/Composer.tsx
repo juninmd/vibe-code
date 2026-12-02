@@ -586,33 +586,6 @@ export function Composer({
                   </span>
                   <Icon name="chevron" size={10} />
                 </button>
-                <span className="rw-branch">
-                  <Icon name="branch" size={12} />
-                  {selected ? (
-                    selected.branch
-                  ) : (
-                    <>
-                      <span className="rw-branch-label">Base</span>
-                      <select
-                        aria-label="Branch da nova sessão"
-                        title="Branch inicial da sessão"
-                        value={workspace.branch}
-                        onChange={(e) => workspace.setBranch(e.target.value)}
-                      >
-                        <option value={project?.branch ?? "main"}>
-                          {project?.branch ?? "main"}
-                        </option>
-                        {(workspace.branches.data ?? [])
-                          .filter((branch) => branch !== project?.branch)
-                          .map((branch) => (
-                            <option key={branch} value={branch}>
-                              {branch}
-                            </option>
-                          ))}
-                      </select>
-                    </>
-                  )}
-                </span>
                 {!selected && workspace.repoProjects.length > 0 && (
                   <span className="rw-branch">
                     <Icon name="folder" size={12} />
@@ -627,26 +600,6 @@ export function Composer({
                           {item.name}
                         </option>
                       ))}
-                    </select>
-                  </span>
-                )}
-                {!selected && (
-                  <span className="rw-branch">
-                    <span className="rw-branch-label">PR →</span>
-                    <select
-                      aria-label="Branch alvo do PR"
-                      title="Branch em que o PR será aberto"
-                      value={workspace.prTargetBranch}
-                      onChange={(event) => workspace.setPrTargetBranch(event.target.value)}
-                    >
-                      {(workspace.branches.data ?? []).map((branch) => (
-                        <option key={branch} value={branch}>
-                          {branch}
-                        </option>
-                      ))}
-                      {!workspace.branches.data?.includes(workspace.prTargetBranch) && (
-                        <option value={workspace.prTargetBranch}>{workspace.prTargetBranch}</option>
-                      )}
                     </select>
                   </span>
                 )}
@@ -744,6 +697,62 @@ export function Composer({
                     <Icon name={isProjectDefault ? "check" : "plus"} size={11} />
                     {isProjectDefault ? "Padrão do projeto" : "Definir padrão"}
                   </button>
+                )}
+              </div>
+              <div
+                className="rw-composer-branches"
+                title="Branch base da sessão e branch alvo do PR"
+              >
+                <span className="rw-branch">
+                  <Icon name="branch" size={12} />
+                  {selected ? (
+                    selected.branch
+                  ) : (
+                    <>
+                      <span className="rw-branch-label" aria-hidden="true">
+                        de
+                      </span>
+                      <select
+                        aria-label="Branch da nova sessão"
+                        title="Branch inicial da sessão"
+                        value={workspace.branch}
+                        onChange={(e) => workspace.setBranch(e.target.value)}
+                      >
+                        <option value={project?.branch ?? "main"}>
+                          {project?.branch ?? "main"}
+                        </option>
+                        {(workspace.branches.data ?? [])
+                          .filter((branch) => branch !== project?.branch)
+                          .map((branch) => (
+                            <option key={branch} value={branch}>
+                              {branch}
+                            </option>
+                          ))}
+                      </select>
+                    </>
+                  )}
+                </span>
+                {!selected && (
+                  <span className="rw-branch">
+                    <span className="rw-branch-label" aria-hidden="true">
+                      →
+                    </span>
+                    <select
+                      aria-label="Branch alvo do PR"
+                      title="Branch em que o PR será aberto"
+                      value={workspace.prTargetBranch}
+                      onChange={(event) => workspace.setPrTargetBranch(event.target.value)}
+                    >
+                      {(workspace.branches.data ?? []).map((branch) => (
+                        <option key={branch} value={branch}>
+                          {branch}
+                        </option>
+                      ))}
+                      {!workspace.branches.data?.includes(workspace.prTargetBranch) && (
+                        <option value={workspace.prTargetBranch}>{workspace.prTargetBranch}</option>
+                      )}
+                    </select>
+                  </span>
                 )}
               </div>
             </div>
