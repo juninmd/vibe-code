@@ -58,4 +58,57 @@ describe("WorkLog", () => {
     expect(writeText).toHaveBeenCalledWith("bun run lint");
     expect(screen.getByRole("button", { name: "Copiado" })).toBeInTheDocument();
   });
+
+  it("renders duration, non-zero exit badge, structured JSON input, and truncated output with copy", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(
+      <WorkLog
+        live={false}
+        entries={[
+          {
+            kind: "command",
+            label: "Executou",
+            detail: "bun test",
+            toolName: "bash",
+            input: { command: "bun test", cwd: "/repo" },
+            output: "FAIL auth.test.ts\nAssertionError",
+            truncated: true,
+            exitCode: 2,
+            durationMs: 1_400,
+            failed: true,
+          },
+        ]}
+      />
+    );
+    expect(screen.getByText("exit 2")).toBeInTheDocument();
+    expect(screen.getByText("1.4s")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Falhou em parte"));
+    await userEvent.click(screen.getByText("Executou"));
+    expect(screen.getByText("Entrada · bash")).toBeInTheDocument();
+    expect(screen.getByText("Saída")).toBeInTheDocument();
+    expect(screen.getByText("Saída anterior truncada")).toBeInTheDocument();
+    expect(screen.getByText(/AssertionError/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Copiar saída" }));
+    expect(writeText).toHaveBeenCalledWith("FAIL auth.test.ts\nAssertionError");
+  });
+
+  it("renders think rows as readable markdown inside the expanded work log", async () => {
+    render(
+      <WorkLog
+        live={false}
+        entries={[
+          {
+            kind: "think",
+            label: "Pensou",
+            detail: "Verificar **autenticação** em `auth.ts`.",
+          },
+        ]}
+      />
+    );
+    await userEvent.click(screen.getByText("Trabalhou"));
+    await userEvent.click(screen.getByText("Pensou"));
+    expect(screen.getByText("Raciocínio")).toBeInTheDocument();
+    expect(screen.getByText("autenticação").tagName).toBe("STRONG");
+  });
 });

@@ -266,3 +266,64 @@ describe("refused calls", () => {
     });
   });
 });
+
+describe("structured tool metadata helpers", () => {
+  it("formats elapsed durations cleanly using en-US numerals", async () => {
+    const { formatDurationMs } = await import("./workEntries");
+    expect(formatDurationMs(undefined)).toBeNull();
+    expect(formatDurationMs(-5)).toBeNull();
+    expect(formatDurationMs(420)).toBe("420ms");
+    expect(formatDurationMs(1_450)).toBe("1.4s");
+    expect(formatDurationMs(12_400)).toBe("12s");
+    expect(formatDurationMs(60_000)).toBe("1m");
+    expect(formatDurationMs(125_000)).toBe("2m 5s");
+  });
+
+  it("formats single command input directly and structured objects as pretty JSON", async () => {
+    const { formatToolInput } = await import("./workEntries");
+    expect(formatToolInput(undefined)).toBeNull();
+    expect(formatToolInput({})).toBeNull();
+    expect(formatToolInput({ command: "bun test" })).toBe("bun test");
+    expect(formatToolInput({ path: "src/a.ts", line: 12 })).toBe(
+      '{\n  "path": "src/a.ts",\n  "line": 12\n}'
+    );
+  });
+
+  it("enriches paired work entries with toolName, input, output, truncated, exitCode and durationMs", async () => {
+    const { applyToolItems } = await import("./workEntries");
+    const bubbles = [
+      {
+        id: "b1",
+        runId: "run-1",
+        segments: splitWork("  Running: bun test\n    Command exited with code 2"),
+      },
+    ];
+    const enriched = applyToolItems(bubbles, [
+      {
+        id: 1,
+        runId: "run-1",
+        toolId: "t1",
+        toolName: "bash",
+        kind: "command",
+        status: "failed",
+        input: { command: "bun test", timeout: 30_000 },
+        output: "FAIL src/app.test.ts\nExpected 1 to be 2",
+        truncated: true,
+        exitCode: 2,
+        startedAt: "2026-06-01T10:00:00.000Z",
+        completedAt: "2026-06-01T10:00:01.500Z",
+      },
+    ]);
+    const work = enriched.get("b1")?.find((s) => s.type === "work");
+    expect(work?.type === "work" && work.entries[0]).toMatchObject({
+      kind: "command",
+      failed: true,
+      toolName: "bash",
+      input: { command: "bun test", timeout: 30_000 },
+      output: "FAIL src/app.test.ts\nExpected 1 to be 2",
+      truncated: true,
+      exitCode: 2,
+      durationMs: 1_500,
+    });
+  });
+});

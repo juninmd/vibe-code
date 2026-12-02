@@ -496,9 +496,185 @@ describe("runServeTurn", () => {
     await Bun.sleep(10);
     controller.abort();
     const events = await done;
+    const started = events.find((e) => e.type === "tool_use");
+    expect(started?.toolUse).toMatchObject({
+      toolId: "c9",
+      toolName: "bash",
+      parameters: { command: "sleep 60" },
+    });
     const result = events.find((e) => e.type === "tool_result");
     expect(result?.toolResult).toMatchObject({ status: "error", output: "Tool interrupted" });
     expect(events.at(-1)).toEqual({ type: "complete", exitCode: 130 });
+  });
+
+  it("validates model #variant against provider.list and strips unsupported variants", async () => {
+    const providers = {
+      data: {
+        all: [
+          {
+            id: "anthropic",
+            models: {
+              sonnet: { variants: { low: {}, high: {} }, limit: { input: 190_000 } },
+            },
+          },
+        ],
+      },
+    };
+    const unsupported = fakeClient({ events: [idle], providers });
+    await collect(runServeTurn(input(unsupported, { model: "anthropic/sonnet#xhigh" }).value));
+    expect(unsupported.calls.prompt[0]).toEqual({
+      sessionID: SID,
+      model: { providerID: "anthropic", modelID: "sonnet" },
+      parts: [{ type: "text", text: "faça" }],
+    });
+
+    const supported = fakeClient({ events: [idle], providers });
+    await collect(runServeTurn(input(supported, { model: "anthropic/sonnet#high" }).value));
+    expect(supported.calls.prompt[0]).toEqual({
+      sessionID: SID,
+      model: { providerID: "anthropic", modelID: "sonnet" },
+      variant: "high",
+      parts: [{ type: "text", text: "faça" }],
+    });
+  });
+
+  it("aborts descendant subagent sessions recursively when stopped", async () => {
+    const aborted: string[] = [];
+    const fake = fakeClient({ hang: true });
+    const client = fake.client as unknown as {
+      session: {
+        abort: (body: { sessionID: string }) => Promise<{ data: boolean }>;
+        children?: (body: { sessionID: string }) => Promise<{ data: Array<{ id: string }> }>;
+      };
+    };
+    client.session.abort = async ({ sessionID }) => {
+      aborted.push(sessionID);
+      return { data: true };
+    };
+    client.session.children = async ({ sessionID }) => ({
+      data: sessionID === SID ? [{ id: "ses_child" }] : [],
+    });
+
+    const controller = new AbortController();
+    const done = collect(runServeTurn(input(fake, { signal: controller.signal }).value));
+    await Bun.sleep(10);
+    controller.abort();
+    const events = await done;
+    await Bun.sleep(0);
+    expect(aborted.sort()).toEqual(["ses_child", SID].sort());
+    expect(events.at(-1)).toEqual({ type: "complete", exitCode: 130 });
+  });
+
+  it("dispatches bare /compact to session.summarize and completes cleanly", async () => {
+    const summarizeCalls: unknown[] = [];
+    const fake = fakeClient({ hang: true });
+    (
+      fake.client.session as unknown as {
+        summarize: (body: unknown) => Promise<{ data: boolean }>;
+      }
+    ).summarize = async (body: unknown) => {
+      summarizeCalls.push(body);
+      return { data: true };
+    };
+
+    const events = await collect(
+      runServeTurn(input(fake, { prompt: "/compact", model: "anthropic/sonnet" }).value)
+    );
+    expect(summarizeCalls).toEqual([
+      { sessionID: SID, providerID: "anthropic", modelID: "sonnet", auto: false },
+    ]);
+    expect(fake.calls.prompt).toHaveLength(0);
+    expect(events.some((e) => e.content === "[opencode] context compacted")).toBe(true);
+    expect(events.at(-1)).toEqual({ type: "complete", exitCode: 0 });
+  });
+
+  it("dispatches matched slash commands through session.command and streams SSE until idle", async () => {
+    const commandCalls: unknown[] = [];
+    const fake = fakeClient({ events: [textDone, idle] });
+    const raw = fake.client as unknown as {
+      command: { list: () => Promise<{ data: Array<{ name: string }> }> };
+      session: { command: (body: unknown) => Promise<{ data: Record<string, never> }> };
+    };
+    raw.command = { list: async () => ({ data: [{ name: "review" }] }) };
+    raw.session.command = async (body: unknown) => {
+      commandCalls.push(body);
+      return { data: {} };
+    };
+
+    const events = await collect(
+      runServeTurn(input(fake, { prompt: "/review src/index.ts", model: "openai/gpt-5" }).value)
+    );
+    expect(commandCalls).toEqual([
+      {
+        sessionID: SID,
+        command: "review",
+        arguments: "src/index.ts",
+        model: "openai/gpt-5",
+      },
+    ]);
+    expect(fake.calls.prompt).toHaveLength(0);
+    expect(events.some((e) => e.content === "[opencode] running command /review")).toBe(true);
+    expect(events.some((e) => e.stream === "stdout" && e.content === "Pronto.")).toBe(true);
+    expect(events.at(-1)).toEqual({ type: "complete", exitCode: 0 });
+  });
+
+  it("reconciles missed permissions and questions on reconnect and skips settled or foreign asks", async () => {
+    const fake = fakeClient({ dropStream: true, busy: true, resumed: [[idle]] });
+    const raw = fake.client as unknown as {
+      permission: { list: () => Promise<{ data: unknown[] }> };
+      question: { list: () => Promise<{ data: unknown[] }> };
+    };
+    raw.permission = {
+      ...raw.permission,
+      list: async () => ({
+        data: [
+          { id: "per_missed", sessionID: SID, permission: "bash", patterns: ["ls"], metadata: {} },
+          {
+            id: "per_other",
+            sessionID: "ses_other",
+            permission: "edit",
+            patterns: ["x"],
+            metadata: {},
+          },
+        ],
+      }),
+    };
+    raw.question = {
+      ...raw.question,
+      list: async () => ({
+        data: [{ id: "q_missed", sessionID: SID, questions: [{ question: "Continue?" }] }],
+      }),
+    };
+
+    const events = await collect(runServeTurn(input(fake).value));
+    await Bun.sleep(0);
+    expect(fake.calls.reply).toEqual([{ requestID: "per_missed", reply: "once" }]);
+    expect(fake.calls.reject).toEqual([{ requestID: "q_missed" }]);
+    expect(events.at(-1)).toEqual({ type: "complete", exitCode: 0 });
+  });
+
+  it("skips sending a reply when permission.replied already settled the ask externally", async () => {
+    let resolveDecision!: (reply: "once") => void;
+    const settled = {
+      type: "permission.replied",
+      properties: { sessionID: SID, requestID: "per_1" },
+    };
+    const fake = fakeClient({ events: [ask, settled, idle] });
+    const done = collect(
+      runServeTurn(
+        input(fake, {
+          decide: () =>
+            new Promise<"once">((resolve) => {
+              resolveDecision = resolve;
+            }),
+        }).value
+      )
+    );
+    const events = await done;
+    resolveDecision("once");
+    await Bun.sleep(0);
+    expect(fake.calls.reply).toEqual([]);
+    expect(events.at(-1)).toEqual({ type: "complete", exitCode: 0 });
   });
 });
 

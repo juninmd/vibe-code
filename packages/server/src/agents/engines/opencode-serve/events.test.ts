@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { parseQuestions, promptModel, providerFailureHint, ServeEventMapper } from "./events";
+import {
+  errorMessage,
+  parseQuestions,
+  promptModel,
+  providerFailureHint,
+  ServeEventMapper,
+} from "./events";
 
 const SID = "ses_main";
 const part = (p: Record<string, unknown>) => ({
@@ -25,11 +31,24 @@ describe("ServeEventMapper", () => {
     expect(new ServeEventMapper(SID).map(part({ type: "text", text: "Create it" }))).toEqual([]);
   });
 
-  it("waits for a tool to complete or fail before emitting it as a run line", () => {
+  it("emits live tool_start once on running and emits the run line once on completion or error", () => {
     const mapper = new ServeEventMapper(SID);
-    expect(mapper.map(part({ type: "tool", tool: "write", state: { status: "running" } }))).toEqual(
-      []
-    );
+    const running = part({
+      type: "tool",
+      tool: "write",
+      callID: "call_w1",
+      state: { status: "running", input: { filePath: "a.ts" } },
+    });
+    expect(mapper.map(running)).toEqual([
+      {
+        kind: "tool_start",
+        toolId: "call_w1",
+        toolName: "write",
+        parameters: { filePath: "a.ts" },
+      },
+    ]);
+    // Repeat running updates do not spam duplicate tool_start events.
+    expect(mapper.map(running)).toEqual([]);
     const [line] = mapper.map(part({ type: "tool", tool: "write", state: { status: "error" } }));
     expect(line).toMatchObject({ kind: "line", line: { type: "tool_use" } });
   });
@@ -335,6 +354,165 @@ describe("ServeEventMapper turn endings", () => {
         withDelta({ type: "reasoning", text: "ok", time: { start: 1, end: 2 } })
       );
       expect(out.map((event) => event.kind)).toEqual(["stream"]);
+    });
+
+    it("handles incremental message.part.delta events for registered text and reasoning parts", () => {
+      const mapper = new ServeEventMapper(SID);
+      // Initial empty registration from OpenCode 1.15+
+      expect(mapper.map(withDelta({ id: "prt_t", type: "text", time: { start: 1 } }))).toEqual([]);
+      expect(
+        mapper.map({
+          type: "message.part.delta",
+          properties: { sessionID: SID, partID: "prt_t", field: "text", delta: "Hel" },
+        })
+      ).toEqual([{ kind: "stream", partId: "prt_t", partType: "text", text: "Hel", done: false }]);
+      expect(
+        mapper.map({
+          type: "message.part.delta",
+          properties: { sessionID: SID, partID: "prt_t", field: "text", delta: "lo" },
+        })
+      ).toEqual([
+        { kind: "stream", partId: "prt_t", partType: "text", text: "Hello", done: false },
+      ]);
+      // Non-text fields and unregistered parts are ignored.
+      expect(
+        mapper.map({
+          type: "message.part.delta",
+          properties: { sessionID: SID, partID: "prt_t", field: "other", delta: "!" },
+        })
+      ).toEqual([]);
+      expect(
+        mapper.map({
+          type: "message.part.delta",
+          properties: { sessionID: SID, partID: "prt_unknown", field: "text", delta: "x" },
+        })
+      ).toEqual([]);
+      // Reasoning delta preserves partType: "reasoning".
+      mapper.map(withDelta({ id: "prt_r", type: "reasoning", time: { start: 1 } }));
+      expect(
+        mapper.map({
+          type: "message.part.delta",
+          properties: { sessionID: SID, partID: "prt_r", field: "text", delta: "Plan" },
+        })
+      ).toEqual([
+        { kind: "stream", partId: "prt_r", partType: "reasoning", text: "Plan", done: false },
+      ]);
+    });
+  });
+
+  describe("todo.updated, settlement events, and session family", () => {
+    it("emits deduplicated status summaries on todo.updated", () => {
+      const mapper = new ServeEventMapper(SID);
+      const todoEvent = {
+        type: "todo.updated",
+        properties: {
+          sessionID: SID,
+          todos: [
+            { content: "Read code", status: "completed" },
+            { content: "Write tests", status: "in_progress" },
+            { content: "Ship", status: "pending" },
+          ],
+        },
+      };
+      expect(mapper.map(todoEvent)).toEqual([
+        { kind: "status", content: "Tasks 1/3: Write tests" },
+      ]);
+      expect(mapper.map(todoEvent)).toEqual([]);
+      expect(
+        mapper.map({
+          type: "todo.updated",
+          properties: {
+            sessionID: SID,
+            todos: [
+              { content: "Read code", status: "completed" },
+              { content: "Write tests", status: "completed" },
+            ],
+          },
+        })
+      ).toEqual([{ kind: "status", content: "Tasks 2/2" }]);
+    });
+
+    it("maps permission.replied, question.replied, and question.rejected for own family only", () => {
+      const mapper = new ServeEventMapper(SID);
+      mapper.map({
+        type: "session.created",
+        properties: { sessionID: "ses_sub", info: { id: "ses_sub", parentID: SID } },
+      });
+      expect(mapper.isOwnSession(SID)).toBe(true);
+      expect(mapper.isOwnSession("ses_sub")).toBe(true);
+      expect(mapper.isOwnSession("ses_foreign")).toBe(false);
+
+      expect(
+        mapper.map({
+          type: "permission.replied",
+          properties: { sessionID: "ses_sub", requestID: "per_1" },
+        })
+      ).toEqual([{ kind: "permission_settled", requestId: "per_1" }]);
+      expect(
+        mapper.map({
+          type: "question.replied",
+          properties: { sessionID: SID, requestID: "q_1" },
+        })
+      ).toEqual([{ kind: "question_settled", requestId: "q_1", rejected: false }]);
+      expect(
+        mapper.map({
+          type: "question.rejected",
+          properties: { sessionID: SID, requestID: "q_2" },
+        })
+      ).toEqual([{ kind: "question_settled", requestId: "q_2", rejected: true }]);
+      expect(
+        mapper.map({
+          type: "permission.replied",
+          properties: { sessionID: "ses_foreign", requestID: "per_9" },
+        })
+      ).toEqual([]);
+    });
+  });
+
+  describe("errorMessage", () => {
+    it("extracts HTML titles and HTTP status fallbacks when message is <none> or empty", () => {
+      expect(
+        errorMessage({
+          name: "APIError",
+          data: {
+            message: "<none>",
+            statusCode: 502,
+            responseBody: "<html><head><title> 502 Bad   Gateway </title></head></html>",
+          },
+        })
+      ).toBe("502 Bad Gateway (HTTP 502)");
+
+      expect(
+        errorMessage({
+          name: "APIError",
+          data: { message: "<none>", statusCode: 503 },
+        })
+      ).toBe("The model provider failed the request (HTTP 503)");
+
+      expect(
+        errorMessage({
+          name: "APIError",
+          data: { message: "<none>" },
+        })
+      ).toBe("The model provider failed the request and did not include an error message");
+
+      // Preserves Portuguese 402/429 hints alongside fallback descriptions.
+      expect(
+        errorMessage({
+          name: "APIError",
+          data: { message: "<none>", statusCode: 429 },
+        })
+      ).toBe(
+        "Limite do provedor atingido; tente de novo em instantes: The model provider failed the request (HTTP 429)"
+      );
+      expect(
+        errorMessage({
+          name: "APIError",
+          data: { message: "<none>", statusCode: 402 },
+        })
+      ).toBe(
+        "Sem crédito ou plano esgotado no provedor: The model provider failed the request (HTTP 402)"
+      );
     });
   });
 });
