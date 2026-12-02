@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { resolveOpencodeBinary } from "../agents/engines/opencode";
+import { inspectOpenCode } from "../agents/engines/opencode-doctor";
 import type { Orchestrator } from "../agents/orchestrator";
 import type { EngineRegistry } from "../agents/registry";
 import { getCurrentUser } from "../auth";
@@ -36,6 +38,27 @@ export function createEnginesRouter(registry: EngineRegistry, orchestrator: Orch
     const activeRuns = orchestrator.getActiveRunEngines();
     const engines = await registry.listEngines(activeRuns);
     return c.json({ data: engines });
+  });
+
+  router.get("/:name/doctor", async (c) => {
+    const name = c.req.param("name");
+    if (name !== "opencode")
+      return c.json({ error: "Diagnóstico não disponível para este harness." }, 400);
+    const accountId = getCurrentUser(db, c)?.accountId;
+    let goApiKey: string | undefined;
+    if (accountId) {
+      try {
+        goApiKey = readAccountCredential(db, accountId, "opencode_go") ?? undefined;
+      } catch {
+        goApiKey = undefined;
+      }
+    }
+    const report = await inspectOpenCode({
+      binary: resolveOpencodeBinary(),
+      goApiKey,
+      listModels: (options) => harnessModels("opencode", registry, options),
+    });
+    return c.json({ data: report });
   });
 
   router.get("/:name/models", async (c) => {

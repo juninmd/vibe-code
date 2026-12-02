@@ -11,6 +11,7 @@ import type {
   CustomProviderInput,
   CustomProviderView,
   DiffSummary,
+  EngineDoctorReport,
   EngineEffectiveness,
   EngineInfo,
   ExternalTerminal,
@@ -629,6 +630,8 @@ export const api = {
     models: (name: string) => request<string[]>(`/engines/${name}/models`),
     harnessModels: (name: string) =>
       request<HarnessModel[]>(`/engines/${encodeURIComponent(name)}/harness-models`),
+    doctor: (name: string) =>
+      request<EngineDoctorReport>(`/engines/${encodeURIComponent(name)}/doctor`),
   },
 
   agentTemplates: {

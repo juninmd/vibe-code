@@ -4,6 +4,7 @@ import { api } from "../../../api/client";
 import { Button } from "../../../ui/Button";
 import { CustomProvidersSettings } from "../CustomProvidersSettings";
 import { ActionFeedback, useServerSettings } from "./feedback";
+import { OpenCodeDoctor } from "./OpenCodeDoctor";
 
 const PROVIDER_LABELS = {
   anthropic: "Anthropic (Claude)",
@@ -138,6 +139,7 @@ export function ModelsSection() {
           </span>
         </form>
       </section>
+      <OpenCodeDoctor />
       <section className="rw-settings-card">
         <div className="rw-card-heading">
           <h2>LiteLLM (OpenAI-compatible)</h2>
