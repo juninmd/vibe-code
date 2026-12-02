@@ -585,7 +585,15 @@ export function Conversation({
               onAnswer={(approval, reply) => void workspace.approvals.answer(approval, reply)}
             />
             <TodoPanel todos={workspace.todos} />
-            <ContextMeter usage={workspace.usage} />
+            <ContextMeter
+              usage={workspace.usage}
+              onCompact={
+                selected.conversational && !working
+                  ? () => void workspace.send("/compact")
+                  : undefined
+              }
+              compacting={workspace.sending}
+            />
             <QuestionList
               questions={workspace.questions.of(selected.id)}
               answering={workspace.questions.answering}
