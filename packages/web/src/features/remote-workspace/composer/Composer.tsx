@@ -275,7 +275,11 @@ export function Composer({
   };
   // Phone: harness/model/permission live behind one chip instead of a tall settings block.
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const modelLabel = (selected ? workspace.nextModel : workspace.model) || "padrão";
+  const modelLabel = (selected ? workspace.nextModel : workspace.model) || "Modelo padrão";
+  // The engine name lives in the panel's select; the chip names it only when it is not the default.
+  const chipModel = modelLabel.split("/").pop() ?? modelLabel;
+  const chipLabel =
+    selectedEngine === "opencode" ? chipModel : `${engineName(selectedEngine)} · ${chipModel}`;
   // Grows with the draft up to 40% of the viewport; CSS keeps the same cap on resize.
   const fitComposer = () => {
     const el = field.current;
@@ -504,9 +508,7 @@ export function Composer({
                   title="Harness, modelo e permissão"
                   onClick={() => setSettingsOpen((open) => !open)}
                 >
-                  <span>
-                    {engineName(selectedEngine)} · {modelLabel.split("/").pop()}
-                  </span>
+                  <span>{chipLabel}</span>
                   <Icon name="chevron" size={10} />
                 </button>
                 <span className="rw-composer-hint" id="rw-composer-hint">
@@ -720,11 +722,15 @@ export function Composer({
                 />
                 {selectedEngine === "opencode" && (!selected || selected.conversational) && (
                   <AccessModeSelect
-                    supervised={selected ? !!selected.supervised : workspace.supervised}
+                    supervised={
+                      selected
+                        ? !!selected.supervised
+                        : (workspace.draftSupervised ?? workspace.supervised)
+                    }
                     onChange={(on) =>
                       selected
                         ? void workspace.setSessionSupervised(on)
-                        : workspace.setSupervised(on)
+                        : workspace.setDraftSupervised(on)
                     }
                   />
                 )}
