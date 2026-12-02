@@ -15,7 +15,7 @@ export function ProjectsSection({ workspace }: { workspace: Workspace }) {
   const action = useAction();
   const removal = useAction();
   const [projectName, setProjectName] = useState("");
-  const [projectRepoIds, setProjectRepoIds] = useState<string[]>([]);
+  const [projectRepoId, setProjectRepoId] = useState("");
   const queryClient = useQueryClient();
   const groups = useQuery({
     queryKey: ["workspace-projects"],
@@ -49,7 +49,8 @@ export function ProjectsSection({ workspace }: { workspace: Workspace }) {
           <h2>Projetos do workspace</h2>
           <p>
             Um projeto agrupa vários repositórios, e o mesmo repositório pode estar em mais de um
-            projeto. A sessão escolhe o projeto e as branches inicial e alvo do PR.
+            projeto. Hoje cada projeto aponta para um repositório; a API já aceita mais. A sessão
+            escolhe o projeto e as branches inicial e alvo do PR.
           </p>
         </div>
         <form
@@ -61,10 +62,10 @@ export function ProjectsSection({ workspace }: { workspace: Workspace }) {
               async () => {
                 await api.projects.create({
                   name: projectName.trim(),
-                  repoIds: projectRepoIds,
+                  repoIds: [projectRepoId],
                 });
                 setProjectName("");
-                setProjectRepoIds([]);
+                setProjectRepoId("");
                 await groups.refetch();
                 await queryClient.invalidateQueries({ queryKey: ["remote-projects"] });
               },
@@ -82,33 +83,30 @@ export function ProjectsSection({ workspace }: { workspace: Workspace }) {
               placeholder="Produto, Plataforma, Site"
             />
           </label>
-          <fieldset className="rw-project-repos">
-            <legend>Repositórios</legend>
-            {projects.data?.map((repo) => (
-              <label key={repo.id} className="rw-check">
-                <input
-                  type="checkbox"
-                  checked={projectRepoIds.includes(repo.id)}
-                  onChange={(event) =>
-                    setProjectRepoIds((current) =>
-                      event.target.checked
-                        ? [...current, repo.id]
-                        : current.filter((id) => id !== repo.id)
-                    )
-                  }
-                />
-                <span>{repo.name}</span>
-              </label>
-            ))}
+          <label>
+            Repositório
+            <select
+              required
+              aria-label="Repositório do projeto"
+              value={projectRepoId}
+              onChange={(event) => setProjectRepoId(event.target.value)}
+            >
+              <option value="">Escolha um repositório</option>
+              {projects.data?.map((repo) => (
+                <option key={repo.id} value={repo.id}>
+                  {repo.name}
+                </option>
+              ))}
+            </select>
             {projects.data?.length === 0 && (
               <small className="rw-field-hint">Conecte um repositório primeiro.</small>
             )}
-          </fieldset>
+          </label>
           <Button
             type="submit"
             variant="primary"
             loading={action.busy === "project"}
-            disabled={!projectName.trim() || !!action.busy}
+            disabled={!projectName.trim() || !projectRepoId || !!action.busy}
           >
             {action.busy ? "Criando." : "Criar projeto"}
           </Button>

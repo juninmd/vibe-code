@@ -67,6 +67,8 @@ describe("projects", () => {
     expect(create.status).toBe(201);
     const project = (await create.json()).data;
     expect(project.repoIds.sort()).toEqual([a.id, b.id].sort());
+    // The oldest link is the main repository, so a project can grow past one repo.
+    expect([a.id, b.id]).toContain(project.primaryRepoId);
 
     const second = await app.request("/api/projects", {
       method: "POST",
@@ -110,7 +112,9 @@ describe("projects", () => {
       body: JSON.stringify({ name: "Ops", repoIds: [r.id] }),
     });
     expect(created.status).toBe(201);
-    expect((await created.json()).data.repoIds).toEqual([r.id]);
+    const ops = (await created.json()).data;
+    expect(ops.repoIds).toEqual([r.id]);
+    expect(ops.primaryRepoId).toBe(r.id);
     db.close();
   });
 

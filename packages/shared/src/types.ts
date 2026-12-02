@@ -1588,8 +1588,10 @@ export interface Project {
   description?: string;
   createdAt: string;
   updatedAt: string;
-  /** Repositories linked to this project. */
+  /** Repositories linked to this project, oldest link first. */
   repoIds: string[];
+  /** Main repository: the oldest link (today every project has exactly one). */
+  primaryRepoId: string | null;
 }
 
 export type WorkspaceMemberRole = "owner" | "member" | "viewer";

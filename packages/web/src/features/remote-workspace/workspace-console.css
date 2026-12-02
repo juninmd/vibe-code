@@ -58,7 +58,7 @@
 .rw-inspector section { padding: 11px 12px; border: 1px solid var(--rw-border); border-radius: 10px; background: var(--rw-panel); }
 .rw-inspector h3 { margin: 0 0 10px; color: var(--rw-text); font-size: var(--rw-text-sm); font-weight: 600; }
 .rw-inspector h3 > span { font-size: var(--rw-text-sm); font-weight: 400; }
-.rw-inspector dl > div, .rw-inspector-files button, .rw-text-button, .rw-background-session { font-size: var(--rw-text-sm); }
+.rw-inspector dl > div, .rw-text-button, .rw-background-session { font-size: var(--rw-text-sm); }
 .rw-environment { margin-bottom: 10px; }
 .rw-environment strong { font-size: var(--rw-text-sm); }
 .rw-environment > div > span { font-size: var(--rw-text-sm); }
@@ -93,6 +93,7 @@
 .rw-session-state.is-waiting, .rw-session-state.is-blocked, .rw-session-state.is-permission { color: var(--rw-st-wait); }
 .rw-session-state.is-failed, .rw-session-state.is-unconfirmed { color: var(--rw-st-fail); }
 .rw-session-age { flex: none; font-size: 0.6875rem; color: var(--rw-faint); }
+.rw-session-repo { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 0.6875rem; line-height: 1.3; color: var(--rw-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rw-session-row:hover .rw-session-age, .rw-session-row:focus-within .rw-session-age { display: none; }
 .rw-session-row.is-checked { background: var(--rw-raised); box-shadow: inset 0 0 0 1px var(--rw-border-strong); }
 .rw-session-pin.is-on { opacity: 1; color: var(--rw-accent); }
@@ -137,11 +138,6 @@
 .rw-queue-card button:hover:not(:disabled) { background: var(--rw-hover); color: var(--rw-text); }
 .rw-queue-card button:disabled { opacity: 0.35; }
 .rw-composer { position: relative; }
-.rw-slash-menu { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 4px; z-index: 20; max-height: 240px; overflow: auto; padding: 4px; border: 1px solid var(--rw-border-strong); border-radius: 10px; background: var(--rw-raised); box-shadow: 0 10px 24px var(--rw-shadow); }
-.rw-slash-group { padding: 6px 8px 2px; font-size: 0.625rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--rw-muted); font-weight: 600; }
-.rw-slash-menu button { display: flex; width: 100%; gap: 10px; align-items: baseline; padding: 6px 8px; border-radius: 6px; text-align: left; font-size: 0.8125rem; }
-.rw-slash-menu button small { margin-left: auto; color: var(--rw-muted); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
-.rw-slash-menu button.is-hl, .rw-slash-menu button:hover { background: color-mix(in srgb, var(--rw-text) 13%, var(--rw-raised)); box-shadow: inset 0 0 0 1px var(--rw-border-strong); }
 
 /* Diff review: line comments, notes, viewed. */
 .rw-changes-view:focus-visible { outline: none; }

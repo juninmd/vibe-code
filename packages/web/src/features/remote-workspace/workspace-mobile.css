@@ -23,13 +23,8 @@
   /* The picker sits at the right of a sideways-scrolling row: anchor the popover to the right edge. */
   .rw-model-popover { left: auto; right: 0; width: min(340px, 88vw); max-height: 55dvh; }
   .rw-model-trigger { max-width: 56vw; }
-  .rw-settings-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 14px; }
-  .rw-settings-group { flex-shrink: 0; }
-  .rw-settings-group-tabs { flex-wrap: nowrap; }
   .rw-setup-list li { grid-template-columns: 24px 1fr; }
   .rw-setup-list li .rw-button { grid-column: 2; justify-self: start; }
-  .rw-settings-tabs::-webkit-scrollbar { display: none; }
-  .rw-settings-tabs button { flex-shrink: 0; white-space: nowrap; }
   .rw-terminal-mode-toggle { width: 100%; }
   .rw-terminal-mode-toggle button { flex: 1; justify-content: center; }
   .rw-live-stream-controls { width: 100%; margin-left: 0; justify-content: flex-end; }
@@ -37,7 +32,7 @@
   .rw-live-stream-tag { display: none; }
 }
 @media (pointer: coarse) {
-  .rw-root :is(.rw-management-nav button, .rw-settings-tabs button, .rw-inline-button, .rw-composer-model select, .rw-model-trigger, .rw-default-toggle, .rw-branch select, .rw-sidebar-search, .rw-text-button, .rw-kanban-foot button, .rw-terminal-mode-toggle button, .rw-live-follow-btn, .rw-live-copy-btn) { min-height: 44px; }
+  .rw-root :is(.rw-management-nav button, .rw-inline-button, .rw-composer-model select, .rw-model-trigger, .rw-default-toggle, .rw-branch select, .rw-sidebar-search, .rw-text-button, .rw-kanban-foot button, .rw-terminal-mode-toggle button, .rw-live-follow-btn, .rw-live-copy-btn) { min-height: 44px; }
   .rw-root :is(input[type="checkbox"], input[type="radio"]) { width: 22px; height: 22px; }
 }
 /* Composer on phones: the text box is the last thing above the safe area; harness, model and permission fold into one chip. */

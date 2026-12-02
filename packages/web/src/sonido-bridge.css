@@ -5,11 +5,6 @@
  * only place Sonido inside the app's existing rows and columns; color, typography and the
  * internals of each component stay Sonido's.
  */
-.rw-settings-tabs {
-  margin-bottom: 22px;
-  max-width: 100%;
-}
-
 .rw-empty-slot {
   width: min(100%, 560px);
   margin: 28px auto;

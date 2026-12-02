@@ -52,7 +52,8 @@ async function resolveWorkspace(
 function projectWithRepos(db: Db, projectId: string) {
   const project = db.projects.get(projectId);
   if (!project) return null;
-  return { ...project, repoIds: db.projects.listRepoIds(projectId) };
+  const repoIds = db.projects.listRepoIds(projectId);
+  return { ...project, repoIds, primaryRepoId: repoIds[0] ?? null };
 }
 
 export function createProjectsRouter(db: Db) {
@@ -65,7 +66,7 @@ export function createProjectsRouter(db: Db) {
     if (!workspaceId) return c.json({ error: "workspace_required" }, 400);
     const projects = db.projects
       .listByWorkspace(workspaceId)
-      .map((project) => ({ ...project, repoIds: db.projects.listRepoIds(project.id) }));
+      .map((project) => projectWithRepos(db, project.id));
     return c.json({ data: projects });
   });
 
