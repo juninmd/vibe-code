@@ -20,6 +20,7 @@ Arquivos que seguem um desenho específico citam a origem num comentário de uma
 | Login GitHub-primeiro + chave de API na mesma linguagem visual; início com projeto e atalhos; tokens no lugar de hex | T3 Code `DraftHeroHeadline`, Paseo `docs/design.md` | `features/auth/LoginScreen.tsx` |
 | OpenCode: ledger em disco anti-órfãos, probe v1/v2 (`/api/info`, `/global/health`), leitor SSE `O(n)`, retry `SQLITE_BUSY` e shutdown gracioso do pool | T3 Code `OpenCodeServerLedger`, `versionProbe`, `@opencode-ai/sdk` SSE patch | `packages/server/src/agents/engines/opencode-serve/{ledger,probe,sse,process}.ts`, `registry.ts`, `index.ts` |
 | OpenCode: protocolo 1.15.x (`running`, `step-start`/`step-finish`, `reasoning`), normalização XML `read`/`apply_patch`, erros legíveis (`<none>`/HTML) e atividade no watchdog | T3 Code `toolItems`, `providerErrorMessage`, `adapter` | `packages/server/src/agents/engines/{opencode-errors,opencode-tool-normalizer,opencode}.ts`, `orchestrator/event-handler.ts`, `agents/tool-items.ts` |
+| OpenCode serve: `message.part.delta`, `/compact`, slash commands nativos, abort recursivo de subagentes, cache de `#variant`, timeout silencioso e reconciliação de permissões/perguntas no reconnect | T3 Code `OpenCodeRuntime`, `adapter`, `OpenCode2Client` | `packages/server/src/agents/engines/opencode-serve/{catalog,abort,commands,events,resume,run}.ts` |
 
 ## Fora do escopo por ora
 

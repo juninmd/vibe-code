@@ -40,8 +40,12 @@ export interface StepUsage {
 export type MappedEvent =
   | { kind: "line"; line: Record<string, unknown> }
   | { kind: "log"; stream: "stderr" | "system"; content: string }
+  | { kind: "status"; content: string }
+  | { kind: "tool_start"; toolId: string; toolName: string; parameters?: Record<string, unknown> }
   | { kind: "permission"; request: PermissionAsk }
+  | { kind: "permission_settled"; requestId: string }
   | { kind: "question"; request: QuestionAsk }
+  | { kind: "question_settled"; requestId: string; rejected: boolean }
   | { kind: "error"; message: string }
   /** A model step finished: what it used, for the context meter. */
   | { kind: "usage"; usage: StepUsage }
@@ -90,15 +94,47 @@ function retryMessage(message: string): string {
   return hint ? `${hint} (${message})` : message;
 }
 
-function errorMessage(error: unknown): string {
+function extractHtmlTitle(body: unknown): string | undefined {
+  if (typeof body !== "string" || !body) return undefined;
+  const title = body
+    .match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]
+    ?.replace(/\s+/g, " ")
+    .trim();
+  return title || undefined;
+}
+
+// Inspired by T3 Code providerErrorMessage
+export function errorMessage(error: unknown): string {
   if (!error || typeof error !== "object") return String(error ?? "Unknown error");
   const value = error as {
     name?: string;
     message?: string;
-    data?: { message?: string; statusCode?: number };
+    statusCode?: number;
+    responseBody?: string;
+    data?: { message?: string; statusCode?: number; responseBody?: string };
   };
-  const message = value.data?.message ?? value.message ?? value.name ?? "Unknown error";
-  const hint = providerFailureHint(value.data?.statusCode, message);
+  const status = value.data?.statusCode ?? value.statusCode;
+  const body = value.data?.responseBody ?? value.responseBody;
+  const rawMessage = value.data?.message ?? value.message;
+  const trimmed = typeof rawMessage === "string" ? rawMessage.trim() : "";
+
+  let message: string;
+  if (trimmed && trimmed.toLowerCase() !== "<none>") {
+    message = trimmed;
+  } else {
+    const title = extractHtmlTitle(body);
+    if (title) {
+      message = typeof status === "number" ? `${title} (HTTP ${status})` : title;
+    } else if (typeof status === "number") {
+      message = `The model provider failed the request (HTTP ${status})`;
+    } else if (trimmed.toLowerCase() === "<none>") {
+      message = "The model provider failed the request and did not include an error message";
+    } else {
+      message = value.name ?? "Unknown error";
+    }
+  }
+
+  const hint = providerFailureHint(status, message);
   return hint ? `${hint}: ${message}` : message;
 }
 
@@ -145,10 +181,16 @@ export class ServeEventMapper {
   private retries = new Set<string>();
   /** Tool parts seen running and not finished yet, so a turn that ends early can close them. */
   private running = new Map<string, Record<string, unknown>>();
+  /** Tool parts that already emitted a live `tool_start`, so repeat running updates don't spam. */
+  private startedTools = new Set<string>();
   /** OpenCode keeps working and compacts after an overflow; it only fails if it idles uncompacted. */
   private overflow: string | undefined;
   /** Text and reasoning grow by deltas; the snapshot is rebuilt here, never trusted from a delta alone. */
   private streams = new Map<string, string>();
+  /** Part metadata remembered from `message.part.updated` so `message.part.delta` knows partType. */
+  private partMeta = new Map<string, { type: "text" | "reasoning" }>();
+  /** Last emitted todo summary, so duplicate `todo.updated` frames stay quiet. */
+  private lastTodoSummary: string | undefined;
   /** The model the assistant answered with; the context limit is looked up by it. */
   private model: StepUsage["model"];
 
@@ -157,6 +199,11 @@ export class ServeEventMapper {
 
   constructor(private readonly sessionID: string) {
     this.family = new Set([sessionID]);
+  }
+
+  /** True when `sessionId` is this turn's root session or a descendant subagent session it spawned. */
+  isOwnSession(sessionId: string): boolean {
+    return this.family.has(sessionId);
   }
 
   map(event: ServeEvent): MappedEvent[] {
@@ -182,11 +229,27 @@ export class ServeEventMapper {
               typeof props.delta === "string" ? props.delta : undefined
             )
           : [];
+      case "message.part.delta":
+        return own ? this.partDelta(props) : [];
+      case "todo.updated":
+        return own ? this.todos(props.todos) : [];
       case "permission.asked":
         // Subagent sessions ask too; the run must answer them or it stalls.
         return ours ? [{ kind: "permission", request: props as unknown as PermissionAsk }] : [];
+      case "permission.replied": {
+        const requestId = String(props.requestID ?? props.id ?? "");
+        return ours && requestId ? [{ kind: "permission_settled", requestId }] : [];
+      }
       case "question.asked":
         return ours ? [{ kind: "question", request: this.question(props) }] : [];
+      case "question.replied": {
+        const requestId = String(props.requestID ?? props.id ?? "");
+        return ours && requestId ? [{ kind: "question_settled", requestId, rejected: false }] : [];
+      }
+      case "question.rejected": {
+        const requestId = String(props.requestID ?? props.id ?? "");
+        return ours && requestId ? [{ kind: "question_settled", requestId, rejected: true }] : [];
+      }
       case "session.status":
         return own ? this.status(props.status as Record<string, unknown> | undefined) : [];
       case "session.idle":
@@ -209,6 +272,7 @@ export class ServeEventMapper {
   interruptedTools(): MappedEvent[] {
     const open = [...this.running.values()];
     this.running.clear();
+    this.startedTools.clear();
     return open.map((part) => {
       const state = (part.state ?? {}) as Record<string, unknown>;
       return {
@@ -244,6 +308,46 @@ export class ServeEventMapper {
     return [{ kind: "error", message: errorMessage(error) }];
   }
 
+  private partDelta(props: Record<string, unknown>): MappedEvent[] {
+    if (props.field !== "text") return [];
+    const delta = typeof props.delta === "string" ? props.delta : "";
+    if (!delta) return [];
+    const partId = String(props.partID ?? props.partId ?? "");
+    if (!partId) return [];
+    const meta = this.partMeta.get(partId);
+    if (!meta) return [];
+    const next = ((this.streams.get(partId) ?? "") + delta).slice(0, STREAM_TEXT_LIMIT);
+    this.streams.set(partId, next);
+    return [
+      {
+        kind: "stream",
+        partId,
+        partType: meta.type,
+        text: next,
+        done: false,
+      },
+    ];
+  }
+
+  private todos(raw: unknown): MappedEvent[] {
+    if (!Array.isArray(raw) || raw.length === 0) return [];
+    const items = raw.filter(
+      (item): item is { content?: unknown; status?: unknown } =>
+        Boolean(item) && typeof item === "object"
+    );
+    if (items.length === 0) return [];
+    const completed = items.filter((item) => item.status === "completed").length;
+    const active = items.find((item) => item.status === "in_progress");
+    const activeText =
+      typeof active?.content === "string" ? active.content.trim().slice(0, 120) : "";
+    const summary = activeText
+      ? `Tasks ${completed}/${items.length}: ${activeText}`
+      : `Tasks ${completed}/${items.length}`;
+    if (summary === this.lastTodoSummary) return [];
+    this.lastTodoSummary = summary;
+    return [{ kind: "status", content: summary }];
+  }
+
   private stream(part: Record<string, unknown>, delta: string | undefined): MappedEvent[] {
     if (part.synthetic) return [];
     const id = String(part.id ?? "");
@@ -251,7 +355,13 @@ export class ServeEventMapper {
     const time = part.time as { end?: number } | undefined;
     // The prompt echo has no timing; it is the user's text, not the agent's.
     if (!time) return [];
+    const partType = part.type === "reasoning" ? "reasoning" : "text";
     const done = !!time.end;
+    if (done) {
+      this.partMeta.delete(id);
+    } else {
+      this.partMeta.set(id, { type: partType });
+    }
     const full = typeof part.text === "string" ? part.text : undefined;
     const known = this.streams.get(id) ?? "";
     // The part carries the full text when it has it; otherwise grow the snapshot by the delta.
@@ -263,7 +373,7 @@ export class ServeEventMapper {
       {
         kind: "stream",
         partId: id,
-        partType: part.type === "reasoning" ? "reasoning" : "text",
+        partType,
         text: text.slice(0, STREAM_TEXT_LIMIT),
         done,
       },
@@ -323,10 +433,31 @@ export class ServeEventMapper {
     if (!lineType) return [];
     const id = String(part.id ?? "");
     if (!this.finished(part)) {
-      if (part.type === "tool" && !this.emitted.has(id)) this.running.set(id, part);
+      if (part.type === "tool" && !this.emitted.has(id)) {
+        this.running.set(id, part);
+        const state = (part.state ?? {}) as Record<string, unknown>;
+        if (state.status === "running" && id && !this.startedTools.has(id)) {
+          this.startedTools.add(id);
+          const toolName = String(part.tool ?? "unknown");
+          const toolId = String(part.callID ?? part.callId ?? id);
+          const parameters =
+            state.input && typeof state.input === "object"
+              ? (state.input as Record<string, unknown>)
+              : undefined;
+          return [
+            {
+              kind: "tool_start",
+              toolId,
+              toolName,
+              ...(parameters ? { parameters } : {}),
+            },
+          ];
+        }
+      }
       return [];
     }
     this.running.delete(id);
+    this.startedTools.delete(id);
     if (this.emitted.has(id)) return [];
     this.emitted.add(id);
     const line: MappedEvent = { kind: "line", line: { type: lineType, part } };
