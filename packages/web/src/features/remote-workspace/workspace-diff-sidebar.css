@@ -1,0 +1,503 @@
+/* Diff review upgrades, sidebar undo/jump hints, and command palette footer.
+   Tokens only (--rw-*), 13px floor (--rw-text-sm), explicit property transitions. */
+
+.rw-sidebar.is-collapsed:not(.is-open) {
+  display: none;
+}
+
+/* ─── Diff Toolbar & Breakdown ────────────────────────────────────────────────────────────── */
+
+.rw-diff-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 0 8px;
+  font-size: var(--rw-text-sm);
+}
+
+.rw-diff-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--rw-border);
+  border-radius: 6px;
+  background: var(--rw-sunken);
+}
+
+.rw-diff-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--rw-secondary);
+  font-size: var(--rw-text-sm);
+  white-space: nowrap;
+  transition: background-color 160ms var(--rw-ease), color 160ms var(--rw-ease), border-color 160ms var(--rw-ease);
+}
+
+.rw-diff-toggle:hover {
+  background: var(--rw-hover);
+  color: var(--rw-text);
+}
+
+.rw-diff-toggle[aria-pressed="true"] {
+  background: var(--rw-accent-soft);
+  border-color: var(--rw-accent-line);
+  color: var(--rw-accent);
+  font-weight: 550;
+}
+
+.rw-diff-toolbar-group .rw-diff-toggle {
+  border-color: transparent;
+}
+
+.rw-diff-toolbar-group .rw-diff-toggle[aria-pressed="true"] {
+  background: var(--rw-raised);
+  border-color: var(--rw-border-strong);
+  color: var(--rw-text);
+}
+
+.rw-diff-toggle-count {
+  color: var(--rw-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rw-diff-breakdown-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.rw-diff-breakdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid var(--rw-border);
+  border-radius: 6px;
+  background: var(--rw-panel);
+  color: var(--rw-secondary);
+  font: var(--rw-text-sm) var(--rw-mono);
+  font-variant-numeric: tabular-nums;
+  transition: background-color 160ms var(--rw-ease), border-color 160ms var(--rw-ease);
+}
+
+.rw-diff-breakdown-trigger:hover,
+.rw-diff-breakdown-trigger[aria-expanded="true"] {
+  background: var(--rw-raised);
+  border-color: var(--rw-border-strong);
+  color: var(--rw-text);
+}
+
+.rw-diff-stat-add {
+  color: var(--rw-green);
+  font-variant-numeric: tabular-nums;
+}
+
+.rw-diff-stat-del {
+  color: var(--rw-red);
+  font-variant-numeric: tabular-nums;
+}
+
+.rw-diff-breakdown-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  min-width: 220px;
+  padding: 10px 12px;
+  border: 1px solid var(--rw-border-strong);
+  border-radius: 8px;
+  background: var(--rw-dialog-bg);
+  box-shadow: 0 10px 26px var(--rw-shadow);
+  font-size: var(--rw-text-sm);
+}
+
+.rw-diff-breakdown-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 4px 14px;
+  align-items: baseline;
+  font-family: var(--rw-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.rw-diff-breakdown-label {
+  font-family: var(--rw-font);
+  color: var(--rw-secondary);
+}
+
+.rw-diff-breakdown-sep {
+  grid-column: 1 / -1;
+  height: 1px;
+  margin: 4px 0;
+  background: var(--rw-border);
+}
+
+.rw-diff-breakdown-total {
+  font-family: var(--rw-font);
+  font-weight: 600;
+  color: var(--rw-text);
+}
+
+/* ─── Diff File Tree & List ───────────────────────────────────────────────────────────────── */
+
+.rw-diff-nav-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px 6px;
+  border-bottom: 1px solid var(--rw-border);
+  margin-bottom: 6px;
+  font-size: var(--rw-text-sm);
+  color: var(--rw-muted);
+}
+
+.rw-diff-nav-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rw-diff-tree-dir {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  color: var(--rw-secondary);
+  font-size: var(--rw-text-sm);
+  text-align: left;
+  transition: background-color 140ms var(--rw-ease), color 140ms var(--rw-ease);
+}
+
+.rw-diff-tree-dir:hover {
+  background: var(--rw-hover);
+  color: var(--rw-text);
+}
+
+.rw-diff-tree-caret {
+  width: 0;
+  height: 0;
+  flex-shrink: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  transition: transform 150ms var(--rw-ease);
+}
+
+.rw-diff-tree-dir[aria-expanded="false"] .rw-diff-tree-caret {
+  transform: rotate(-90deg);
+}
+
+.rw-diff-tree-dir-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rw-diff-tree-children {
+  padding-left: 12px;
+}
+
+.rw-diff-file-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 6px;
+  border-radius: 4px;
+  color: var(--rw-secondary);
+  font-size: var(--rw-text-sm);
+  text-align: left;
+}
+
+.rw-diff-file-btn.selected {
+  background: var(--rw-hover);
+  color: var(--rw-text);
+  font-weight: 550;
+}
+
+.rw-diff-file-btn.is-viewed .rw-diff-file-name {
+  color: var(--rw-faint);
+}
+
+.rw-diff-file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rw-diff-file-status {
+  flex-shrink: 0;
+  font: var(--rw-text-sm) var(--rw-mono);
+  font-weight: 600;
+}
+
+.rw-diff-file-status.is-added {
+  color: var(--rw-green);
+}
+
+.rw-diff-file-status.is-deleted {
+  color: var(--rw-red);
+}
+
+.rw-diff-file-status.is-renamed {
+  color: var(--rw-violet);
+}
+
+.rw-diff-file-status.is-modified {
+  color: var(--rw-warn);
+}
+
+.rw-diff-file-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font: var(--rw-text-sm) var(--rw-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── Diff Header, Search & Copy Path ─────────────────────────────────────────────────────── */
+
+.rw-diff-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.rw-diff-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--rw-border);
+  background: var(--rw-panel);
+  font-size: var(--rw-text-sm);
+}
+
+.rw-diff-find input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--rw-border);
+  border-radius: 5px;
+  padding: 4px 8px;
+  background: var(--rw-field);
+  color: var(--rw-text);
+  font: var(--rw-text-sm) var(--rw-font);
+}
+
+.rw-diff-find-count {
+  color: var(--rw-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rw-diff-match-mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--rw-accent) 28%, transparent);
+  color: inherit;
+}
+
+.rw-diff-match-mark.is-active {
+  background: var(--rw-accent);
+  color: var(--rw-on-accent);
+}
+
+.rw-dl-line.is-match-active {
+  box-shadow: inset 2px 0 var(--rw-accent);
+}
+
+/* ─── Diff Word Wrap & Side-by-Side Split View ────────────────────────────────────────────── */
+
+.rw-dl.is-wrap .rw-dl-line {
+  min-width: 0;
+}
+
+.rw-dl.is-wrap .rw-dl-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rw-dl-split-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border-bottom: 1px solid color-mix(in srgb, var(--rw-border) 45%, transparent);
+}
+
+.rw-dl-split-cell {
+  display: grid;
+  grid-template-columns: 22px 40px minmax(0, 1fr);
+  min-width: 0;
+  color: var(--rw-code-text);
+  overflow-x: auto;
+}
+
+.rw-dl-split-cell + .rw-dl-split-cell {
+  border-left: 1px solid var(--rw-border);
+}
+
+.rw-dl-split-cell.is-empty {
+  background: color-mix(in srgb, var(--rw-sunken) 65%, transparent);
+}
+
+.rw-dl-split-cell.is-add {
+  background: color-mix(in srgb, var(--rw-diff-add) 12%, transparent);
+  color: var(--rw-diff-add);
+}
+
+.rw-dl-split-cell.is-del {
+  background: color-mix(in srgb, var(--rw-diff-del) 12%, transparent);
+  color: var(--rw-diff-del);
+}
+
+.rw-dl-split-cell:hover .rw-dl-add {
+  opacity: 1;
+}
+
+.rw-dl-split-notes {
+  grid-column: 1 / -1;
+}
+
+/* ─── Sidebar Undo Archive Bar, Inline Confirm & Jump Hints ───────────────────────────────── */
+
+.rw-undo-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--rw-border);
+  background: var(--rw-raised);
+  color: var(--rw-secondary);
+  font-size: var(--rw-text-sm);
+}
+
+.rw-undo-bar-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rw-undo-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--rw-accent-line);
+  border-radius: 5px;
+  background: var(--rw-accent-soft);
+  color: var(--rw-accent);
+  font-size: var(--rw-text-sm);
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.rw-undo-bar-btn:hover {
+  background: var(--rw-hover);
+  color: var(--rw-text);
+}
+
+.rw-bulk-bar .is-danger.is-armed {
+  background: color-mix(in srgb, var(--rw-st-fail) 16%, var(--rw-raised));
+  border-color: var(--rw-st-fail);
+  color: var(--rw-st-fail);
+  font-weight: 600;
+}
+
+.rw-jump-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--rw-border-strong);
+  border-radius: 4px;
+  background: var(--rw-raised);
+  color: var(--rw-text);
+  font: var(--rw-text-sm) var(--rw-mono);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── Command Palette Keyboard Legend Footer ──────────────────────────────────────────────── */
+
+.rw-palette-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--rw-border);
+  background: var(--rw-panel);
+  color: var(--rw-muted);
+  font-size: var(--rw-text-sm);
+}
+
+.rw-palette-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ─── Responsive (Phone 390px & Coarse Pointers) ──────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+  .rw-diff-toolbar {
+    gap: 6px;
+  }
+
+  .rw-diff-breakdown-popover {
+    left: 0;
+    right: auto;
+  }
+
+  .rw-dl-split-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rw-dl-split-cell + .rw-dl-split-cell {
+    border-left: none;
+    border-top: 1px solid var(--rw-border);
+  }
+
+  .rw-palette-legend {
+    gap: 6px 10px;
+    padding: 8px 10px;
+  }
+}
+
+@media (pointer: coarse) {
+  .rw-diff-toggle,
+  .rw-diff-breakdown-trigger,
+  .rw-diff-tree-dir,
+  .rw-diff-file-btn,
+  .rw-undo-bar-btn {
+    min-height: 44px;
+  }
+}

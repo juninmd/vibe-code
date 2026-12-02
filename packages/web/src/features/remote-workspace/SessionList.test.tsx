@@ -193,3 +193,64 @@ describe("SessionList creation progress", () => {
     expect(onRetry).toHaveBeenCalledWith("n");
   });
 });
+
+describe("SessionList undo archive, jump hints and inline confirm", () => {
+  it("renders the inline undo archive notice and triggers undo and dismiss", () => {
+    localStorage.clear();
+    const onUndo = vi.fn();
+    const onDismiss = vi.fn();
+    render(
+      <SessionList
+        sessions={sessions}
+        projectName={() => "vibe-code"}
+        selectedId="a"
+        unseen={new Set()}
+        archivingId={null}
+        emptyLabel="Nenhuma sessão ainda"
+        onOpen={vi.fn()}
+        onArchive={vi.fn()}
+        undoArchive={{ id: "z", title: "Sessão arquivada", onUndo, onDismiss }}
+      />
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Arquivada: Sessão arquivada");
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Dispensar aviso de arquivo" }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows 1-9 jump hint badges while holding Alt and hides them on release", () => {
+    localStorage.clear();
+    setup();
+    expect(document.querySelectorAll("[data-jump-hint]")).toHaveLength(0);
+    fireEvent.keyDown(window, { key: "Alt", altKey: true });
+    const hints = [...document.querySelectorAll("[data-jump-hint]")].map((el) => el.textContent);
+    expect(hints).toEqual(["1", "2"]);
+    fireEvent.keyUp(window, { key: "Alt", altKey: false });
+    expect(document.querySelectorAll("[data-jump-hint]")).toHaveLength(0);
+  });
+
+  it("disarms the bulk delete button on Escape without clearing selection", () => {
+    localStorage.clear();
+    const onDeleteMany = vi.fn();
+    render(
+      <SessionList
+        sessions={sessions}
+        projectName={() => "vibe-code"}
+        selectedId="a"
+        unseen={new Set()}
+        archivingId={null}
+        emptyLabel="Nenhuma sessão ainda"
+        onOpen={vi.fn()}
+        onArchive={vi.fn()}
+        onDeleteMany={onDeleteMany}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Corrigir login/ }), { ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Apagar" }));
+    expect(screen.getByRole("button", { name: "Apagar 1? Confirmar" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByRole("button", { name: "Apagar" })).toBeInTheDocument();
+    expect(onDeleteMany).not.toHaveBeenCalled();
+  });
+});

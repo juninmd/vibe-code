@@ -1,10 +1,22 @@
-import { useMemo, useState } from "react";
+// Inspired by T3 Code SidebarThreadUndoNotice / Sidebar.shiftGuard
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type AgentSignals, agentState, byAttention, STATE_GROUPS } from "./agentStatus";
+import { Icon } from "./Icon";
 import type { Session } from "./model";
 import { SessionListBulkBar, SessionListToolbar } from "./SessionListToolbar";
 import { SessionRow } from "./SessionRow";
 import { groupSessionsByDay } from "./sessionDays";
 import { matchesFilters, type SessionFilter, useSessionListPrefs } from "./sessionListPrefs";
+import { createSidebarShiftGuard } from "./sidebarShiftGuard";
+import { useModifierState } from "./useModifierState";
+import "./workspace-diff-sidebar.css";
+
+export interface UndoArchiveNotice {
+  id: string;
+  title: string;
+  onUndo: () => void;
+  onDismiss: () => void;
+}
 
 interface SessionListProps {
   sessions: Session[];
@@ -21,6 +33,8 @@ interface SessionListProps {
   onArchiveMany?: (ids: string[]) => void;
   onDeleteMany?: (ids: string[]) => void;
   onRetry?: (id: string) => void;
+  /** Inline non-shifting Undo notice shown in the list footer right after archiving. */
+  undoArchive?: UndoArchiveNotice | null;
 }
 
 interface Section {
@@ -34,13 +48,18 @@ interface Section {
  * Pinning is per browser; rename, archive and delete go through the callbacks.
  */
 export function SessionList(props: SessionListProps) {
-  const { sessions, signals, selectedId, unseen } = props;
+  const { sessions, signals, selectedId, unseen, undoArchive } = props;
   const prefs = useSessionListPrefs();
   const [filters, setFilters] = useState<ReadonlySet<SessionFilter>>(new Set());
   const [selectMode, setSelectMode] = useState(false);
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [lastClicked, setLastClicked] = useState<string | null>(null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const listRef = useRef<HTMLDivElement>(null);
+  const shiftGuardRef = useRef<ReturnType<typeof createSidebarShiftGuard> | null>(null);
+  const modifiers = useModifierState(true);
+  const showJumpHints =
+    modifiers.altKey && !modifiers.ctrlKey && !modifiers.metaKey && !modifiers.shiftKey;
   const now = Date.now();
 
   const sections = useMemo<Section[]>(() => {
@@ -71,6 +90,32 @@ export function SessionList(props: SessionListProps) {
   const visibleIds = sections
     .filter((s) => !folded.has(s.id))
     .flatMap((s) => s.items.map((i) => i.session.id));
+  const jumpIndexById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (let index = 0; index < Math.min(visibleIds.length, 9); index += 1) {
+      map.set(visibleIds[index], index + 1);
+    }
+    return map;
+  }, [visibleIds]);
+
+  const orderKey = visibleIds.join(",");
+
+  useEffect(() => {
+    const node = listRef.current;
+    if (!node) return;
+    const guard = createSidebarShiftGuard(node);
+    shiftGuardRef.current = guard;
+    return () => {
+      guard.dispose();
+      shiftGuardRef.current = null;
+    };
+  }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure row positions whenever visual order changes.
+  useLayoutEffect(() => {
+    shiftGuardRef.current?.update();
+  }, [orderKey]);
+
   const clear = () => {
     setChecked(new Set());
     setSelectMode(false);
@@ -99,6 +144,7 @@ export function SessionList(props: SessionListProps) {
 
   return (
     <div
+      ref={listRef}
       className="rw-session-list"
       role="presentation"
       onKeyDown={(event) => {
@@ -150,6 +196,8 @@ export function SessionList(props: SessionListProps) {
                   pinned={prefs.pinned.has(session.id)}
                   checked={checked.has(session.id)}
                   archiving={props.archivingId === session.id}
+                  jumpIndex={jumpIndexById.get(session.id)}
+                  showJumpHint={showJumpHints}
                   onActivate={(event) => activate(session.id, event)}
                   onTogglePin={() => prefs.setPins([session.id], !prefs.pinned.has(session.id))}
                   onArchive={() => props.onArchive(session.id)}
@@ -186,6 +234,25 @@ export function SessionList(props: SessionListProps) {
           }
           onCancel={clear}
         />
+      )}
+      {undoArchive && checked.size === 0 && (
+        <div className="rw-undo-bar" role="status" aria-live="polite">
+          <span className="rw-undo-bar-text" title={undoArchive.title}>
+            Arquivada: {undoArchive.title}
+          </span>
+          <button type="button" className="rw-undo-bar-btn" onClick={undoArchive.onUndo}>
+            <Icon name="undo" size={12} />
+            Desfazer
+          </button>
+          <button
+            type="button"
+            className="rw-icon-button"
+            aria-label="Dispensar aviso de arquivo"
+            onClick={undoArchive.onDismiss}
+          >
+            <Icon name="close" size={12} />
+          </button>
+        </div>
       )}
     </div>
   );

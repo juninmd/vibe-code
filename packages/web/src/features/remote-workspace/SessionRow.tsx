@@ -21,6 +21,9 @@ export interface SessionRowProps {
   /** Launch failure shown under the title, with Retry. */
   launchError?: string;
   onRetry?: () => void;
+  /** 1-based jump shortcut index (1–9) shown when the jump modifier is held. */
+  jumpIndex?: number;
+  showJumpHint?: boolean;
 }
 
 const SHOWS_STATE_LINE = (state: AgentState) =>
@@ -28,7 +31,7 @@ const SHOWS_STATE_LINE = (state: AgentState) =>
 
 /** One session: glyph, title (bold when unseen, double-click to rename), age and hover actions. */
 export function SessionRow(props: SessionRowProps) {
-  const { session, state, current, unseen, pinned, checked } = props;
+  const { session, state, current, unseen, pinned, checked, jumpIndex, showJumpHint } = props;
   const [renaming, setRenaming] = useState(false);
   const cancelled = useRef(false);
   const commit = (value: string) => {
@@ -40,8 +43,12 @@ export function SessionRow(props: SessionRowProps) {
   const canRename = !!props.onRename;
   const creating = state === "creating";
   const descriptionId = useId();
+  const displayJumpHint = Boolean(
+    showJumpHint && jumpIndex !== undefined && jumpIndex >= 1 && jumpIndex <= 9
+  );
   return (
     <div
+      data-session-row={session.id}
       className={`rw-session-row ${current ? "selected" : ""} ${checked ? "is-checked" : ""} ${unseen ? "is-unseen" : ""}`}
     >
       {renaming ? (
@@ -97,9 +104,15 @@ export function SessionRow(props: SessionRowProps) {
               <Icon name="branch" size={12} />
             </span>
           )}
-          <span className="rw-session-age" aria-hidden="true">
-            {relativeTime(session.updatedAt)}
-          </span>
+          {displayJumpHint ? (
+            <kbd className="rw-jump-hint" data-jump-hint={jumpIndex}>
+              {jumpIndex}
+            </kbd>
+          ) : (
+            <span className="rw-session-age" aria-hidden="true">
+              {relativeTime(session.updatedAt)}
+            </span>
+          )}
         </button>
       )}
       {(props.launchError || creating) && (
