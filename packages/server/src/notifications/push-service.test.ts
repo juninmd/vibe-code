@@ -89,6 +89,23 @@ describe("createPushService", () => {
     expect(service.publicKey()).toBe(KEYS.publicKey);
   });
 
+  it("does not crash when the VAPID keys cannot be persisted", () => {
+    const db = createDb(":memory:");
+    const original = db.settings;
+    Object.defineProperty(db, "settings", {
+      configurable: true,
+      value: {
+        get: (key: string) => original.get(key),
+        getAll: () => original.getAll(),
+        set: () => {
+          throw new Error('"push_vapid_public" needs a signed-in account');
+        },
+      },
+    });
+    const service = createPushService({ db, env: {}, sender: fakeSender().sender });
+    expect(service.publicKey().length).toBeGreaterThan(80);
+  });
+
   it("deduplicates repeated attention events for the same session", async () => {
     const db = createDb(":memory:");
     const repo = db.repos.create({ url: "https://github.com/test/dedupe.git" });
