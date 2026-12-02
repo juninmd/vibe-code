@@ -27,3 +27,7 @@ old_*.txt
 temp_*.txt
 .vibe-code/
 test-output.txt
+
+# Desktop (Tauri) build output
+desktop/target/
+desktop/gen/

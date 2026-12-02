@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vibe Code</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #09090b;
+        color: #e7e7ea;
+        font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      main { max-width: 560px; padding: 32px; }
+      h1 { font-size: 20px; margin: 0 0 8px; }
+      p { color: #a1a1aa; margin: 0 0 12px; }
+      code { background: #18181b; border: 1px solid #27272a; border-radius: 4px; padding: 1px 5px; }
+      pre { background: #18181b; border: 1px solid #27272a; border-radius: 8px; padding: 12px; overflow: auto; }
+      ol { padding-left: 20px; }
+      li { margin-bottom: 6px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Servidor não configurado</h1>
+      <p>
+        O app desktop abre o workspace remoto de um servidor Vibe Code. Nenhum endereço foi
+        encontrado para abrir.
+      </p>
+      <ol>
+        <li>
+          Defina <code>VIBE_DESKTOP_URL</code> antes de abrir (ex.:
+          <code>https://vibe.exemplo.com</code>), ou
+        </li>
+        <li>
+          Crie o arquivo de configuração deste app com o endereço do servidor:
+          <pre>{ "server_url": "https://vibe.exemplo.com" }</pre>
+          <p>
+            Windows: <code>%APPDATA%\org.vibecode.desktop\desktop.json</code><br />
+            macOS: <code>~/Library/Application Support/org.vibecode.desktop/desktop.json</code><br />
+            Linux: <code>~/.config/org.vibecode.desktop/desktop.json</code>
+          </p>
+        </li>
+      </ol>
+      <p>Depois de configurar, abra o app de novo.</p>
+    </main>
+  </body>
+</html>
