@@ -18,7 +18,9 @@ import { chromium, type Page } from "playwright";
 const BASE = process.env.VIBE_SHOTS_BASE ?? "http://localhost:5199";
 const SERVER = process.env.VIBE_SHOTS_SERVER ?? "http://localhost:3123";
 const OUT = process.env.VIBE_SHOTS_OUT ?? join("docs", "screenshots", "pr", "current");
-const ONLY = process.env.VIBE_SHOTS_ONLY?.split(",").map((item) => item.trim()).filter(Boolean);
+const ONLY = process.env.VIBE_SHOTS_ONLY?.split(",")
+  .map((item) => item.trim())
+  .filter(Boolean);
 
 await mkdir(OUT, { recursive: true });
 
@@ -44,19 +46,33 @@ async function settle(page: Page): Promise<void> {
   await page.waitForTimeout(600);
 }
 
-async function clickIfPresent(page: Page, role: "button" | "link", name: string): Promise<boolean> {
-  const target = page.getByRole(role, { name, exact: true }).first();
+async function clickIfPresent(
+  page: Page,
+  role: "button" | "link",
+  name: string | RegExp
+): Promise<boolean> {
+  const target = page.getByRole(role, { name }).first();
   if ((await target.count()) === 0) return false;
   await target.click({ timeout: 5_000 }).catch(() => {});
   await page.waitForTimeout(500);
   return true;
 }
 
+/** Scrolls a heading into view so the card it titles is inside the shot. */
+async function focusHeading(page: Page, name: RegExp): Promise<void> {
+  const heading = page.getByRole("heading", { name }).first();
+  if ((await heading.count()) === 0) return;
+  await heading.scrollIntoViewIfNeeded().catch(() => {});
+  await page.waitForTimeout(300);
+}
+
 const repos = await get<{ data: { id: string; name: string; status: string }[] }>("/api/repos");
 const readyRepo = repos?.data.find((repo) => repo.status === "ready");
 if (!readyRepo) console.log("[shots] no ready repository; empty states will be captured");
 
-const browser = await chromium.launch();
+const browser = process.env.VIBE_SHOTS_CDP
+  ? await chromium.connectOverCDP(process.env.VIBE_SHOTS_CDP)
+  : await chromium.launch();
 
 try {
   for (const [label, viewport] of [
@@ -88,7 +104,15 @@ try {
     if (await clickIfPresent(page, "button", "Configurações")) {
       await shot(page, `${label}-02-configuracoes`);
       for (const section of ["Modelos", "Agentes", "Interface"]) {
-        if (await clickIfPresent(page, "button", section)) {
+        if (await clickIfPresent(page, "button", new RegExp(section))) {
+          if (section === "Modelos") {
+            await focusHeading(page, /Integra..o com o OpenCode/);
+            await page
+              .locator(".rw-doctor-list, [role=alert]")
+              .first()
+              .waitFor({ timeout: 30_000 })
+              .catch(() => {});
+          }
           await shot(page, `${label}-03-config-${section.toLowerCase()}`);
         }
       }

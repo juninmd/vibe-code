@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased (OpenCode doctor)
+
+- **Diagnóstico do OpenCode em Settings → Modelos:** um cartão novo mostra o que o
+  servidor vai usar no próximo turno e por que ele falharia: binário e geração
+  (1.x/2.x), transporte (`serve` ou `cli`), fontes de credencial (chave Go,
+  `auth login`, LiteLLM, provedores customizados) e o catálogo real (total,
+  modelos da assinatura Go e do gateway). `GET /api/engines/opencode/doctor`
+  devolve o relatório em JSON, sem nunca incluir chaves. O catálogo autenticado
+  conta como credencial: o OpenCode 2 guarda o login no próprio banco, não em
+  `auth.json`.
+
 ## Unreleased (repo hygiene, Windows build)
 
 - The web app compiles on case-insensitive filesystems (Windows/macOS): the

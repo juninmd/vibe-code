@@ -1351,6 +1351,24 @@ export interface HarnessModel {
   efforts: string[];
 }
 
+export type EngineDoctorStatus = "ok" | "warn" | "error";
+
+export interface EngineDoctorCheck {
+  id: "binary" | "transport" | "auth" | "gateway" | "catalog";
+  status: EngineDoctorStatus;
+  title: string;
+  detail: string;
+  hint?: string;
+}
+
+export interface EngineDoctorReport {
+  engine: string;
+  checkedAt: string;
+  version: string | null;
+  generation: "v1" | "v2" | null;
+  checks: EngineDoctorCheck[];
+}
+
 export interface InstallRegistryAssetRequest {
   repoPath: string;
   ref?: string;
