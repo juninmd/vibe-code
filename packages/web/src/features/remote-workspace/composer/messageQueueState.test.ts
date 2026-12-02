@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { enqueue, move, parseQueue, removeAt, toFront } from "./messageQueue";
+import { enqueue, move, parseQueue, removeAt, toFront } from "./messageQueueState";
 
 const q = enqueue(enqueue(enqueue([], "a", "1"), "b", "2"), "c", "3");
 describe("messageQueue", () => {

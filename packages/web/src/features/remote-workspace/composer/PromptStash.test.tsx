@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PromptStashControls, PromptStashDrawer } from "./PromptStash";
-import type { StashedPrompt } from "./promptStash";
+import type { StashedPrompt } from "./promptStashStore";
 
 const entries: StashedPrompt[] = [
   { id: "s1", text: "Refatorar o parser de eventos", createdAt: "2026-06-01T10:00:00Z" },

@@ -12,7 +12,7 @@ import {
   formatTokens,
   type StepTokenBreakdown,
   usageBreakdownSegments,
-} from "./contextMeter";
+} from "./contextMeterMath";
 import "./composer/composer-polish.css";
 
 export interface ContextMeterProps {
