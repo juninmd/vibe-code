@@ -29,6 +29,12 @@ function setup(unseen: string[] = []) {
 
 describe("SessionList", () => {
   beforeEach(() => localStorage.clear());
+  it("names the repository on every session row", () => {
+    setup();
+    const rows = document.querySelectorAll("[data-session-repo]");
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row).toHaveTextContent("vibe-code");
+  });
   it("keeps the by-day grouping available and flags the one with a pull request", () => {
     localStorage.setItem("rw.sessionGrouping", "day");
     setup();

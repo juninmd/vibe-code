@@ -54,10 +54,6 @@
   font-weight: 550;
 }
 
-.rw-diff-toolbar-group .rw-diff-toggle {
-  border-color: transparent;
-}
-
 .rw-diff-toolbar-group .rw-diff-toggle[aria-pressed="true"] {
   background: var(--rw-raised);
   border-color: var(--rw-border-strong);

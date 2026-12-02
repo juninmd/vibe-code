@@ -85,6 +85,12 @@ export function SessionRow(props: SessionRowProps) {
           <StateGlyph state={state} decorative />
           <span className="rw-session-text">
             <span className="rw-session-title">{session.title}</span>
+            {props.projectName && (
+              <span className="rw-session-repo" data-session-repo>
+                <Icon name="folder" size={11} />
+                {props.projectName}
+              </span>
+            )}
             {creating && (
               <span className="rw-session-state is-creating">Preparando a worktree…</span>
             )}
