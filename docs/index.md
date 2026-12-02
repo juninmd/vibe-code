@@ -14,6 +14,8 @@ This directory is the repository system of record for durable operating guidance
 | `lanes.md` | Board lanes driven by GitHub/GitLab issue labels (mapping, conflict policy, safety) |
 | `ux-review.md` | Flow and UX review: what was fixed, prioritised backlog, issues-first direction |
 | `upstream.md` | Upstream projects we follow, what was adopted, and open candidates |
+| `notifications.md` | Push notifications (VAPID, per-device subscriptions, iOS caveat) |
+| `desktop.md` | Desktop app (Tauri 2): run, point at a server, bundle |
 
 ## Usage
 

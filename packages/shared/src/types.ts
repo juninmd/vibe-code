@@ -1351,6 +1351,19 @@ export interface HarnessModel {
   efforts: string[];
 }
 
+export interface PushConfig {
+  enabled: boolean;
+  /** VAPID public key (base64url); the client subscribes with it. */
+  publicKey: string;
+  subscriptions: number;
+}
+
+export interface PushSendResult {
+  sent: number;
+  expired: number;
+  failed: number;
+}
+
 export type EngineDoctorStatus = "ok" | "warn" | "error";
 
 export interface EngineDoctorCheck {

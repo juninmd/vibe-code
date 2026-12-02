@@ -10,7 +10,8 @@ export type SettingsSectionId =
   | "marketplace"
   | "agents"
   | "projects"
-  | "interface";
+  | "interface"
+  | "notifications";
 
 /** One entry per thing the person wants to do, in the order they usually do it. */
 export const SETTINGS_SECTIONS: {
@@ -32,6 +33,12 @@ export const SETTINGS_SECTIONS: {
   { id: "agents", label: "Agentes", hint: "Harness e modelo padrão", icon: "terminal" },
   { id: "projects", label: "Projetos", hint: "Repositórios das sessões", icon: "folder" },
   { id: "interface", label: "Interface", hint: "Layout", icon: "settings" },
+  {
+    id: "notifications",
+    label: "Notificações",
+    hint: "Avisos de perguntas e turnos",
+    icon: "activity",
+  },
 ];
 
 /** Older deep links (`github`, `providers`, `harness`, `runner`, `general`) keep working. */

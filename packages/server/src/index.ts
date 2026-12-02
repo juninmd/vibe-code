@@ -34,6 +34,7 @@ import { createLanesRouter } from "./api/lanes";
 import { createPrStatusRouter } from "./api/pr-status";
 import { createProjectsRouter } from "./api/projects";
 import { createPromptsRouter } from "./api/prompts";
+import { createPushRouter } from "./api/push";
 import { createReposRouter } from "./api/repos";
 import { createReviewsRouter } from "./api/reviews";
 import { createRunnerSettingsRouter } from "./api/runner-settings";
@@ -63,6 +64,7 @@ import { ProviderRegistry } from "./git/providers/registry";
 import { createConnectFlows } from "./integrations/connect-flows";
 import { createIntegrationsRouter } from "./integrations/router";
 import { LaneSyncService } from "./lanes/lane-sync";
+import { createPushService } from "./notifications/push-service";
 import { createTelegramNotifier } from "./notifications/telegram";
 import { isGitHubOAuthConfigured } from "./oauth/github";
 import { enforceTaskAccess } from "./security/access-control";
@@ -474,6 +476,11 @@ api.route("/automation", createAutomationRouter());
 api.route("/labels", createLabelsRouter(db));
 api.route("/prompts", createPromptsRouter(db));
 api.route("/sessions", createSessionsRouter(sessionService, terminalController));
+
+// Web Push: subscriptions live in the DB, VAPID keys are generated on first boot.
+const pushService = createPushService({ db, baseUrl: process.env.VIBE_CODE_PUBLIC_URL });
+hub.observe((message) => pushService.handleMessage(message));
+api.route("/push", createPushRouter(db, pushService));
 
 api.get("/changelog", async (c) => {
   // Try cwd-relative first (works in Docker/production), fallback to dev path

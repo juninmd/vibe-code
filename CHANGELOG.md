@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased (desktop app)
+
+- **App desktop (Tauri 2)** em `desktop/`: janela nativa que carrega o mesmo
+  workspace do PWA, sem segundo backend. Endereço por `VIBE_DESKTOP_URL`,
+  `desktop.json` no diretório de configuração do app, ou o padrão embutido; sem
+  endereço válido abre uma página de ajuda em vez de tela em branco. Bundle de
+  poucos MB (WebView do sistema), permissões só `core:default`. Scripts
+  `desktop:dev`, `desktop:build` e `desktop:icons` na raiz. Ver
+  `docs/desktop.md`.
+- **Ícone do app** gerado dos PNGs do PWA (`scripts/generate-desktop-icon.ts`).
+
+## Unreleased (push notifications, install and update UX)
+
+- **Notificações push:** o PWA avisa quando o agente faz uma pergunta, pede
+  aprovação, termina ou falha o turno — com o app fechado. O servidor gera o par
+  VAPID no primeiro boot, guarda uma assinatura por dispositivo e conta
+  (`push_subscriptions`), cifra o payload com aes128gcm (RFC 8291) e assina com
+  VAPID (RFC 8292). Assinatura expirada (404/410) é removida; eventos repetidos
+  da mesma sessão são colapsados por 15 s. UI em **Configurações → Notificações**
+  com ativar, testar e desativar por dispositivo. Ver `docs/notifications.md`.
+- **Atualização do app na tela:** quando um build novo é instalado, uma barra
+  oferece **Atualizar** em vez de esperar a próxima visita.
+- **Instalação:** o convite de instalação do PWA aparece uma vez e pode ser
+  dispensado; o manifest ganhou capturas (desktop e celular) e
+  `launch_handler: navigate-existing` para reusar a aba aberta.
+- O service worker trata `push` e `notificationclick` (foca a aba existente e
+  abre `/?session=<id>`) e aceita `SKIP_WAITING` da página.
+
 ## Unreleased (OpenCode doctor)
 
 - **Diagnóstico do OpenCode em Settings → Modelos:** um cartão novo mostra o que o

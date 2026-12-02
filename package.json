@@ -16,6 +16,9 @@
     "lint": "node_modules/.bin/biome check packages/",
     "lint:fix": "node_modules/.bin/biome check --write packages/",
     "format": "bunx biome format --write packages/",
+    "desktop:dev": "cargo run --manifest-path desktop/Cargo.toml",
+    "desktop:build": "cargo build --release --manifest-path desktop/Cargo.toml",
+    "desktop:icons": "bun scripts/generate-desktop-icon.ts",
     "prepare": "husky"
   },
   "lint-staged": {
