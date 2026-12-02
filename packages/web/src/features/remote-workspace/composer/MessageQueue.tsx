@@ -1,7 +1,7 @@
 // Inspired by T3 Code QueuedRunsControl
 import { useState } from "react";
 import { Icon } from "../Icon";
-import { move, type QueuedMessage, removeAt, toFront } from "./messageQueue";
+import { move, type QueuedMessage, removeAt, toFront } from "./messageQueueState";
 
 const VISIBLE_LIMIT = 3;
 

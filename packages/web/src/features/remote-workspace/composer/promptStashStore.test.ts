@@ -8,7 +8,7 @@ import {
   STASH_STORAGE_KEY,
   saveStash,
   stashSnippet,
-} from "./promptStash";
+} from "./promptStashStore";
 
 describe("promptStash", () => {
   beforeEach(() => {

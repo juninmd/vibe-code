@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContextMeter } from "./ContextMeter";
-import type { ContextUsage } from "./contextMeter";
+import type { ContextUsage } from "./contextMeterMath";
 
 const usage = (over: Partial<ContextUsage> = {}): ContextUsage => ({
   type: "agent_usage",

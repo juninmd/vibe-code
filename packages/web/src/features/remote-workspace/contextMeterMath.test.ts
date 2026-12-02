@@ -7,7 +7,7 @@ import {
   formatStepCostUsd,
   formatTokens,
   usageBreakdownSegments,
-} from "./contextMeter";
+} from "./contextMeterMath";
 
 describe("formatTokens", () => {
   it("shortens counts in the app's language", () => {

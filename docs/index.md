@@ -13,6 +13,7 @@ This directory is the repository system of record for durable operating guidance
 | `remote-control.md` | Vibe Code: code mode, auto session naming, and the PWA |
 | `lanes.md` | Board lanes driven by GitHub/GitLab issue labels (mapping, conflict policy, safety) |
 | `ux-review.md` | Flow and UX review: what was fixed, prioritised backlog, issues-first direction |
+| `upstream.md` | Upstream projects we follow, what was adopted, and open candidates |
 
 ## Usage
 

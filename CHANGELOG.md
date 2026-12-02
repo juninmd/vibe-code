@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased (repo hygiene, Windows build)
+
+- The web app compiles on case-insensitive filesystems (Windows/macOS): the
+  composer and context-meter helpers no longer collide with their components
+  (`messageQueueState.ts`, `promptStashStore.ts`, `contextMeterMath.ts`).
+  `bun run typecheck` was red on Windows before this change.
+- Removed dead root files: the stale code analysis, milestone summary, roadmap,
+  references/inspirations notes (local paths), the pnpm lockfile/workspace file
+  next to `bun.lock`, and three shell scripts that duplicated package scripts and
+  wrote output files into the repo. The still-relevant upstream references and
+  open candidates live in `docs/upstream.md`.
+
 ## Unreleased (name, icons, OpenCode hardening)
 
 - One app name, **Vibe Code**, in the UI, page title, PWA manifest, service worker, Capacitor/Android labels, login, block page and docs. Android package ids are unchanged.

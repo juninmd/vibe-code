@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { absoluteTime, relativeTime } from "../chatView";
 import { Icon } from "../Icon";
-import { type StashedPrompt, stashSnippet } from "./promptStash";
+import { type StashedPrompt, stashSnippet } from "./promptStashStore";
 
 export interface PromptStashControlsProps {
   count: number;

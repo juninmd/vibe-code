@@ -25,9 +25,9 @@ import {
 } from "./composerTrigger";
 import { MessageQueue } from "./MessageQueue";
 import { MAX_MESSAGE_CHARS } from "./messageLimit";
-import { enqueue, useMessageQueue } from "./messageQueue";
+import { enqueue, useMessageQueue } from "./messageQueueState";
 import { PromptStashControls, PromptStashDrawer } from "./PromptStash";
-import { type StashedPrompt, usePromptStash } from "./promptStash";
+import { type StashedPrompt, usePromptStash } from "./promptStashStore";
 import "./composer-polish.css";
 
 const HARNESS_CATALOG = new Set(["opencode", "claude-code"]);

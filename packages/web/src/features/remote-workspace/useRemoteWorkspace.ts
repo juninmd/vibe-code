@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { useWebSocket } from "../../hooks/useWebSocket";
 import { withSupervised } from "./approvals";
-import type { ContextUsage } from "./contextMeter";
+import type { ContextUsage } from "./contextMeterMath";
 import { applyLiveText, type LivePart, withLiveParts } from "./liveText";
 import { messagesFromLogs, projectFromRepo, sessionFromTask } from "./model";
 import { latestTodos } from "./todos";
