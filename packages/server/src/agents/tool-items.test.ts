@@ -22,15 +22,30 @@ describe("toolKind", () => {
 describe("toolStatus / clipOutput", () => {
   it("tells an interrupted call from a failed one", () => {
     expect(toolStatus({ status: "error", output: "Tool interrupted" })).toBe("interrupted");
+    expect(toolStatus({ status: "error", output: "Tool execution aborted" })).toBe("interrupted");
+    expect(toolStatus({ status: "error", output: "Task cancelled", toolName: "task" })).toBe(
+      "interrupted"
+    );
+    expect(toolStatus({ status: "error", output: "Task cancelled", toolName: "bash" })).toBe(
+      "failed"
+    );
+    expect(
+      toolStatus({ status: "error", output: "stopped", metadata: { interrupted: true } })
+    ).toBe("interrupted");
     expect(toolStatus({ status: "error", output: "boom" })).toBe("failed");
     expect(toolStatus({ output: "ok" })).toBe("completed");
   });
 
-  it("bounds stored output and says so", () => {
+  it("bounds stored output safely without splitting UTF-16 surrogate pairs", () => {
     expect(clipOutput("short")).toEqual({ text: "short", truncated: false });
     const long = clipOutput("x".repeat(TOOL_OUTPUT_LIMIT + 5));
     expect(long.text).toHaveLength(TOOL_OUTPUT_LIMIT);
     expect(long.truncated).toBe(true);
+
+    const withBoundaryEmoji = `${"a".repeat(TOOL_OUTPUT_LIMIT - 1)}😀tail`;
+    const safe = clipOutput(withBoundaryEmoji);
+    expect(safe.truncated).toBe(true);
+    expect(safe.text).toHaveLength(TOOL_OUTPUT_LIMIT - 1);
   });
 });
 

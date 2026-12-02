@@ -1,4 +1,4 @@
-// Command registry and shortcut matching (ideas from T3 Code keybindings and Paseo Command Center).
+// Command registry and shortcut matching (Inspired by T3 Code CommandPalette.logic / shortcuts/dispatcher).
 export type CommandSection = "Ações" | "Navegação" | "Sessões";
 const SECTIONS: CommandSection[] = ["Ações", "Navegação", "Sessões"];
 export interface Command {
@@ -8,6 +8,8 @@ export interface Command {
   /** Extra words that should find the command, e.g. the project name. */
   keywords?: string;
   shortcut?: string;
+  /** Demotes an item below primary matches in search results (e.g., the active session). */
+  secondary?: boolean;
   run: () => void;
 }
 
@@ -20,6 +22,10 @@ export const SHORTCUTS = {
   changes: "alt+3",
   context: "mod+.",
   help: "shift+?",
+  prevSession: "alt+arrowup",
+  nextSession: "alt+arrowdown",
+  focusSearch: "mod+shift+f",
+  toggleSidebar: "mod+b",
 } as const;
 
 const isApple = () =>
@@ -45,13 +51,23 @@ export function matchShortcut(
   return event.key.toLowerCase() === key;
 }
 
+const KEY_SYMBOLS: Record<string, string> = {
+  arrowup: "↑",
+  arrowdown: "↓",
+  arrowleft: "←",
+  arrowright: "→",
+};
+
 export function formatShortcut(shortcut: string, apple = isApple()): string {
   const names: Record<string, string> = apple
     ? { mod: "⌘", shift: "⇧", alt: "⌥" }
     : { mod: "Ctrl", shift: "Shift", alt: "Alt" };
   return shortcut
     .split("+")
-    .map((part) => names[part] ?? part.toUpperCase())
+    .map((part) => {
+      const lower = part.toLowerCase();
+      return names[lower] ?? KEY_SYMBOLS[lower] ?? part.toUpperCase();
+    })
     .join(apple ? "" : "+");
 }
 
@@ -61,6 +77,23 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
 }
 
+/** True when a modal dialog or alertdialog is currently open in the document. */
+export function isModalOpen(
+  doc: Document | null = typeof document !== "undefined" ? document : null
+): boolean {
+  if (!doc) return false;
+  return (
+    doc.querySelector('dialog[open], [role="alertdialog"], [role="dialog"][aria-modal="true"]') !==
+    null
+  );
+}
+
+/** True when focus sits inside a terminal widget that owns keyboard shortcuts. */
+export function isTerminalTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return target.closest(".xterm, [data-terminal-owner], .rw-live-terminal") !== null;
+}
+
 function normalize(text: string): string {
   return text
     .normalize("NFD")
@@ -68,20 +101,29 @@ function normalize(text: string): string {
     .toLowerCase();
 }
 
-/** Every query word must appear; titles that start with the query rank first. */
+/**
+ * Every query word must appear; titles that start with the query rank first.
+ * Prefixing with `>` restricts results to the "Ações" section.
+ * Commands marked `secondary` rank below primary matches of the same match class.
+ */
 export function filterCommands(commands: Command[], query: string): Command[] {
-  const words = normalize(query).split(/\s+/).filter(Boolean);
+  const trimmedStart = query.trimStart();
+  const actionsOnly = trimmedStart.startsWith(">");
+  const rawQuery = actionsOnly ? trimmedStart.slice(1) : query;
+  const pool = actionsOnly ? commands.filter((command) => command.section === "Ações") : commands;
+  const words = normalize(rawQuery).split(/\s+/).filter(Boolean);
   if (!words.length)
-    return commands
+    return pool
       .map((command, index) => ({ command, index }))
       .sort(
         (a, b) =>
           SECTIONS.indexOf(a.command.section) - SECTIONS.indexOf(b.command.section) ||
+          Number(Boolean(a.command.secondary)) - Number(Boolean(b.command.secondary)) ||
           a.index - b.index
       )
       .map((hit) => hit.command);
   const q = words.join(" ");
-  return commands
+  return pool
     .map((command, index) => {
       const title = normalize(command.title);
       const haystack = `${title} ${normalize(command.keywords ?? "")} ${normalize(command.section)}`;
@@ -90,6 +132,11 @@ export function filterCommands(commands: Command[], query: string): Command[] {
       return { command, rank, index };
     })
     .filter((hit): hit is { command: Command; rank: number; index: number } => hit !== null)
-    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .sort(
+      (a, b) =>
+        Number(Boolean(a.command.secondary)) - Number(Boolean(b.command.secondary)) ||
+        a.rank - b.rank ||
+        a.index - b.index
+    )
     .map((hit) => hit.command);
 }

@@ -45,13 +45,20 @@ export async function handleAgentEvent(
     });
   };
 
-  // Only count real agent output as activity — system/heartbeat logs must not reset the inactivity watchdog
-  const isRealAgentOutput =
-    (event.type === "log" && event.stream !== "system") ||
-    event.type === "error" ||
-    event.type === "status" ||
-    event.type === "cost";
-  if (isRealAgentOutput && event.content) {
+  // Only count real agent output as activity — system/heartbeat logs must not reset the inactivity watchdog.
+  // Streaming deltas (`live_text`), step telemetry (`usage`/`cost`), and tool lifecycle events all represent
+  // live progress even when no log `content` string is present.
+  const isRealAgentActivity =
+    (((event.type === "log" && event.stream !== "system") ||
+      event.type === "error" ||
+      event.type === "status") &&
+      Boolean(event.content)) ||
+    (event.type === "cost" && Boolean(event.costStats)) ||
+    (event.type === "usage" && Boolean(event.usage)) ||
+    (event.type === "live_text" && Boolean(event.live)) ||
+    (event.type === "tool_use" && Boolean(event.toolUse)) ||
+    (event.type === "tool_result" && Boolean(event.toolResult));
+  if (isRealAgentActivity) {
     onActivity?.();
   }
 
@@ -118,7 +125,6 @@ export async function handleAgentEvent(
       hub.broadcastAll({ type: "run_updated", run: sanitizeRunForExternal(db, run) });
     }
   } else if (event.type === "tool_use" && event.toolUse) {
-    onActivity?.();
     // A call with no id cannot be matched to its result: skip it rather than store an orphan.
     if (event.toolUse.toolId)
       saveToolItem(() =>

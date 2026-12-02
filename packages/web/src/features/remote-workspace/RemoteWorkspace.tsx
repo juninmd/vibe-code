@@ -8,7 +8,14 @@ import { AddProjectPanel } from "./AddProjectDialog";
 import { CommandPalette, ShortcutList } from "./CommandPalette";
 import { ChangesView } from "./changes/ChangesView";
 import { PullRequestActions } from "./changes/PullRequestActions";
-import { type Command, isTypingTarget, matchShortcut, SHORTCUTS } from "./commands";
+import {
+  type Command,
+  isModalOpen,
+  isTerminalTarget,
+  isTypingTarget,
+  matchShortcut,
+  SHORTCUTS,
+} from "./commands";
 import { Composer } from "./composer/Composer";
 import { draftStore, promptHistory, recordPrompt } from "./composerHistory";
 import { HarnessTerminal } from "./HarnessTerminal";
@@ -17,7 +24,7 @@ import { type ManagementPage, ManagementViews } from "./ManagementViews";
 import { MCP_LABELS, takeConnectResult, useMcpConnections } from "./McpConnections";
 import { STATUS } from "./model";
 import { NavGroup } from "./NavGroup";
-import { SessionList } from "./SessionList";
+import { SessionList, type UndoArchiveNotice } from "./SessionList";
 import { isSurface, SURFACES, type SurfacePage, SurfaceViews } from "./surfaces/SurfaceViews";
 import { useAttention } from "./useAttention";
 import { useRemoteWorkspace } from "./useRemoteWorkspace";
@@ -203,6 +210,32 @@ export default function RemoteWorkspace({
   const { themeName, setTheme } = useTheme();
   const light = themeName === "light";
   const toggleTheme = () => setTheme(light ? "dark" : "light");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [lastArchived, setLastArchived] = useState<{ id: string; title: string } | null>(null);
+  const sidebarSearchRef = useRef<HTMLInputElement>(null);
+  const archiveWithUndo = (id: string) => {
+    const target = workspace.sessions.find((session) => session.id === id);
+    void workspace.archiveSession(id);
+    if (target) setLastArchived({ id: target.id, title: target.title });
+  };
+  const undoArchive: UndoArchiveNotice | null = lastArchived
+    ? {
+        id: lastArchived.id,
+        title: lastArchived.title,
+        onUndo: () => {
+          const { id } = lastArchived;
+          setLastArchived(null);
+          void workspace.restoreSession(id);
+        },
+        onDismiss: () => setLastArchived(null),
+      }
+    : null;
+  const stepSession = (delta: 1 | -1) => {
+    if (!filtered.length) return;
+    const idx = selected ? filtered.findIndex((session) => session.id === selected.id) : -1;
+    const next = filtered[(idx + delta + filtered.length) % filtered.length];
+    if (next) openSession(next.id);
+  };
   const commands: Command[] = [
     {
       id: "new",
@@ -242,6 +275,154 @@ export default function RemoteWorkspace({
             setDialog(null);
           },
         }))
+      : []),
+    {
+      id: "prev-session",
+      section: "Navegação",
+      title: "Sessão anterior",
+      shortcut: SHORTCUTS.prevSession,
+      run: () => {
+        stepSession(-1);
+        setDialog(null);
+      },
+    },
+    {
+      id: "next-session",
+      section: "Navegação",
+      title: "Próxima sessão",
+      shortcut: SHORTCUTS.nextSession,
+      run: () => {
+        stepSession(1);
+        setDialog(null);
+      },
+    },
+    {
+      id: "focus-search",
+      section: "Navegação",
+      title: "Buscar sessões na barra lateral",
+      keywords: "filtrar pesquisa sidebar",
+      shortcut: SHORTCUTS.focusSearch,
+      run: () => {
+        setSidebarOpen(true);
+        setMobileNav(true);
+        setDialog(null);
+        requestAnimationFrame(() => {
+          sidebarSearchRef.current?.focus();
+          sidebarSearchRef.current?.select();
+        });
+      },
+    },
+    {
+      id: "toggle-sidebar",
+      section: "Navegação",
+      title: sidebarOpen ? "Ocultar barra lateral" : "Mostrar barra lateral",
+      keywords: "sidebar menu navegação painel",
+      shortcut: SHORTCUTS.toggleSidebar,
+      run: () => {
+        setSidebarOpen((open) => !open);
+        setDialog(null);
+      },
+    },
+    ...(selected
+      ? [
+          {
+            id: "turn-prev",
+            section: "Navegação" as const,
+            title: "Turno anterior",
+            keywords: "conversa prompt mensagem minimap",
+            run: () => {
+              setDialog(null);
+              window.dispatchEvent(new CustomEvent("rw:turn-prev"));
+            },
+          },
+          {
+            id: "turn-next",
+            section: "Navegação" as const,
+            title: "Próximo turno",
+            keywords: "conversa prompt mensagem minimap",
+            run: () => {
+              setDialog(null);
+              window.dispatchEvent(new CustomEvent("rw:turn-next"));
+            },
+          },
+        ]
+      : []),
+    {
+      id: "stash-draft",
+      section: "Ações",
+      title: "Guardar rascunho no stash",
+      keywords: "stash rascunho salvar draft composer",
+      shortcut: "alt+s",
+      run: () => {
+        setDialog(null);
+        window.dispatchEvent(new CustomEvent("rw:composer-stash"));
+      },
+    },
+    {
+      id: "toggle-stash",
+      section: "Ações",
+      title: "Abrir stash de prompts",
+      keywords: "stash rascunhos restaurar composer",
+      run: () => {
+        setDialog(null);
+        window.dispatchEvent(new CustomEvent("rw:composer-stash-toggle"));
+      },
+    },
+    ...(selected?.conversational && selected.status !== "working"
+      ? [
+          {
+            id: "compact-context",
+            section: "Ações" as const,
+            title: "Compactar contexto (/compact)",
+            keywords: "opencode resumir contexto tokens summarize",
+            run: () => {
+              setDialog(null);
+              void workspace.send("/compact");
+            },
+          },
+        ]
+      : []),
+    ...(selected?.conversational
+      ? [
+          {
+            id: "publish-pr",
+            section: "Ações" as const,
+            title: selected.prUrl ? "Atualizar PR" : "Criar PR",
+            keywords: "pull request git push publicar",
+            run: () => {
+              setDialog(null);
+              void workspace.createPullRequest();
+            },
+          },
+          ...(selected.prUrl
+            ? [
+                {
+                  id: "open-pr",
+                  section: "Navegação" as const,
+                  title: "Abrir PR no navegador",
+                  keywords: "pull request github",
+                  run: () => {
+                    setDialog(null);
+                    window.open(selected.prUrl ?? "", "_blank", "noopener,noreferrer");
+                  },
+                },
+              ]
+            : []),
+        ]
+      : []),
+    ...(lastArchived
+      ? [
+          {
+            id: "restore-last-archived",
+            section: "Ações" as const,
+            title: `Restaurar sessão arquivada (${lastArchived.title})`,
+            keywords: "desfazer undo restaurar arquivo",
+            run: () => {
+              undoArchive?.onUndo();
+              setDialog(null);
+            },
+          },
+        ]
       : []),
     {
       id: "theme",
@@ -324,7 +505,7 @@ export default function RemoteWorkspace({
             title: "Arquivar sessão atual",
             keywords: "arquivar ocultar fechar",
             run: () => {
-              void workspace.archiveSession(selected.id);
+              archiveWithUndo(selected.id);
               setDialog(null);
             },
           },
@@ -338,6 +519,7 @@ export default function RemoteWorkspace({
       section: "Sessões" as const,
       title: session.title,
       keywords: `${workspace.projects.find((p) => p.id === session.projectId)?.name ?? ""} ${STATUS[session.status]}`,
+      secondary: session.id === selected?.id,
       run: () => openSession(session.id),
     })),
   ];
@@ -358,6 +540,7 @@ export default function RemoteWorkspace({
         setMobileContext(false);
         return;
       }
+      if (isModalOpen() || isTerminalTarget(event.target)) return;
       const typing = isTypingTarget(event.target);
       const hit = keymap.current.find(
         (command) =>
@@ -385,7 +568,7 @@ export default function RemoteWorkspace({
         />
       )}
       <aside
-        className={`rw-sidebar ${mobileNav ? "is-open" : ""}`}
+        className={`rw-sidebar ${mobileNav ? "is-open" : ""} ${!sidebarOpen ? "is-collapsed" : ""}`}
         aria-label="Navegação do espaço de trabalho"
       >
         <div className="rw-brand">
@@ -454,6 +637,7 @@ export default function RemoteWorkspace({
         <label className="rw-search rw-sidebar-search">
           <Icon name="search" size={14} />
           <input
+            ref={sidebarSearchRef}
             aria-label="Buscar sessões"
             placeholder="Buscar sessões…"
             value={search}
@@ -506,7 +690,8 @@ export default function RemoteWorkspace({
               archivingId={workspace.archivingId}
               emptyLabel={search ? "Nenhuma correspondência" : "Nenhuma sessão ainda"}
               onOpen={openSession}
-              onArchive={(id) => void workspace.archiveSession(id)}
+              onArchive={archiveWithUndo}
+              undoArchive={undoArchive}
               signals={{
                 approvals: workspace.approvals.awaiting,
                 questions: workspace.questions.awaiting,
@@ -1081,10 +1266,15 @@ export default function RemoteWorkspace({
             items={[
               ["Paleta de comandos", SHORTCUTS.palette],
               ["Nova sessão", SHORTCUTS.newSession],
+              ["Sessão anterior", SHORTCUTS.prevSession],
+              ["Próxima sessão", SHORTCUTS.nextSession],
+              ["Buscar sessões", SHORTCUTS.focusSearch],
+              ["Alternar barra lateral", SHORTCUTS.toggleSidebar],
               ["Conversa", SHORTCUTS.conversation],
               ["Terminal", SHORTCUTS.terminal],
               ["Alterações", SHORTCUTS.changes],
               ["Painel de contexto", SHORTCUTS.context],
+              ["Guardar rascunho no stash", "alt+s"],
               ["Esta lista", SHORTCUTS.help],
             ]}
           />

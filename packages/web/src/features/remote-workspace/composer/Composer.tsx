@@ -1,21 +1,34 @@
+// Inspired by T3 Code ChatComposer, ComposerControlsBar, ComposerStashMenu, and QueuedRunsControl
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../../api/client";
 import { Button } from "../../../ui/Button";
 import { Kbd } from "../../../ui/Kbd";
 import { Spinner } from "../../../ui/Spinner";
 import { AccessModeSelect } from "../ApprovalCard";
+import { ContextMeter } from "../ContextMeter";
 import { fitComposerHeight } from "../chatView";
 import { caretAtEdge, stepHistory } from "../composerHistory";
 import { Icon } from "../Icon";
 import { ErrorNotice } from "../ManagementViews";
 import { ModelPicker } from "../ModelPicker";
+import { useSessionDiff } from "../useSessionDiff";
 import { ArtifactsStrip, ConnectionNotice, DiffSummaryStrip } from "../WorkspaceViews";
 import type { Workspace } from "../workspaceTypes";
+import { ComposerTriggerMenu } from "./ComposerTriggerMenu";
+import {
+  applyTriggerReplacement,
+  detectComposerTrigger,
+  filterTriggerOptions,
+  type TriggerOption,
+  useComposerTriggerState,
+} from "./composerTrigger";
 import { MessageQueue } from "./MessageQueue";
 import { MAX_MESSAGE_CHARS } from "./messageLimit";
 import { enqueue, useMessageQueue } from "./messageQueue";
-import { filterSlash, type SlashItem, slashQuery } from "./slashMenu";
+import { PromptStashControls, PromptStashDrawer } from "./PromptStash";
+import { type StashedPrompt, usePromptStash } from "./promptStash";
+import "./composer-polish.css";
 
 const HARNESS_CATALOG = new Set(["opencode", "claude-code"]);
 
@@ -63,7 +76,8 @@ export function Composer({
     !!projectDefault &&
     projectDefault === composedModel &&
     (project?.defaultEngine ?? workspace.engine) === workspace.engine;
-  const efforts = models.data?.find((model) => model.id === workspace.model)?.efforts ?? [];
+  const activeModelId = selected ? workspace.nextModel || selected.model : workspace.model;
+  const efforts = models.data?.find((model) => model.id === activeModelId)?.efforts ?? [];
   const engineOptions = (workspace.engines.data ?? []).filter(
     (engine) =>
       engine.available &&
@@ -75,44 +89,171 @@ export function Composer({
   const [recall, setRecall] = useState<{ text: string; draft: string } | null>(null);
   const position = recall?.draft === draft ? history.indexOf(recall.text) : -1;
   const composedText = history[position] ?? draft;
-  const slash = slashQuery(composedText);
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  // Caret-aware `/` (skills) and `@` (diff files + prompt templates) trigger state.
+  const triggerState = useComposerTriggerState();
+  const activeTrigger = triggerState.trigger;
+  const [triggerIndex, setTriggerIndex] = useState(0);
+
   const skills = useQuery({
     queryKey: ["composer-skills", project?.id],
     queryFn: () => api.repos.skills(project?.id ?? ""),
-    enabled: slash !== null && !!project,
+    enabled: activeTrigger?.kind === "slash" && !!project,
     staleTime: 120_000,
     retry: false,
   });
-  const slashItems: SlashItem[] = (skills.data?.skills ?? []).map((skill) => ({
-    name: skill.name,
-    description: skill.description ?? "",
-  }));
-  const slashMatches = slash === null ? [] : filterSlash(slashItems, slash);
-  const [slashIndex, setSlashIndex] = useState(0);
-  const pickSlash = (item: SlashItem) => {
+  const diff = useSessionDiff(workspace);
+  const promptTemplates = useQuery({
+    queryKey: ["composer-prompt-templates"],
+    queryFn: () => api.prompts.list(),
+    enabled: activeTrigger?.kind === "mention",
+    staleTime: 120_000,
+    retry: false,
+  });
+
+  const triggerOptions = useMemo<TriggerOption[]>(() => {
+    if (!activeTrigger) return [];
+    if (activeTrigger.kind === "slash") {
+      return (skills.data?.skills ?? []).map((skill) => ({
+        id: `skill:${skill.name}`,
+        kind: "skill" as const,
+        label: `/${skill.name}`,
+        insertText: `/${skill.name} `,
+        description: skill.description ?? "",
+      }));
+    }
+    const files: TriggerOption[] = (diff.data?.files ?? []).map((file) => ({
+      id: `file:${file.path}`,
+      kind: "file" as const,
+      label: file.path,
+      insertText: `@${file.path} `,
+      description: `+${file.additions} -${file.deletions}`,
+      meta: "arquivo",
+    }));
+    const prompts: TriggerOption[] = (promptTemplates.data ?? []).map((template) => ({
+      id: `prompt:${template.id}`,
+      kind: "prompt" as const,
+      label: template.title,
+      insertText: `${template.content.trim()} `,
+      description: template.description ?? template.content.slice(0, 72),
+      meta: "template",
+    }));
+    return [...files, ...prompts];
+  }, [activeTrigger, skills.data?.skills, diff.data?.files, promptTemplates.data]);
+
+  const triggerMatches = useMemo(
+    () => (activeTrigger ? filterTriggerOptions(triggerOptions, activeTrigger.query) : []),
+    [activeTrigger, triggerOptions]
+  );
+
+  const pickTriggerOption = (item: TriggerOption) => {
+    if (!activeTrigger) return;
+    const { text, cursor } = applyTriggerReplacement(composedText, activeTrigger, item.insertText);
     setRecall(null);
-    setDraft(`/${item.name} `);
-    field.current?.focus();
+    setDraft(text);
+    triggerState.reset();
+    window.requestAnimationFrame(() => {
+      const el = field.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange?.(cursor, cursor);
+    });
   };
+
+  // Prompt stash (Alt+S and command-palette custom events).
+  const promptStash = usePromptStash();
+  const [stashOpen, setStashOpen] = useState(false);
+
+  const stashCurrentDraft = useCallback(() => {
+    if (!composedText.trim()) return;
+    if (promptStash.stash(composedText, selected?.id)) {
+      setRecall(null);
+      setDraft("");
+      triggerState.reset();
+      field.current?.focus();
+    }
+  }, [composedText, promptStash, selected?.id, setDraft, triggerState]);
+
+  const restoreStashed = useCallback(
+    (entry: StashedPrompt) => {
+      const restored = promptStash.restore(entry.id, composedText, selected?.id);
+      if (restored === null) return;
+      setRecall(null);
+      setDraft(restored);
+      setStashOpen(false);
+      triggerState.reset();
+      window.requestAnimationFrame(() => field.current?.focus());
+    },
+    [composedText, promptStash, selected?.id, setDraft, triggerState]
+  );
+
+  useEffect(() => {
+    const onStash = () => stashCurrentDraft();
+    const onToggle = () => setStashOpen((open) => !open);
+    window.addEventListener("rw:composer-stash", onStash);
+    window.addEventListener("rw:composer-stash-toggle", onToggle);
+    return () => {
+      window.removeEventListener("rw:composer-stash", onStash);
+      window.removeEventListener("rw:composer-stash-toggle", onToggle);
+    };
+  }, [stashCurrentDraft]);
+
+  // Queued messages + non-destructive edit state.
   const { queue, update: updateQueue } = useMessageQueue(selected?.id);
+  const [editingQueue, setEditingQueue] = useState<{ id: string; previousDraft: string } | null>(
+    null
+  );
   const sendingQueued = useRef(false);
-  // Queued messages go out one at a time as soon as the agent is free.
+
+  // Clear edit state if the edited card disappeared (e.g. removed or switched session).
+  useEffect(() => {
+    if (editingQueue && !queue.some((item) => item.id === editingQueue.id)) {
+      setEditingQueue(null);
+    }
+  }, [editingQueue, queue]);
+
+  const cancelQueueEdit = useCallback(() => {
+    if (!editingQueue) return;
+    setDraft(editingQueue.previousDraft);
+    setEditingQueue(null);
+    setRecall(null);
+    window.requestAnimationFrame(() => field.current?.focus());
+  }, [editingQueue, setDraft]);
+
+  // Queued messages go out one at a time as soon as the agent is free (skipping any card being edited).
   useEffect(() => {
     if (!queue.length || working || workspace.sending || sendingQueued.current) return;
-    const [next] = queue;
+    const next = queue.find((item) => item.id !== editingQueue?.id);
+    if (!next) return;
     sendingQueued.current = true;
     void workspace.send(next.text).then((sent) => {
       if (sent) updateQueue((current) => current.filter((m) => m.id !== next.id));
       sendingQueued.current = false;
     });
-  }, [queue, working, workspace.sending, workspace.send, updateQueue]);
+  }, [queue, editingQueue?.id, working, workspace.sending, workspace.send, updateQueue]);
+
   const tooLong = composedText.length > MAX_MESSAGE_CHARS;
   const send = async () => {
     if (tooLong) return;
+    if (editingQueue) {
+      const clean = composedText.trim();
+      updateQueue((current) =>
+        clean
+          ? current.map((item) => (item.id === editingQueue.id ? { ...item, text: clean } : item))
+          : current.filter((item) => item.id !== editingQueue.id)
+      );
+      setDraft(editingQueue.previousDraft);
+      setEditingQueue(null);
+      setRecall(null);
+      triggerState.reset();
+      return;
+    }
     if (working && composedText.trim() && selected) {
       updateQueue((current) => enqueue(current, composedText, crypto.randomUUID()));
       onPromptSent(composedText);
       setRecall(null);
+      triggerState.reset();
       if (position === -1) setDraft("");
       return;
     }
@@ -120,18 +261,18 @@ export function Composer({
     if (await workspace.send(composedText)) {
       onPromptSent(composedText);
       setRecall(null);
+      triggerState.reset();
       if (position === -1) setDraft("");
     }
   };
-  const recallPrompt = (direction: "older" | "newer", field: HTMLTextAreaElement) => {
-    if (!caretAtEdge(field.value, field.selectionStart, field.selectionEnd, direction))
+  const recallPrompt = (direction: "older" | "newer", textarea: HTMLTextAreaElement) => {
+    if (!caretAtEdge(textarea.value, textarea.selectionStart, textarea.selectionEnd, direction))
       return false;
     const step = stepHistory(history, position, direction, draft);
     if (!step) return false;
     setRecall(step.position === -1 ? null : { text: step.text, draft });
     return true;
   };
-  const field = useRef<HTMLTextAreaElement>(null);
   // Phone: harness/model/permission live behind one chip instead of a tall settings block.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const modelLabel = (selected ? workspace.nextModel : workspace.model) || "padrão";
@@ -147,6 +288,11 @@ export function Composer({
   useEffect(() => {
     fitComposer();
   }, [composedText]);
+
+  const syncCaret = (el: HTMLTextAreaElement) => {
+    triggerState.followCaret(detectComposerTrigger(el.value, el.selectionStart ?? el.value.length));
+  };
+
   return (
     <div className="rw-composer-dock">
       <div className="rw-composer-wrap">
@@ -165,13 +311,27 @@ export function Composer({
           <MessageQueue
             queue={queue}
             working={working}
+            editingId={editingQueue?.id ?? null}
+            onCancelEdit={cancelQueueEdit}
             onChange={updateQueue}
             onEdit={(message) => {
-              updateQueue((current) => current.filter((m) => m.id !== message.id));
+              setEditingQueue((current) => ({
+                id: message.id,
+                previousDraft: current ? current.previousDraft : draft,
+              }));
+              setRecall(null);
               setDraft(message.text);
               field.current?.focus();
             }}
             onSendNow={() => void workspace.stop()}
+          />
+        )}
+        {stashOpen && (
+          <PromptStashDrawer
+            entries={promptStash.entries}
+            onRestore={restoreStashed}
+            onDelete={(entry) => promptStash.remove(entry.id)}
+            onClose={() => setStashOpen(false)}
           />
         )}
         {selected && !selected.conversational ? (
@@ -191,25 +351,28 @@ export function Composer({
                 send();
               }}
             >
-              {slashMatches.length > 0 && (
-                <div className="rw-slash-menu" role="listbox" aria-label="Skills">
-                  <div className="rw-slash-group">Skills</div>
-                  {slashMatches.map((item, index) => (
-                    <button
-                      type="button"
-                      key={item.name}
-                      role="option"
-                      aria-selected={index === Math.min(slashIndex, slashMatches.length - 1)}
-                      className={
-                        index === Math.min(slashIndex, slashMatches.length - 1) ? "is-hl" : ""
-                      }
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => pickSlash(item)}
-                    >
-                      <span>/{item.name}</span>
-                      <small>{item.description}</small>
-                    </button>
-                  ))}
+              {activeTrigger && (
+                <ComposerTriggerMenu
+                  kind={activeTrigger.kind}
+                  query={activeTrigger.query}
+                  items={triggerMatches}
+                  activeIndex={triggerIndex}
+                  loading={
+                    activeTrigger.kind === "slash"
+                      ? skills.isFetching
+                      : promptTemplates.isFetching || diff.isFetching
+                  }
+                  onHighlight={setTriggerIndex}
+                  onSelect={pickTriggerOption}
+                  onDismiss={triggerState.dismiss}
+                />
+              )}
+              {editingQueue && (
+                <div className="rw-composer-editing-bar" role="status">
+                  <span>Editando mensagem da fila · Enter salva</span>
+                  <button type="button" onClick={cancelQueueEdit}>
+                    Cancelar
+                  </button>
                 </div>
               )}
               <textarea
@@ -218,39 +381,80 @@ export function Composer({
                 aria-describedby="rw-composer-hint"
                 aria-keyshortcuts="Enter"
                 placeholder={
-                  working
-                    ? "O agente está trabalhando… Enter enfileira a mensagem"
-                    : selected
-                      ? "Continue a conversa ou descreva o próximo passo…"
-                      : "Descreva o que você quer construir…"
+                  editingQueue
+                    ? "Edite a mensagem da fila… Enter salva · Esc cancela"
+                    : working
+                      ? "O agente está trabalhando… Enter enfileira a mensagem"
+                      : selected
+                        ? "Continue a conversa, digite / para skills ou @ para arquivos…"
+                        : "Descreva o que você quer construir…"
                 }
                 rows={2}
                 value={composedText}
                 disabled={workspace.sending}
-                title="Shift+Enter quebra a linha · ↑/↓ recupera prompts anteriores"
+                title="Shift+Enter quebra a linha · ↑/↓ recupera prompts · Alt+S guarda no stash"
                 onChange={(e) => {
                   setRecall(null);
-                  setSlashIndex(0);
+                  setTriggerIndex(0);
                   setDraft(e.target.value);
+                  triggerState.syncAfterEdit(
+                    detectComposerTrigger(
+                      e.target.value,
+                      e.target.selectionStart ?? e.target.value.length
+                    )
+                  );
+                }}
+                onClick={(e) => syncCaret(e.currentTarget)}
+                onKeyUp={(e) => {
+                  if (
+                    e.key === "ArrowLeft" ||
+                    e.key === "ArrowRight" ||
+                    e.key === "Home" ||
+                    e.key === "End"
+                  ) {
+                    syncCaret(e.currentTarget);
+                  }
                 }}
                 onKeyDown={(e) => {
                   if (e.nativeEvent.isComposing) return;
-                  if (slashMatches.length > 0) {
-                    const last = slashMatches.length - 1;
-                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  if (
+                    e.altKey &&
+                    !e.ctrlKey &&
+                    !e.metaKey &&
+                    !e.shiftKey &&
+                    e.key.toLowerCase() === "s"
+                  ) {
+                    e.preventDefault();
+                    if (composedText.trim()) stashCurrentDraft();
+                    else setStashOpen((open) => !open);
+                    return;
+                  }
+                  if (activeTrigger) {
+                    if (e.key === "Escape") {
                       e.preventDefault();
-                      setSlashIndex((i) =>
-                        e.key === "ArrowDown" ? (i >= last ? 0 : i + 1) : i <= 0 ? last : i - 1
-                      );
+                      triggerState.dismiss();
                       return;
                     }
-                    if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
-                      e.preventDefault();
-                      pickSlash(slashMatches[Math.min(slashIndex, last)]);
-                      return;
+                    if (triggerMatches.length > 0) {
+                      const last = triggerMatches.length - 1;
+                      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                        e.preventDefault();
+                        setTriggerIndex((i) =>
+                          e.key === "ArrowDown" ? (i >= last ? 0 : i + 1) : i <= 0 ? last : i - 1
+                        );
+                        return;
+                      }
+                      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+                        e.preventDefault();
+                        pickTriggerOption(triggerMatches[Math.min(triggerIndex, last)]);
+                        return;
+                      }
                     }
                   }
-                  if (e.key === "Escape" && recall) {
+                  if (e.key === "Escape" && editingQueue) {
+                    e.preventDefault();
+                    cancelQueueEdit();
+                  } else if (e.key === "Escape" && recall) {
                     // Leaves prompt recall and brings back what was being typed.
                     e.preventDefault();
                     setRecall(null);
@@ -271,8 +475,8 @@ export function Composer({
               />
               {tooLong && (
                 <p role="alert" className="rw-composer-limit">
-                  Mensagem longa demais: {composedText.length.toLocaleString("pt-BR")} de{" "}
-                  {MAX_MESSAGE_CHARS.toLocaleString("pt-BR")} caracteres.
+                  Mensagem longa demais: {composedText.length.toLocaleString("en-US")} de{" "}
+                  {MAX_MESSAGE_CHARS.toLocaleString("en-US")} caracteres.
                 </p>
               )}
               <div className="rw-composer-tools">
@@ -285,6 +489,13 @@ export function Composer({
                 >
                   <Icon name="plus" />
                 </button>
+                <PromptStashControls
+                  count={promptStash.entries.length}
+                  open={stashOpen}
+                  canStash={Boolean(composedText.trim())}
+                  onStash={stashCurrentDraft}
+                  onToggle={() => setStashOpen((open) => !open)}
+                />
                 <button
                   type="button"
                   className="rw-settings-chip"
@@ -306,7 +517,7 @@ export function Composer({
                     </>
                   ) : (
                     <>
-                      <Kbd>Enter</Kbd> envia{" "}
+                      <Kbd>Enter</Kbd> {editingQueue ? "salva" : "envia"}{" "}
                       <span className="rw-hint-shift">
                         <span aria-hidden="true">·</span> <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> nova
                         linha
@@ -314,7 +525,8 @@ export function Composer({
                     </>
                   )}
                 </span>
-                {working ? (
+                {selected && workspace.usage && <ContextMeter usage={workspace.usage} compact />}
+                {working && !editingQueue ? (
                   <button
                     type="button"
                     className="rw-send is-stop"
@@ -330,16 +542,34 @@ export function Composer({
                     type="submit"
                     className="rw-send"
                     disabled={
-                      !composedText.trim() ||
+                      (!editingQueue && !composedText.trim()) ||
                       tooLong ||
                       workspace.sending ||
                       !project ||
                       (!selected && !workspace.engines.data)
                     }
-                    title={!selected ? "Criar sessão (Enter)" : "Enviar (Enter)"}
-                    aria-label={!selected ? "Criar sessão" : "Enviar mensagem"}
+                    title={
+                      editingQueue
+                        ? "Salvar edição na fila (Enter)"
+                        : !selected
+                          ? "Criar sessão (Enter)"
+                          : "Enviar (Enter)"
+                    }
+                    aria-label={
+                      editingQueue
+                        ? "Salvar edição na fila"
+                        : !selected
+                          ? "Criar sessão"
+                          : "Enviar mensagem"
+                    }
                   >
-                    {workspace.sending ? <Spinner size={13} /> : <Icon name="arrow" size={18} />}
+                    {workspace.sending ? (
+                      <Spinner size={13} />
+                    ) : editingQueue ? (
+                      <Icon name="check" size={16} />
+                    ) : (
+                      <Icon name="arrow" size={18} />
+                    )}
                   </button>
                 )}
               </div>
@@ -466,6 +696,10 @@ export function Composer({
                   onRefresh={() => void models.refetch()}
                   refreshing={models.isFetching && models.data !== undefined}
                   unavailableSuffix={models.isFetching ? "" : " (indisponível agora)"}
+                  effort={selected?.effort ?? workspace.effort}
+                  efforts={efforts}
+                  onEffortChange={selected ? undefined : workspace.setEffort}
+                  effortDisabled={!!selected}
                   defaultLabel={
                     selected
                       ? workspace.nextEngine
@@ -494,19 +728,6 @@ export function Composer({
                     }
                   />
                 )}
-                <select
-                  aria-label="Effort do modelo"
-                  value={selected?.effort ?? workspace.effort}
-                  disabled={!!selected || !efforts.length}
-                  onChange={(event) => workspace.setEffort(event.target.value)}
-                >
-                  <option value="">Effort padrão</option>
-                  {efforts.map((effort) => (
-                    <option value={effort} key={effort}>
-                      {effort}
-                    </option>
-                  ))}
-                </select>
                 {!selected && project && (
                   <button
                     type="button"

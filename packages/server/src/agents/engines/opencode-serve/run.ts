@@ -1,9 +1,13 @@
 import { createOpencodeClient, type OpencodeClient } from "@opencode-ai/sdk/v2/client";
 import type { QuestionAnswers } from "@vibe-code/shared";
 import type { AgentEvent } from "../../engine";
+import { abortSessionTree } from "./abort";
+import { OpenCodeCatalogCache, resolveServeVariant } from "./catalog";
+import { dispatchServePrompt } from "./commands";
 import {
   type MappedEvent,
   type PermissionAsk,
+  parseQuestions,
   promptModel,
   type QuestionAsk,
   type ServeEvent,
@@ -11,6 +15,7 @@ import {
 } from "./events";
 import { type ServeHandle, type StartServeOptions, startOpencodeServe } from "./process";
 import { resilientEvents } from "./resume";
+import { openOpenCodeEventStream } from "./sse";
 
 export type PermissionReply = "once" | "always" | "reject";
 
@@ -35,6 +40,8 @@ export interface ServeTurnInput {
   connect?: (server: ServeHandle, workdir: string) => OpencodeClient;
   /** Backoff wait between event stream reconnects; tests make it instant. */
   sleep?: (ms: number) => Promise<void>;
+  /** Override silent SSE stream timeout (defaults to 45s; `0` or `Infinity` disables). */
+  silentTimeoutMs?: number;
 }
 
 const allowOnce = async (): Promise<PermissionReply> => "once";
@@ -111,28 +118,79 @@ export async function* runServeTurn(input: ServeTurnInput): AsyncGenerator<Agent
   let exitCode = 0;
   let mapper: ServeEventMapper | undefined;
   const pendingLogs: string[] = [];
-  const limits = new Map<string, number | null>();
+  const catalog = new OpenCodeCatalogCache();
+  const seenPermissions = new Set<string>();
+  const settledPermissions = new Set<string>();
+  const seenQuestions = new Set<string>();
+  const settledQuestions = new Set<string>();
+
   const turn: TurnControl = {
     abandoned: undefined,
     done: false,
     stop: () => onAbort(),
     // Never awaited: a slow lookup must not stall the event stream. The step that asks first
-    // goes out without a window; later steps have it.
+    // goes out without a window; later steps have it, and failed lookups retry automatically.
     contextLimit: (model) => {
       if (!model || !client) return undefined;
-      const key = `${model.providerID}/${model.modelID}`;
-      const known = limits.get(key);
-      if (known !== undefined) return known ?? undefined;
-      limits.set(key, null);
-      void lookupContextLimit(client, model).then((limit) => limits.set(key, limit ?? null));
+      const known = catalog.peek(model);
+      if (known !== undefined) return known?.contextLimit;
+      catalog.prefetch(client, model, input.signal);
       return undefined;
     },
+    seenPermissions,
+    settledPermissions,
+    seenQuestions,
+    settledQuestions,
   };
+
   const onAbort = () => {
-    if (client && sessionID) void client.session.abort({ sessionID }).catch(() => {});
+    if (client && sessionID) void abortSessionTree(client, sessionID).catch(() => {});
     events.abort();
   };
   input.signal?.addEventListener("abort", onAbort, { once: true });
+
+  const reconcilePendingAsks = async (
+    activeClient: OpencodeClient,
+    activeMapper: ServeEventMapper
+  ) => {
+    if (typeof activeClient.permission?.list === "function") {
+      try {
+        const res = await activeClient.permission.list();
+        const items = Array.isArray(res?.data) ? res.data : [];
+        for (const item of items) {
+          const req = item as unknown as PermissionAsk;
+          if (!req?.id || !req.sessionID || !activeMapper.isOwnSession(req.sessionID)) continue;
+          dispatchPermission(req, input, activeClient, decide, turn);
+        }
+      } catch {
+        // Best-effort recovery; stream still receives new asks.
+      }
+    }
+    if (typeof activeClient.question?.list === "function") {
+      try {
+        const res = await activeClient.question.list();
+        const items = Array.isArray(res?.data) ? res.data : [];
+        for (const item of items) {
+          const raw = item as Record<string, unknown>;
+          const id = typeof raw?.id === "string" ? raw.id : "";
+          const reqSessionId = typeof raw?.sessionID === "string" ? raw.sessionID : "";
+          if (!id || !reqSessionId || !activeMapper.isOwnSession(reqSessionId)) continue;
+          const questions = parseQuestions(raw.questions);
+          const req: QuestionAsk = {
+            id,
+            sessionID: reqSessionId,
+            text: questions.map((q) => q.question).join(" / ") || "Pergunta",
+            questions,
+          };
+          const log = dispatchQuestion(req, input, activeClient, turn);
+          if (log) pendingLogs.push(log);
+        }
+      } catch {
+        // Best-effort recovery; stream still receives new asks.
+      }
+    }
+  };
+
   try {
     server = await (input.start ?? startOpencodeServe)({
       binary: input.binary,
@@ -144,12 +202,25 @@ export async function* runServeTurn(input: ServeTurnInput): AsyncGenerator<Agent
     yield { type: "session", sessionId: sessionID };
     yield { type: "log", stream: "system", content: `[opencode] serve session ${sessionID}` };
 
-    // No `signal`: the SDK cancels its reader without awaiting it on abort, and the
-    // rejected promise is unhandled, which takes the whole server down.
+    mapper = new ServeEventMapper(sessionID);
+    const activeMapper = mapper;
+
+    // Default to our O(n) SSE reader (fixes @opencode-ai/sdk 1.19.6 O(n^2) buffer
+    // rescan and unhandled abort rejection). Custom `input.connect` test seams keep
+    // using `activeClient.event.subscribe`.
     const activeClient = client;
-    const open = async () =>
-      (await activeClient.event.subscribe(undefined, { sseMaxRetryAttempts: 1 }))
-        .stream as AsyncGenerator<unknown>;
+    const activeServer = server;
+    const open = input.connect
+      ? async () =>
+          (await activeClient.event.subscribe(undefined, { sseMaxRetryAttempts: 1 }))
+            .stream as AsyncGenerator<unknown>
+      : () =>
+          openOpenCodeEventStream({
+            url: activeServer.url,
+            directory: input.workdir,
+            authorization: activeServer.authorization,
+            signal: events.signal,
+          });
     const events$ = resilientEvents({
       client,
       sessionID,
@@ -158,36 +229,68 @@ export async function* runServeTurn(input: ServeTurnInput): AsyncGenerator<Agent
       initial: await open(),
       open,
       sleep: input.sleep,
+      silentTimeoutMs: input.silentTimeoutMs,
       wrap: (stream) => untilAborted(stream, events.signal),
       onReconnect: (attempt, reason) => {
         pendingLogs.push(
           `[opencode] connection lost (${reason}); reconnecting, attempt ${attempt}`
         );
       },
+      onResubscribed: () => reconcilePendingAsks(activeClient, activeMapper),
     });
-    const sent = await client.session.promptAsync({
-      sessionID,
-      ...promptModel(input.model),
-      parts: [{ type: "text", text: input.prompt }],
-    });
-    if (sent.error) throw new Error(`OpenCode rejected the prompt: ${JSON.stringify(sent.error)}`);
 
-    mapper = new ServeEventMapper(sessionID);
-    stream: for await (const raw of events$) {
-      while (pendingLogs.length)
-        yield { type: "log", stream: "system", content: pendingLogs.shift() as string };
-      for (const mapped of mapper.map(raw as ServeEvent)) {
-        const outcome = yield* handle(mapped, input, client, decide, turn);
-        if (outcome === "idle") break stream;
-        if (outcome === "aborted") {
-          exitCode = 130;
-          break stream;
-        }
-        if (outcome === "error") {
-          exitCode = 1;
-          break stream;
+    const parsedModel = promptModel(input.model);
+    const resolvedVariant = await resolveServeVariant(
+      client,
+      parsedModel.model,
+      parsedModel.variant,
+      catalog,
+      input.signal
+    );
+
+    const dispatched = await dispatchServePrompt({
+      client,
+      sessionID,
+      prompt: input.prompt,
+      model: parsedModel.model,
+      variant: resolvedVariant,
+      signal: input.signal,
+    });
+
+    if (dispatched.kind === "compacted") {
+      yield { type: "log", stream: "system", content: "[opencode] context compacted" };
+    } else {
+      if (dispatched.kind === "command") {
+        yield {
+          type: "log",
+          stream: "system",
+          content: `[opencode] running command /${dispatched.name}`,
+        };
+        void dispatched.pending.catch((error: unknown) => {
+          if (turn.abandoned || turn.done || input.signal?.aborted) return;
+          turn.abandoned = error instanceof Error ? error.message : String(error);
+          turn.stop();
+        });
+      }
+
+      stream: for await (const raw of events$) {
+        while (pendingLogs.length)
+          yield { type: "log", stream: "system", content: pendingLogs.shift() as string };
+        for (const mapped of activeMapper.map(raw as ServeEvent)) {
+          const outcome = yield* handle(mapped, input, client, decide, turn);
+          if (outcome === "idle") break stream;
+          if (outcome === "aborted") {
+            exitCode = 130;
+            break stream;
+          }
+          if (outcome === "error") {
+            exitCode = 1;
+            break stream;
+          }
         }
       }
+      while (pendingLogs.length)
+        yield { type: "log", stream: "system", content: pendingLogs.shift() as string };
     }
     yield* closeOpenTools(mapper, input);
     if (turn.abandoned && !input.signal?.aborted) {
@@ -252,32 +355,10 @@ interface TurnControl {
   stop: () => void;
   /** The model's context window, looked up once per model; undefined when unknown. */
   contextLimit: (model: { providerID: string; modelID: string } | undefined) => number | undefined;
-}
-
-const LIMIT_LOOKUP_MS = 5_000;
-
-/** Best effort: a slow or failing lookup only means the meter has no denominator. */
-async function lookupContextLimit(
-  client: OpencodeClient,
-  model: { providerID: string; modelID: string }
-): Promise<number | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), LIMIT_LOOKUP_MS);
-  });
-  const lookup = client.provider
-    .list()
-    .then((result) => {
-      const limit = result.data?.all?.find((provider) => provider.id === model.providerID)
-        ?.models?.[model.modelID]?.limit?.context;
-      return typeof limit === "number" && limit > 0 ? limit : undefined;
-    })
-    .catch(() => undefined);
-  try {
-    return await Promise.race([lookup, timeout]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
+  seenPermissions: Set<string>;
+  settledPermissions: Set<string>;
+  seenQuestions: Set<string>;
+  settledQuestions: Set<string>;
 }
 
 /** A reply OpenCode never got leaves it waiting forever, so the turn is ended instead. */
@@ -287,6 +368,60 @@ function abandonUndelivered(turn: TurnControl, input: ServeTurnInput, what: stri
     turn.abandoned = `OpenCode is waiting on ${what} vibe-code could not deliver.`;
     turn.stop();
   };
+}
+
+function dispatchPermission(
+  request: PermissionAsk,
+  input: ServeTurnInput,
+  client: OpencodeClient,
+  decide: (request: PermissionAsk) => Promise<PermissionReply>,
+  turn: TurnControl
+): void {
+  if (turn.seenPermissions.has(request.id) || turn.settledPermissions.has(request.id)) return;
+  turn.seenPermissions.add(request.id);
+  // Answer off the stream loop so other events keep flowing while a person decides.
+  void decide(request)
+    .then((reply) => {
+      if (turn.settledPermissions.has(request.id)) return true;
+      return deliverReply(() =>
+        client.permission.reply({
+          requestID: request.id,
+          reply,
+          ...(reply === "reject" ? { message: declinedNote(request) } : {}),
+        })
+      );
+    })
+    .catch(() => false)
+    .then(abandonUndelivered(turn, input, "an approval"));
+}
+
+function dispatchQuestion(
+  request: QuestionAsk,
+  input: ServeTurnInput,
+  client: OpencodeClient,
+  turn: TurnControl
+): string | undefined {
+  if (turn.seenQuestions.has(request.id) || turn.settledQuestions.has(request.id)) return undefined;
+  turn.seenQuestions.add(request.id);
+  const log = `[opencode] question${input.ask && request.questions.length ? "" : " skipped"}: ${request.text}`;
+  // Non-interactive turns cannot wait for a person, so the agent is told to carry on.
+  // An ask that could not be parsed has nothing to show: answering it would misalign.
+  const answered =
+    input.ask && request.questions.length > 0
+      ? input.ask(request).catch(() => null)
+      : Promise.resolve<QuestionAnswers | null>(null);
+  void answered
+    .then((answers) => {
+      if (turn.settledQuestions.has(request.id)) return true;
+      return deliverReply(() =>
+        answers
+          ? client.question.reply({ requestID: request.id, answers })
+          : client.question.reject({ requestID: request.id })
+      );
+    })
+    .catch(() => false)
+    .then(abandonUndelivered(turn, input, "an answer"));
+  return log;
 }
 
 async function* handle(
@@ -299,6 +434,19 @@ async function* handle(
   switch (mapped.kind) {
     case "line":
       yield* input.parse(mapped.line);
+      return;
+    case "tool_start":
+      yield {
+        type: "tool_use",
+        toolUse: {
+          toolId: mapped.toolId,
+          toolName: mapped.toolName,
+          ...(mapped.parameters ? { parameters: mapped.parameters } : {}),
+        },
+      };
+      return;
+    case "status":
+      yield { type: "status", content: mapped.content };
       return;
     case "usage": {
       const { model, ...usage } = mapped.usage;
@@ -334,48 +482,20 @@ async function* handle(
     case "log":
       yield { type: "log", stream: mapped.stream, content: mapped.content };
       return;
-    case "permission": {
-      const { request } = mapped;
-      // Answer off the stream loop so other events keep flowing while a person decides.
-      void decide(request)
-        .then((reply) =>
-          deliverReply(() =>
-            client.permission.reply({
-              requestID: request.id,
-              reply,
-              ...(reply === "reject" ? { message: declinedNote(request) } : {}),
-            })
-          )
-        )
-        .catch(() => false)
-        .then(abandonUndelivered(turn, input, "an approval"));
+    case "permission":
+      dispatchPermission(mapped.request, input, client, decide, turn);
       return;
-    }
+    case "permission_settled":
+      turn.settledPermissions.add(mapped.requestId);
+      return;
     case "question": {
-      const { request } = mapped;
-      yield {
-        type: "log",
-        stream: "system",
-        content: `[opencode] question${input.ask && request.questions.length ? "" : " skipped"}: ${request.text}`,
-      };
-      // Non-interactive turns cannot wait for a person, so the agent is told to carry on.
-      // An ask that could not be parsed has nothing to show: answering it would misalign.
-      const answered =
-        input.ask && request.questions.length > 0
-          ? input.ask(request).catch(() => null)
-          : Promise.resolve<QuestionAnswers | null>(null);
-      void answered
-        .then((answers) =>
-          deliverReply(() =>
-            answers
-              ? client.question.reply({ requestID: request.id, answers })
-              : client.question.reject({ requestID: request.id })
-          )
-        )
-        .catch(() => false)
-        .then(abandonUndelivered(turn, input, "an answer"));
+      const log = dispatchQuestion(mapped.request, input, client, turn);
+      if (log) yield { type: "log", stream: "system", content: log };
       return;
     }
+    case "question_settled":
+      turn.settledQuestions.add(mapped.requestId);
+      return;
     case "error":
       yield { type: "log", stream: "stderr", content: `[opencode] ${mapped.message}` };
       yield { type: "error", content: mapped.message };

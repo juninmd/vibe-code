@@ -8,19 +8,35 @@ import { Skeleton } from "../../ui/Skeleton";
 import { Spinner } from "../../ui/Spinner";
 import { ApprovalList } from "./ApprovalCard";
 import { ChatMarkdown } from "./ChatMarkdown";
+import { CollapsibleUserMessage } from "./CollapsibleUserMessage";
 import { ContextMeter } from "./ContextMeter";
 import { ConversationFind } from "./ConversationFind";
 import { CopyButton } from "./CopyButton";
-import { absoluteTime, groupTurns, hasNewContent, isAtBottom, relativeTime } from "./chatView";
+import {
+  absoluteTime,
+  extractTurnMinimapEntries,
+  FOLLOW_PILL_DELAY_MS,
+  type FollowState,
+  groupTurns,
+  hasNewContent,
+  isAtBottom,
+  nextFollowState,
+  prefersReducedMotion,
+  relativeTime,
+  type TurnMinimapEntry,
+} from "./chatView";
 import { Icon } from "./Icon";
 import { McpAuthNotice } from "./McpConnections";
 import { STATUS } from "./model";
 import { QuestionList } from "./QuestionCard";
+import { ReasoningBlock } from "./ReasoningBlock";
 import { GROUP_LABELS, type GroupBy, groupSessions } from "./surfaces/grouping";
 import { TodoPanel } from "./TodoPanel";
+import { TurnMinimap } from "./TurnMinimap";
 import { useSessionDiff } from "./useSessionDiff";
 import { WorkLog } from "./WorkLog";
 import type { Workspace } from "./workspaceTypes";
+import "./workspace-timeline.css";
 
 export type { Workspace };
 
@@ -50,10 +66,14 @@ function RewindButton({ onRewind }: { onRewind: () => Promise<void> }) {
         disabled={state === "busy"}
         onClick={async () => {
           setState("busy");
-          await onRewind();
-          setState("idle");
+          try {
+            await onRewind();
+          } finally {
+            setState("idle");
+          }
         }}
       >
+        {state === "busy" && <Spinner size={11} />}
         {state === "busy" ? "Voltando…" : "Voltar"}
       </button>
       <button type="button" disabled={state === "busy"} onClick={() => setState("idle")}>
@@ -134,11 +154,15 @@ export function Conversation({
   onCompose?: () => void;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
-  const atBottom = useRef(true);
+  const followRef = useRef<FollowState>({ following: true, behind: false });
+  const userScrollingRef = useRef(false);
+  const userScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pillTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previousCount = useRef(0);
   const [behind, setBehind] = useState(false);
   const [unseen, setUnseen] = useState(false);
   const [finding, setFinding] = useState(false);
+  const [activeTurnIndex, setActiveTurnIndex] = useState(0);
   const { selected, messages } = workspace;
   const engineLabel = (name: string) =>
     workspace.engines.data?.find((engine) => engine.name === name)?.displayName ??
@@ -146,26 +170,71 @@ export function Conversation({
   const count = messages.length;
   const working = selected?.status === "working";
   const turns = groupTurns(messages);
+  const minimapEntries = extractTurnMinimapEntries(turns);
   const latest = messages[count - 1];
   // Streaming appends to the same message, so the log count alone would not re-anchor.
   const streamed = latest?.text.length ?? 0;
+
+  const clearPillTimer = () => {
+    if (pillTimerRef.current !== null) {
+      clearTimeout(pillTimerRef.current);
+      pillTimerRef.current = null;
+    }
+  };
+  const syncBehindPill = (nextBehind: boolean) => {
+    clearPillTimer();
+    if (!nextBehind) {
+      setBehind(false);
+      setUnseen(false);
+      return;
+    }
+    pillTimerRef.current = setTimeout(() => {
+      pillTimerRef.current = null;
+      if (followRef.current.behind) setBehind(true);
+    }, FOLLOW_PILL_DELAY_MS);
+  };
+  const markUserScroll = () => {
+    userScrollingRef.current = true;
+    if (userScrollTimerRef.current !== null) clearTimeout(userScrollTimerRef.current);
+    userScrollTimerRef.current = setTimeout(() => {
+      userScrollingRef.current = false;
+      userScrollTimerRef.current = null;
+    }, 220);
+  };
+  useEffect(
+    () => () => {
+      if (pillTimerRef.current !== null) clearTimeout(pillTimerRef.current);
+      if (userScrollTimerRef.current !== null) clearTimeout(userScrollTimerRef.current);
+    },
+    []
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: a different session resets scroll following.
   useEffect(() => {
-    atBottom.current = true;
+    followRef.current = nextFollowState(followRef.current, { type: "session-change" });
     previousCount.current = 0;
+    clearPillTimer();
     setBehind(false);
     setUnseen(false);
+    setActiveTurnIndex(0);
   }, [selected?.id]);
+  // Keep active turn index pinned to the latest turn when following.
+  useEffect(() => {
+    if (followRef.current.following && minimapEntries.length > 0) {
+      setActiveTurnIndex(minimapEntries.length - 1);
+    }
+  }, [minimapEntries.length]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: follow the transcript when a turn, a status or the streamed text changes.
   useEffect(() => {
     const el = scroll.current;
     if (!el) return;
     // Sending a prompt always lands on it, even if the reader had scrolled up.
     const sent = latest?.role === "user";
-    if (!atBottom.current && !sent) return;
-    atBottom.current = true;
-    setBehind(false);
-    setUnseen(false);
+    if (!followRef.current.following && !sent) return;
+    followRef.current = nextFollowState(
+      followRef.current,
+      sent ? { type: "user-send" } : { type: "jump" }
+    );
+    syncBehindPill(false);
     el.scrollTop = el.scrollHeight;
   }, [count, working, streamed]);
   // A viewport change (rotation, window resize) must not strand the reader when they were following.
@@ -174,7 +243,7 @@ export function Conversation({
     const el = scroll.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const keepFollowing = () => {
-      if (atBottom.current) el.scrollTop = el.scrollHeight;
+      if (followRef.current.following) el.scrollTop = el.scrollHeight;
     };
     const observer = new ResizeObserver(keepFollowing);
     observer.observe(el);
@@ -207,10 +276,33 @@ export function Conversation({
   const jumpToLatest = () => {
     const el = scroll.current;
     if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-    atBottom.current = true;
-    setBehind(false);
-    setUnseen(false);
+    el.scrollTo({ top: el.scrollHeight, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    followRef.current = nextFollowState(followRef.current, { type: "jump" });
+    syncBehindPill(false);
+    if (minimapEntries.length > 0) setActiveTurnIndex(minimapEntries.length - 1);
+  };
+  const jumpToTurn = (entry: TurnMinimapEntry) => {
+    const el = scroll.current;
+    if (!el) return;
+    const target = Array.from(el.querySelectorAll<HTMLElement>("[data-turn-key]")).find(
+      (node) => node.dataset.turnKey === entry.key
+    );
+    followRef.current = nextFollowState(followRef.current, { type: "user-scroll-up" });
+    setActiveTurnIndex(entry.index);
+    target?.scrollIntoView({
+      block: "start",
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
+  };
+  const updateActiveTurnFromScroll = (container: HTMLElement) => {
+    const nodes = container.querySelectorAll<HTMLElement>("[data-turn-key]");
+    if (nodes.length === 0) return;
+    const threshold = container.getBoundingClientRect().top + container.clientHeight * 0.35;
+    let active = 0;
+    nodes.forEach((node, index) => {
+      if (node.getBoundingClientRect().top <= threshold) active = index;
+    });
+    setActiveTurnIndex(active);
   };
   return (
     <div className="rw-conversation-shell">
@@ -225,11 +317,31 @@ export function Conversation({
         className="rw-conversation"
         ref={scroll}
         aria-label="Conversa"
+        onWheel={(event) => {
+          if (event.deltaY < 0) {
+            markUserScroll();
+            followRef.current = nextFollowState(followRef.current, { type: "user-scroll-up" });
+          } else {
+            markUserScroll();
+          }
+        }}
+        onTouchStart={markUserScroll}
+        onPointerDown={(event) => {
+          const el = event.currentTarget;
+          if (event.target === el && el.getBoundingClientRect().right - event.clientX <= 20) {
+            markUserScroll();
+          }
+        }}
         onScroll={(e) => {
-          const next = isAtBottom(e.currentTarget);
-          atBottom.current = next;
-          setBehind(!next);
-          if (next) setUnseen(false);
+          const el = e.currentTarget;
+          const next = nextFollowState(followRef.current, {
+            type: "scroll",
+            atBottom: isAtBottom(el),
+            userInitiated: userScrollingRef.current,
+          });
+          followRef.current = next;
+          syncBehindPill(next.behind);
+          updateActiveTurnFromScroll(el);
         }}
       >
         {!selected ? (
@@ -371,10 +483,11 @@ export function Conversation({
                 return (
                   <article
                     key={turn.key}
+                    data-turn-key={turn.key}
                     className="rw-message rw-message-user"
                     aria-label="Mensagem do usuário"
                   >
-                    <ChatMarkdown text={first.text} />
+                    <CollapsibleUserMessage text={first.text} forceExpand={finding} />
                     <div className="rw-message-meta">
                       {at && (
                         <time dateTime={at} title={absoluteTime(at)}>
@@ -453,9 +566,7 @@ export function Conversation({
                           live={liveTurn && latest?.id === message.id}
                         />
                       ) : message.reasoning ? (
-                        <p className="rw-reasoning" role="status" aria-label="Raciocínio do agente">
-                          {message.text}
-                        </p>
+                        <ReasoningBlock text={message.text} live={liveTurn} />
                       ) : message.text ? (
                         <ChatMarkdown
                           text={message.text}
@@ -474,7 +585,15 @@ export function Conversation({
               onAnswer={(approval, reply) => void workspace.approvals.answer(approval, reply)}
             />
             <TodoPanel todos={workspace.todos} />
-            <ContextMeter usage={workspace.usage} />
+            <ContextMeter
+              usage={workspace.usage}
+              onCompact={
+                selected.conversational && !working
+                  ? () => void workspace.send("/compact")
+                  : undefined
+              }
+              compacting={workspace.sending}
+            />
             <QuestionList
               questions={workspace.questions.of(selected.id)}
               answering={workspace.questions.answering}
@@ -497,6 +616,9 @@ export function Conversation({
           </div>
         )}
       </section>
+      {selected && (
+        <TurnMinimap entries={minimapEntries} activeIndex={activeTurnIndex} onSelect={jumpToTurn} />
+      )}
       {selected && behind && (
         <button
           type="button"
