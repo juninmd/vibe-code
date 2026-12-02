@@ -99,3 +99,63 @@ describe("fitComposerHeight", () => {
     expect(fitComposerHeight(900, 10)).toBe(46);
   });
 });
+
+describe("nextFollowState", () => {
+  it("ignores non-user-initiated scroll shifts while following", async () => {
+    const { nextFollowState } = await import("./chatView");
+    const following = { following: true, behind: false };
+    expect(
+      nextFollowState(following, { type: "scroll", atBottom: false, userInitiated: false })
+    ).toEqual({ following: true, behind: false });
+  });
+
+  it("detaches follow on user scroll-up and re-attaches on bottom, jump, send, or session change", async () => {
+    const { nextFollowState } = await import("./chatView");
+    const detached = nextFollowState(
+      { following: true, behind: false },
+      { type: "user-scroll-up" }
+    );
+    expect(detached).toEqual({ following: false, behind: true });
+    expect(
+      nextFollowState(detached, { type: "scroll", atBottom: true, userInitiated: true })
+    ).toEqual({ following: true, behind: false });
+    expect(nextFollowState(detached, { type: "jump" })).toEqual({
+      following: true,
+      behind: false,
+    });
+    expect(nextFollowState(detached, { type: "user-send" })).toEqual({
+      following: true,
+      behind: false,
+    });
+    expect(nextFollowState(detached, { type: "session-change" })).toEqual({
+      following: true,
+      behind: false,
+    });
+  });
+});
+
+describe("extractTurnMinimapEntries", () => {
+  it("extracts one preview entry per user turn paired with its assistant reply", async () => {
+    const { extractTurnMinimapEntries } = await import("./chatView");
+    const turns = groupTurns([
+      { id: "u1", role: "user" as const, text: "# Corrigir login\nMais detalhes" },
+      { id: "a1", role: "assistant" as const, text: "Ajustei o middleware `auth.ts`." },
+      { id: "u2", role: "user" as const, text: "Agora rode os testes" },
+      { id: "a2", role: "assistant" as const, text: "Todos os 12 testes passaram." },
+    ]);
+    expect(extractTurnMinimapEntries(turns)).toEqual([
+      {
+        key: "u1",
+        index: 0,
+        promptPreview: "Corrigir login Mais detalhes",
+        replyPreview: "Ajustei o middleware auth.ts.",
+      },
+      {
+        key: "u2",
+        index: 1,
+        promptPreview: "Agora rode os testes",
+        replyPreview: "Todos os 12 testes passaram.",
+      },
+    ]);
+  });
+});

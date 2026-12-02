@@ -8,6 +8,13 @@ export interface WorkEntry {
   detail?: string;
   result?: string;
   failed?: boolean;
+  /** Structured metadata populated from RunToolItem when persisted for the run. */
+  toolName?: string;
+  input?: Record<string, unknown>;
+  output?: string;
+  truncated?: boolean;
+  exitCode?: number | null;
+  durationMs?: number;
 }
 export type Segment = { type: "text"; text: string } | { type: "work"; entries: WorkEntry[] };
 
@@ -119,6 +126,48 @@ export function summarizeWork(entries: WorkEntry[]): string {
     .join(" · ");
 }
 
+/** Compact elapsed time for a single tool call (`420ms`, `1.4s`, `2m 5s`). */
+export function formatDurationMs(ms: number | undefined): string | null {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return null;
+  if (ms < 1_000) return `${Math.round(ms).toLocaleString("en-US")}ms`;
+  const seconds = ms / 1_000;
+  if (seconds < 60) {
+    const formatted =
+      seconds < 10 ? seconds.toFixed(1).replace(/\.0$/, "") : String(Math.round(seconds));
+    return `${formatted}s`;
+  }
+  const totalSeconds = Math.round(seconds);
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainingSeconds = totalSeconds % 60;
+  return remainingSeconds === 0
+    ? `${minutes.toLocaleString("en-US")}m`
+    : `${minutes.toLocaleString("en-US")}m ${remainingSeconds}s`;
+}
+
+/** Human-readable representation of structured tool input arguments. */
+export function formatToolInput(input: Record<string, unknown> | undefined): string | null {
+  if (!input) return null;
+  const keys = Object.keys(input);
+  if (keys.length === 0) return null;
+  if (keys.length === 1 && (keys[0] === "command" || keys[0] === "cmd")) {
+    const value = input[keys[0]];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  try {
+    return JSON.stringify(input, null, 2);
+  } catch {
+    return null;
+  }
+}
+
+function durationBetween(startedAt: string, completedAt: string | null): number | undefined {
+  if (!completedAt) return undefined;
+  const start = Date.parse(startedAt);
+  const end = Date.parse(completedAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return undefined;
+  return Math.max(0, end - start);
+}
+
 const KIND_BY_ITEM: Partial<Record<RunToolItem["kind"], WorkKind>> = {
   command: "command",
   file_change: "edit",
@@ -182,10 +231,19 @@ export function applyToolItems(
                 cursor.set(runId, index + 1);
                 const item = items[index];
                 const failed = item.status === "failed" || item.status === "interrupted";
+                const durationMs = durationBetween(item.startedAt, item.completedAt);
+                const hasInput = item.input && Object.keys(item.input).length > 0;
+                const output = item.output && item.output.length > 0 ? item.output : undefined;
                 return {
                   ...entry,
                   kind: KIND_BY_ITEM[item.kind] ?? entry.kind,
                   failed: failed || undefined,
+                  ...(item.toolName ? { toolName: item.toolName } : {}),
+                  ...(hasInput ? { input: item.input } : {}),
+                  ...(output !== undefined ? { output } : {}),
+                  ...(item.truncated ? { truncated: true } : {}),
+                  ...(item.exitCode !== null ? { exitCode: item.exitCode } : {}),
+                  ...(durationMs !== undefined ? { durationMs } : {}),
                 };
               }),
             }
