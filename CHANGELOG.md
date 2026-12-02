@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased (performance: first load and transfer)
+
+- **Primeira carga 66% menor (gzip):** o entry preload caiu de ~1 653 kB crus /
+  418 kB gzip para ~570 kB crus / **142 kB gzip**. `three` (578 kB), `@xterm`
+  (340 kB) e a pilha de Markdown (147 kB) saíram do chunk compartilhado e agora
+  carregam só na superfície que os usa.
+- **gzip no servidor:** assets de texto acima de 1 kB são comprimidos sob
+  `Accept-Encoding: gzip`, com cache limitado por caminho+mtime+tamanho e
+  `Vary: Accept-Encoding`. Antes o servidor entregava tudo cru
+  (`vendor-react.js`: 178 708 → 56 652 bytes).
+
 ## Unreleased (desktop app)
 
 - **App desktop (Tauri 2)** em `desktop/`: janela nativa que carrega o mesmo

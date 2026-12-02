@@ -59,12 +59,21 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (id.includes("node_modules")) {
-              if (id.includes("react") || id.includes("react-dom")) {
-                return "vendor-react";
-              }
-              return "vendor";
+            if (!id.includes("node_modules")) return;
+            // Heavy libraries that only one lazy surface needs: keeping them out
+            // of the shared vendor chunk removes them from the first load.
+            if (id.includes("node_modules/three")) return "vendor-three";
+            if (id.includes("node_modules/@xterm")) return "vendor-xterm";
+            if (
+              /node_modules\/(react-markdown|remark-|micromark|mdast|hast|unified|unist|vfile|property-information|space-separated-tokens|comma-separated-tokens|html-url-attributes|devlop|bail|trough|is-plain-obj|zwitch|longest-streak|ccount|markdown-table|character-entities|decode-named-character-reference|trim-lines|estree-util)/.test(
+                id
+              )
+            )
+              return "vendor-markdown";
+            if (id.includes("react") || id.includes("react-dom")) {
+              return "vendor-react";
             }
+            return "vendor";
           },
         },
       },
