@@ -82,6 +82,7 @@ import { logValidationReport, validateSkills } from "./skills/validator";
 import { TerminalController } from "./terminal/controller";
 import { cleanupWorkspaces } from "./terminal/workspace-cleanup";
 import { redactSecrets, registerSecretSource } from "./utils/secret-redactor";
+import { acceptsGzip, gzipCached, isCompressible } from "./utils/static-encoding";
 import { isVsCodeSocket, VsCodeProxy } from "./vscode/proxy";
 import { createVsCodeRouter } from "./vscode/router";
 import { VsCodeService } from "./vscode/service";
@@ -405,8 +406,8 @@ function cacheControlFor(pathname: string): string {
   return "public, max-age=3600";
 }
 
-async function serveWebAsset(filePath: string, pathname: string): Promise<Response> {
-  const content = await readFile(filePath);
+async function serveWebAsset(filePath: string, pathname: string, req: Request): Promise<Response> {
+  const info = await stat(filePath);
   const ext = filePath.split(".").pop()?.toLowerCase() ?? "";
   const mime: Record<string, string> = {
     html: "text/html; charset=utf-8",
@@ -423,12 +424,18 @@ async function serveWebAsset(filePath: string, pathname: string): Promise<Respon
     woff2: "font/woff2",
     woff: "font/woff",
   };
-  return new Response(content, {
-    headers: {
-      "Content-Type": mime[ext] ?? "application/octet-stream",
-      "Cache-Control": cacheControlFor(pathname),
-    },
-  });
+  const gzip = acceptsGzip(req.headers.get("accept-encoding")) && isCompressible(ext, info.size);
+  const body = gzip
+    ? gzipCached(`${filePath}:${info.mtimeMs}:${info.size}`, await readFile(filePath))
+    : await readFile(filePath);
+  const headers: Record<string, string> = {
+    "Content-Type": mime[ext] ?? "application/octet-stream",
+    "Cache-Control": cacheControlFor(pathname),
+    Vary: "Accept-Encoding",
+  };
+  if (gzip) headers["Content-Encoding"] = "gzip";
+  // Bun types want a narrow BodyInit; a Buffer is a valid body at runtime.
+  return new Response(body as unknown as BodyInit, { headers });
 }
 
 async function serveSpaIndex(): Promise<Response> {
@@ -519,7 +526,7 @@ if (isProduction) {
 
     const assetPath = resolveWebAsset(pathname);
     if (assetPath && (await webFileExists(assetPath))) {
-      return serveWebAsset(assetPath, pathname);
+      return serveWebAsset(assetPath, pathname, c.req.raw);
     }
 
     // Never answer a missing asset/API path with the HTML shell.
