@@ -31,8 +31,30 @@ export class BroadcastHub {
   private clients = new Set<WsClient>();
   private taskWorkspaceCache = new Map<string, string | null>();
   private repoWorkspaceCache = new Map<string, string | null>();
+  /** Server-side observers (push notifications); never rendered to clients. */
+  private observers = new Set<(message: WsServerMessage) => void>();
 
   constructor(private db?: Db) {}
+
+  /**
+   * Registers a server-side observer for every broadcast message. Returning a
+   * function removes the observer. Exceptions in an observer never affect the
+   * broadcast itself.
+   */
+  observe(listener: (message: WsServerMessage) => void): () => void {
+    this.observers.add(listener);
+    return () => this.observers.delete(listener);
+  }
+
+  private notifyObservers(message: WsServerMessage): void {
+    for (const listener of this.observers) {
+      try {
+        listener(message);
+      } catch (error) {
+        console.warn("[BroadcastHub] observer failed:", error);
+      }
+    }
+  }
 
   // ─── Log batching ──────────────────────────────────────────────────────────
   // Accumulate agent_log events per task and flush as a single WS message every
@@ -160,6 +182,7 @@ export class BroadcastHub {
 
   /** Broadcast to all connected clients */
   broadcastAll(message: WsServerMessage): void {
+    this.notifyObservers(message);
     const msgWorkspaceId = this.getWorkspaceIdForMessage(message);
     const data = redactSecrets(JSON.stringify(message));
     for (const client of this.clients) {
@@ -180,6 +203,7 @@ export class BroadcastHub {
 
   /** Broadcast to clients subscribed to a specific task */
   broadcastToTask(taskId: string, message: WsServerMessage): void {
+    this.notifyObservers(message);
     const msgWorkspaceId = this.getWorkspaceIdForMessage(message);
     const data = redactSecrets(JSON.stringify(message));
     for (const client of this.clients) {

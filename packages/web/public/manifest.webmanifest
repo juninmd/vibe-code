@@ -11,6 +11,8 @@
   "background_color": "#09090b",
   "theme_color": "#09090b",
   "categories": ["developer", "productivity", "utilities"],
+  "launch_handler": { "client_mode": "navigate-existing" },
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -29,6 +31,22 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/desktop-workspace.png",
+      "sizes": "1440x900",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Conversa com o agente, alterações e contexto"
+    },
+    {
+      "src": "/screenshots/phone-workspace.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "A mesma sessão no celular"
     }
   ],
   "shortcuts": [

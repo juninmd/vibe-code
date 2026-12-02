@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api, setApiKey } from "./api/client";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoginScreen } from "./features/auth/LoginScreen";
+import { PwaPrompts } from "./pwa/PwaPrompts";
 
 const RemoteWorkspace = lazy(() => import("./features/remote-workspace/RemoteWorkspace"));
 
@@ -46,6 +47,7 @@ export default function App() {
             loadAuth();
           }}
         />
+        <PwaPrompts />
       </Suspense>
     </ErrorBoundary>
   );

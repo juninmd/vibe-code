@@ -104,6 +104,21 @@ export function initDatabase(dbPath: string): Database {
       value TEXT NOT NULL
     );
 
+    -- One row per browser/device that agreed to receive push notifications.
+    -- account_id is null in single-operator deployments (API key or auth off).
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id              TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(8)))),
+      endpoint        TEXT NOT NULL UNIQUE,
+      p256dh          TEXT NOT NULL,
+      auth            TEXT NOT NULL,
+      account_id      TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+      user_agent      TEXT,
+      failures        INTEGER NOT NULL DEFAULT 0,
+      last_success_at TEXT,
+      created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_push_subscriptions_account ON push_subscriptions(account_id);
+
     CREATE TABLE IF NOT EXISTS auth_sessions (
       id             TEXT PRIMARY KEY,
       github_id      TEXT NOT NULL,
