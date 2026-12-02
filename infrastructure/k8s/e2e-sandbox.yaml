@@ -1,0 +1,111 @@
+# Ephemeral sandbox used by scripts/k8s-e2e.ts to validate a branch image on a
+# real cluster. It never touches the production namespace or its data: its own
+# PVC, its own secret, `VIBE_AGENT_RUNNER=local` and a temporary access key.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vibe-code-e2e
+  labels:
+    app.kubernetes.io/part-of: vibe-code-e2e
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vibe-code-e2e-data
+  namespace: vibe-code-e2e
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vibe-code-e2e
+  namespace: vibe-code-e2e
+  labels:
+    app: vibe-code-e2e
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vibe-code-e2e
+  template:
+    metadata:
+      labels:
+        app: vibe-code-e2e
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: vibe-code
+          image: ghcr.io/juninmd/vibe-code:integration
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+              name: http
+          env:
+            - name: PORT
+              value: "3000"
+            - name: VIBE_CODE_DATA_DIR
+              value: /data
+            - name: VIBE_CODE_MAX_AGENTS
+              value: "1"
+            - name: VIBE_AGENT_RUNNER
+              value: local
+            - name: VIBE_CODE_API_KEY_ENABLED
+              value: "true"
+            - name: VIBE_CODE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vibe-code-e2e-secret
+                  key: VIBE_CODE_API_KEY
+            - name: HOME
+              value: /home/vibe
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "2Gi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: vibe-code-e2e-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vibe-code-e2e
+  namespace: vibe-code-e2e
+spec:
+  selector:
+    app: vibe-code-e2e
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
