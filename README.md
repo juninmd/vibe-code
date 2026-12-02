@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🚀 Vibe-Code · Harness Remote
+# 🚀 Vibe Code
 
 **Controle remoto para agentes de código autônomos.**<br/>
 Peça uma tarefa do celular, acompanhe o agente trabalhar e responda. Instalável como PWA.

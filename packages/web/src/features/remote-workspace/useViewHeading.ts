@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useRef } from "react";
 
-const APP_NAME = "Harness Remote";
+const APP_NAME = "Vibe Code";
 const UNSEEN_PREFIX = /^\(\d+\) /;
 
 /**

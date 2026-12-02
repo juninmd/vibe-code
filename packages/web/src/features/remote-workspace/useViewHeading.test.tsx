@@ -21,15 +21,15 @@ afterEach(() => {
 describe("useViewHeading", () => {
   it("names the tab after the view so screen readers and tab lists say where you are", () => {
     const { rerender } = render(<View view="session" title="Nova sessão" />);
-    expect(document.title).toBe("Nova sessão · Harness Remote");
+    expect(document.title).toBe("Nova sessão · Vibe Code");
     rerender(<View view="session" title="Corrigir login" />);
-    expect(document.title).toBe("Corrigir login · Harness Remote");
+    expect(document.title).toBe("Corrigir login · Vibe Code");
   });
 
   it("keeps the unseen-sessions count that useAttention puts in front", () => {
-    document.title = "(2) Harness Remote";
+    document.title = "(2) Vibe Code";
     render(<View view="skills" title="Skills" />);
-    expect(document.title).toBe("(2) Skills · Harness Remote");
+    expect(document.title).toBe("(2) Skills · Vibe Code");
   });
 
   it("moves focus to the new view's heading only when the view changes", () => {

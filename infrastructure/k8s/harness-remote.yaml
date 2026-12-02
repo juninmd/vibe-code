@@ -1,4 +1,4 @@
-# Harness Remote — single-node k3s deployment.
+# Vibe Code — single-node k3s deployment.
 #
 # Applied directly with `kubectl apply -f` (see DEPLOYMENT.md). The runtime is
 # identical to the desktop app: one Bun process serving /api, /ws, /health and

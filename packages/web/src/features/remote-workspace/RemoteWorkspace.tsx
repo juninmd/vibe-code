@@ -574,7 +574,7 @@ export default function RemoteWorkspace({
         <div className="rw-brand">
           <span className="rw-logo" aria-hidden="true" />
           <strong>
-            vibe<span>remote</span>
+            Vibe<span> Code</span>
           </strong>
           <button
             type="button"

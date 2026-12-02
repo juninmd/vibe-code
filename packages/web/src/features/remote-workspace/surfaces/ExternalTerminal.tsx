@@ -63,7 +63,7 @@ export function ExternalTerminal({ card, onBack }: { card: SessionCard; onBack: 
         </>
       ) : (
         <div className="rw-terminal-start">
-          <h2>Sessão aberta fora do vibe-code</h2>
+          <h2>Sessão aberta fora do Vibe Code</h2>
           <p>Um terminal novo no mesmo diretório retoma a conversa com:</p>
           <code className="rw-resume-command">{command}</code>
           <Button

@@ -1,6 +1,6 @@
-# Harness Remote — Deployment
+# Vibe Code — Deployment
 
-Harness Remote runs as a **single Bun container** (API + WebSocket + SPA on one
+Vibe Code runs as a **single Bun container** (API + WebSocket + SPA on one
 port). Two supported paths:
 
 - **Kubernetes (k3s)** — `infrastructure/k8s/harness-remote.yaml`. This is how
@@ -67,11 +67,11 @@ ArgoCD, not by hand:
 
 ---
 
-# Vibe-Code v2 — Docker Deployment Guide
+# Vibe Code — Docker Deployment Guide
 
 ## Overview
 
-This guide covers deploying Vibe-Code v2 as a self-hosted application using Docker Compose. The stack includes:
+This guide covers deploying Vibe Code as a self-hosted application using Docker Compose. The stack includes:
 
 - **Vibe-Code App** (backend Hono + frontend React)
 - **PostgreSQL 16** (persistent data)

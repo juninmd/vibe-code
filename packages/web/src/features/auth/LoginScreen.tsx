@@ -86,7 +86,7 @@ export function LoginScreen({
     <main className="rw-login">
       <section className="rw-login-card" aria-labelledby="rw-login-title">
         <p className="rw-login-brand">
-          <span className="rw-logo" aria-hidden="true" /> vibe <span>remote</span>
+          <span className="rw-logo" aria-hidden="true" /> Vibe <span>Code</span>
         </p>
         <h1 id="rw-login-title">Entre no seu workspace</h1>
         <p className="rw-login-lead">

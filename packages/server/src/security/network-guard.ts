@@ -48,7 +48,7 @@ export function rejectUnauthenticatedSocket(authenticated: boolean): Response | 
   );
 }
 
-const BLOCKED_PAGE = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>vibe remote</title>
+const BLOCKED_PAGE = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vibe Code</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#141414;color:#eee;font:15px/1.5 system-ui,sans-serif;padding:16px}main{max-width:420px}h1{font-size:20px}code{background:#262626;padding:1px 5px;border-radius:4px}</style></head>
 <body><main><h1>Acesso remoto bloqueado</h1><p>Este servidor está sem autenticação, então só aceita conexões da própria máquina.</p>
 <p>Para usar pelo celular, defina <code>VIBE_CODE_API_KEY</code> (ou o login GitHub OAuth) no servidor, reinicie e entre com a chave.</p></main></body></html>`;

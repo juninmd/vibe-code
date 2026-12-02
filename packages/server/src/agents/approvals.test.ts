@@ -27,6 +27,15 @@ describe("ApprovalBroker", () => {
     expect(notices[1]).toMatchObject({ kind: "resolved", reply: "always" });
   });
 
+  it("refuses a request nobody answers, so the run frees its slot", async () => {
+    const notices: ApprovalNotice[] = [];
+    const broker = new ApprovalBroker((n) => notices.push(n), 10);
+    const reply = broker.request("t1", "r1", ask("per_t"));
+    expect(await reply).toBe("reject");
+    expect(broker.hasPending("r1")).toBe(false);
+    expect(notices[1]).toMatchObject({ kind: "resolved", reply: "reject" });
+  });
+
   it("refuses answers for another task or a request already answered", () => {
     const broker = new ApprovalBroker(() => {});
     void broker.request("t1", "r1", ask("per_1"));

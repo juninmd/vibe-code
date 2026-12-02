@@ -113,10 +113,12 @@ export function secretManifest(config: K8sRunnerConfig, input: PodInput) {
       namespace: config.namespace,
       labels: labels(input),
     },
-    stringData: { ...input.env, OPENCODE_SERVER_PASSWORD: input.password } as Record<
-      string,
-      string
-    >,
+    // 1.x reads OPENCODE_SERVER_PASSWORD, 2.x OPENCODE_PASSWORD; an unset one would serve open.
+    stringData: {
+      ...input.env,
+      OPENCODE_SERVER_PASSWORD: input.password,
+      OPENCODE_PASSWORD: input.password,
+    } as Record<string, string>,
   };
 }
 
@@ -147,6 +149,8 @@ export function podManifest(config: K8sRunnerConfig, input: PodInput) {
       automountServiceAccountToken: false,
       enableServiceLinks: false,
       activeDeadlineSeconds: config.maxLifetimeSeconds,
+      // Grandchild shells of an aborted turn die with the pod; do not wait the 30 s default.
+      terminationGracePeriodSeconds: 5,
       ...(config.nodeName ? { affinity: sameNode(config.nodeName) } : {}),
       ...(config.imagePullSecret ? { imagePullSecrets: [{ name: config.imagePullSecret }] } : {}),
       securityContext: {

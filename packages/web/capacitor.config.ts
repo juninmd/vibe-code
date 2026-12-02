@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "com.vibecode.harness",
-  appName: "Harness Remote",
+  appName: "Vibe Code",
   webDir: "dist",
   server: {
     // http scheme lets the WebView call plain-http LAN servers without mixed-content blocks.
