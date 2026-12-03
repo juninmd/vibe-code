@@ -93,6 +93,8 @@ export function LiveSessionTerminal({
         ref={outputRef}
         className="rw-live-stream-output"
         aria-label="Saída ao vivo da sessão"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be keyboard reachable.
+        tabIndex={0}
         onScroll={(event) => {
           const bottom = isAtBottom(event.currentTarget);
           if (!bottom && follow) setFollow(false);
