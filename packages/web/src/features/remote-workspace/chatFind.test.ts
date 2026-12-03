@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectMatches, FIND_LIMIT, formatFindCount, stepIndex } from "./chatFind";
+import { collectMatches, FIND_LIMIT, formatFindCount, lowerWithMap, stepIndex } from "./chatFind";
 
 describe("stepIndex", () => {
   it("wraps in both directions and reports no hit as -1", () => {
@@ -27,5 +27,15 @@ describe("collectMatches", () => {
     const hits = collectMatches(root, "ERRO");
     expect(hits.map((range) => range.toString())).toEqual(["Erro", "erro"]);
     expect(collectMatches(root, "  ")).toEqual([]);
+  });
+});
+
+describe("lowerWithMap", () => {
+  it("maps lowered offsets back when lowercasing changes the length", () => {
+    const source = "İstanbul teste";
+    const { text, toOriginal } = lowerWithMap(source);
+    expect(text.length).toBeGreaterThan(source.length);
+    const at = text.indexOf("teste");
+    expect(source.slice(toOriginal(at), toOriginal(at + 5))).toBe("teste");
   });
 });

@@ -3,6 +3,7 @@ import { lstat, mkdir, readFile, realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { runnerDataDir } from "../agents/runners/k8s/pod-spec";
+import { assertSafeRef, parseNameStatusZ, parseNumstatZ } from "./diff-z";
 import { gitHubGitConfigEnv } from "./github-credentials";
 import { hookGuardEnv } from "./hook-guard";
 import type { ProviderRegistry } from "./providers/registry";
@@ -504,6 +505,8 @@ export class GitService {
   ): Promise<
     { path: string; status: string; additions: number; deletions: number; oldPath?: string }[]
   > {
+    assertSafeRef(baseBranch);
+    assertSafeRef(headBranch);
     const args = ["git"];
     if (opts.gitDir) args.push("--git-dir", opts.gitDir);
     const revision =
@@ -512,7 +515,7 @@ export class GitService {
             await this.exec(["git", "merge-base", baseBranch, "HEAD"], { cwd: opts.cwd })
           ).stdout.trim()
         : `${baseBranch}...${headBranch}`;
-    args.push("diff", "--numstat", "-M", revision);
+    args.push("diff", "--numstat", "-z", "-M", revision, "--");
 
     const numstat = await this.exec(args, { cwd: opts.cwd }).catch(() => ({
       stdout: "",
@@ -523,7 +526,7 @@ export class GitService {
     // Also get name-status for file status (A/M/D/R)
     const statusArgs = ["git"];
     if (opts.gitDir) statusArgs.push("--git-dir", opts.gitDir);
-    statusArgs.push("diff", "--name-status", "-M", revision);
+    statusArgs.push("diff", "--name-status", "-z", "-M", revision, "--");
 
     const nameStatus = await this.exec(statusArgs, { cwd: opts.cwd }).catch(() => ({
       stdout: "",
@@ -531,17 +534,7 @@ export class GitService {
       exitCode: 1,
     }));
 
-    const statusMap = new Map<string, { status: string; oldPath?: string }>();
-    for (const line of nameStatus.stdout.trim().split("\n")) {
-      if (!line) continue;
-      const parts = line.split("\t");
-      const code = parts[0].charAt(0);
-      const status =
-        code === "A" ? "added" : code === "D" ? "deleted" : code === "R" ? "renamed" : "modified";
-      const filePath = code === "R" ? parts[2] : parts[1];
-      const oldPath = code === "R" ? parts[1] : undefined;
-      if (filePath) statusMap.set(filePath, { status, oldPath });
-    }
+    const statusMap = parseNameStatusZ(nameStatus.stdout);
 
     const files: {
       path: string;
@@ -550,20 +543,14 @@ export class GitService {
       deletions: number;
       oldPath?: string;
     }[] = [];
-    for (const line of numstat.stdout.trim().split("\n")) {
-      if (!line) continue;
-      const [add, del, ...pathParts] = line.split("\t");
-      const filePath = pathParts
-        .join("\t")
-        .replace(/^.* => /, "")
-        .replace(/[{}]/g, "");
-      const info = statusMap.get(filePath);
+    for (const entry of parseNumstatZ(numstat.stdout)) {
+      const info = statusMap.get(entry.path);
       files.push({
-        path: filePath,
+        path: entry.path,
         status: info?.status ?? "modified",
-        additions: add === "-" ? 0 : parseInt(add, 10) || 0,
-        deletions: del === "-" ? 0 : parseInt(del, 10) || 0,
-        oldPath: info?.oldPath,
+        additions: entry.additions,
+        deletions: entry.deletions,
+        oldPath: info?.oldPath ?? entry.oldPath,
       });
     }
 
@@ -579,7 +566,9 @@ export class GitService {
           path,
           status: "added",
           additions:
-            content === null ? 0 : content.split("\n").length - (content.endsWith("\n") ? 1 : 0),
+            content === null || content === ""
+              ? 0
+              : content.split("\n").length - (content.endsWith("\n") ? 1 : 0),
           deletions: 0,
           oldPath: undefined,
         });
@@ -590,6 +579,9 @@ export class GitService {
 
   private async untrackedContent(cwd: string, path: string): Promise<string | null | undefined> {
     const target = resolve(cwd, path);
+    // Dangling symlinks make realpath throw; symlinks are never previewed anyway.
+    const info = await lstat(target);
+    if (!info.isFile()) return undefined;
     const local = relative(await realpath(cwd), await realpath(target));
     if (
       isAbsolute(local) ||
@@ -597,8 +589,6 @@ export class GitService {
       local.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`)
     )
       return undefined;
-    const info = await lstat(target);
-    if (!info.isFile()) return undefined;
     if (info.size > 1024 * 1024) return null;
     const content = await readFile(target);
     return content.includes(0) ? null : content.toString("utf8");
@@ -610,6 +600,8 @@ export class GitService {
     filePath: string,
     opts: { cwd?: string; gitDir?: string; workingTree?: boolean }
   ): Promise<string> {
+    assertSafeRef(baseBranch);
+    assertSafeRef(headBranch);
     const args = ["git"];
     if (opts.gitDir) args.push("--git-dir", opts.gitDir);
     if (opts.workingTree && opts.cwd) {

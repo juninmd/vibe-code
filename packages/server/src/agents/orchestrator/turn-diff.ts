@@ -2,6 +2,7 @@
 // before the turn against the snapshot before the next one, or against the worktree as it is now.
 import type { DiffFileSummary } from "@vibe-code/shared";
 import type { Db } from "../../db";
+import { parseNameStatusZ, parseNumstatZ } from "../../git/diff-z";
 import { git, snapshotTree } from "./checkpoints";
 
 export type TurnRange =
@@ -31,34 +32,21 @@ async function endRef(range: Extract<TurnRange, { ok: true }>) {
   return range.to ?? (await snapshotTree(range.worktree));
 }
 
-const STATUS = { A: "added", D: "deleted", R: "renamed" } as const;
-
 export async function turnDiffSummary(
   range: Extract<TurnRange, { ok: true }>
 ): Promise<DiffFileSummary[]> {
   const to = await endRef(range);
   const [numstat, names] = await Promise.all([
-    git(range.worktree, ["diff", "--numstat", "--no-renames", range.from, to]),
-    git(range.worktree, ["diff", "--name-status", "--no-renames", range.from, to]),
+    git(range.worktree, ["diff", "--numstat", "-z", "--no-renames", range.from, to]),
+    git(range.worktree, ["diff", "--name-status", "-z", "--no-renames", range.from, to]),
   ]);
-  const status = new Map<string, DiffFileSummary["status"]>();
-  for (const line of names.split("\n")) {
-    const [code, ...rest] = line.split("\t");
-    if (code && rest.length)
-      status.set(rest.join("\t"), STATUS[code[0] as keyof typeof STATUS] ?? "modified");
-  }
-  const files: DiffFileSummary[] = [];
-  for (const line of numstat.split("\n")) {
-    const [add, del, ...rest] = line.split("\t");
-    const path = rest.join("\t");
-    if (!path) continue;
-    files.push({
-      path,
-      status: status.get(path) ?? "modified",
-      additions: Number(add) || 0,
-      deletions: Number(del) || 0,
-    });
-  }
+  const status = parseNameStatusZ(names);
+  const files: DiffFileSummary[] = parseNumstatZ(numstat).map((e) => ({
+    path: e.path,
+    status: status.get(e.path)?.status ?? "modified",
+    additions: e.additions,
+    deletions: e.deletions,
+  }));
   return files;
 }
 

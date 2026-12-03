@@ -35,8 +35,10 @@ jobs:
 
       - name: Resolve tag
         id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          raw="${{ inputs.tag }}"
+          raw="$INPUT_TAG"
           if [ -z "$raw" ]; then
             raw="${GITHUB_REF_NAME}"
           fi
