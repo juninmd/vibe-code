@@ -587,3 +587,10 @@ A future summary signal derived from validation, review outcomes, and regression
 - Suporte a agendamento de tarefas (Cron).
 - Barra de busca e filtros avançados.
 - Notificações no navegador.
+
+## Unreleased (verdict tables readable on phones)
+
+- **Tabelas de rótulo/valor no celular:** a tabela de veredito do agente (duas
+  colunas) virava uma faixa de 390px com rolagem horizontal. Abaixo de 767px ela
+  empilha: rótulo em negrito e valor abaixo, sem rolagem. Tabelas de três ou
+  mais colunas continuam como grade com rolagem.
