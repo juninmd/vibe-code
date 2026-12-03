@@ -62,8 +62,10 @@ tela exercita na captura.
 | 23 | Configurações: Projetos | com dados | ok | ok |
 | 24 | Configurações: Interface | com dados | ok | ok |
 | 25 | Sessões | erro (API derrubada) | ok | ok |
+| 26 | Conversa | erro de histórico (simulado) | ok | ok |
+| 27 | Alterações | erro de diff (simulado) | ok | ok |
 
-Resultado: **50 de 50 verificações ok**.
+Resultado: **54 de 54 verificações ok**.
 
 ## Defeitos reproduzidos e corrigidos
 
@@ -85,9 +87,9 @@ Resultado: **50 de 50 verificações ok**.
   escuro.
 - **Login OAuth (GitHub/Google):** o ambiente de auditoria usa chave de acesso;
   os botões OAuth foram vistos, mas o retorno do provedor não foi exercitado.
-- **Estados de erro por tela:** só dois erros foram simulados (chave inválida e
-  lista de sessões indisponível). Erros de diff, terminal e marketplace não foram
-  provocados.
+- **Estados de erro por tela:** quatro erros foram simulados (chave inválida,
+  lista de sessões, histórico da conversa e diff). Erros de terminal e
+  marketplace não foram provocados.
 - **xterm:** excluído do axe (paleta ANSI própria); contraste do terminal não foi
   medido.
 
