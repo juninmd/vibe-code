@@ -16,7 +16,7 @@ const IDENTITY = {
 
 export class CheckpointConflict extends Error {}
 
-async function git(cwd: string, args: string[], env: Record<string, string> = {}) {
+export async function git(cwd: string, args: string[], env: Record<string, string> = {}) {
   const proc = Bun.spawn(["git", ...args], {
     cwd,
     env: { ...GitService.gitEnv(), ...env },
@@ -43,7 +43,7 @@ async function withScratchIndex<T>(work: (env: Record<string, string>) => Promis
 }
 
 /** Tree of the worktree as it is now: tracked and untracked files, minus ignored ones. */
-async function snapshotTree(worktree: string): Promise<string> {
+export async function snapshotTree(worktree: string): Promise<string> {
   return withScratchIndex(async (env) => {
     await git(worktree, ["read-tree", "HEAD"], env);
     await git(worktree, ["add", "-A", "."], env);

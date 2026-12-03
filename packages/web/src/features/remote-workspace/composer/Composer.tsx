@@ -29,6 +29,7 @@ import { enqueue, useMessageQueue } from "./messageQueueState";
 import { chipModelLabel, modelLabelFor } from "./modelLabel";
 import { PromptStashControls, PromptStashDrawer } from "./PromptStash";
 import { type StashedPrompt, usePromptStash } from "./promptStashStore";
+import { ImageStrip, useImageAttachments } from "./useImageAttachments";
 import "./composer-polish.css";
 
 const HARNESS_CATALOG = new Set(["opencode", "claude-code"]);
@@ -91,6 +92,8 @@ export function Composer({
   const position = recall?.draft === draft ? history.indexOf(recall.text) : -1;
   const composedText = history[position] ?? draft;
   const field = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const images = useImageAttachments(selected?.conversational ? selected.id : undefined);
 
   // Caret-aware `/` (skills) and `@` (diff files + prompt templates) trigger state.
   const triggerState = useComposerTriggerState();
@@ -251,7 +254,10 @@ export function Composer({
       return;
     }
     if (working && composedText.trim() && selected) {
-      updateQueue((current) => enqueue(current, composedText, crypto.randomUUID()));
+      updateQueue((current) =>
+        enqueue(current, images.withReferences(composedText), crypto.randomUUID())
+      );
+      images.clear();
       onPromptSent(composedText);
       setRecall(null);
       triggerState.reset();
@@ -259,7 +265,8 @@ export function Composer({
       return;
     }
     if (!composedText.trim() || working || workspace.sending) return;
-    if (await workspace.send(composedText)) {
+    if (await workspace.send(images.withReferences(composedText))) {
+      images.clear();
       onPromptSent(composedText);
       setRecall(null);
       triggerState.reset();
@@ -384,6 +391,7 @@ export function Composer({
                   </button>
                 </div>
               )}
+              <ImageStrip attachments={images} />
               <textarea
                 ref={field}
                 aria-label="Mensagem para o agente"
@@ -412,6 +420,22 @@ export function Composer({
                       e.target.selectionStart ?? e.target.value.length
                     )
                   );
+                }}
+                onPaste={(e) => {
+                  const files = [...e.clipboardData.files].filter((f) =>
+                    f.type.startsWith("image/")
+                  );
+                  if (!files.length || !images.enabled) return;
+                  e.preventDefault();
+                  void images.add(files);
+                }}
+                onDragOver={(e) =>
+                  images.enabled && e.dataTransfer.types.includes("Files") && e.preventDefault()
+                }
+                onDrop={(e) => {
+                  if (!images.enabled || !e.dataTransfer.files.length) return;
+                  e.preventDefault();
+                  void images.add([...e.dataTransfer.files]);
                 }}
                 onClick={(e) => syncCaret(e.currentTarget)}
                 onKeyUp={(e) => {
@@ -498,6 +522,30 @@ export function Composer({
                 >
                   <Icon name="plus" />
                 </button>
+                {images.enabled && (
+                  <>
+                    <input
+                      ref={fileInput}
+                      type="file"
+                      accept="image/png,image/jpeg,image/gif,image/webp"
+                      multiple
+                      hidden
+                      onChange={(e) => {
+                        void images.add([...(e.target.files ?? [])]);
+                        e.target.value = "";
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="rw-attach-button"
+                      aria-label="Anexar imagem"
+                      title="Anexar imagem (ou cole / arraste na caixa de texto)"
+                      onClick={() => fileInput.current?.click()}
+                    >
+                      <Icon name="plus" size={14} />
+                    </button>
+                  </>
+                )}
                 <PromptStashControls
                   count={promptStash.entries.length}
                   open={stashOpen}
