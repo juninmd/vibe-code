@@ -622,10 +622,16 @@ export class GitService {
         if (content === undefined) return "";
         if (content === null)
           return "Arquivo binário ou maior que 1 MiB; prévia de conteúdo indisponível.";
-        return `--- /dev/null\n+++ b/${filePath}\n${content
-          .split("\n")
-          .map((line) => `+${line}`)
-          .join("\n")}`;
+        // A unified diff needs a hunk header; without it consumers that render
+        // patches (the review pane) show an empty body for every new file.
+        const lines = content.split("\n");
+        if (lines.at(-1) === "") lines.pop();
+        return [
+          "--- /dev/null",
+          `+++ b/${filePath}`,
+          `@@ -0,0 +1,${lines.length} @@`,
+          ...lines.map((line) => `+${line}`),
+        ].join("\n");
       }
     }
     const revision =

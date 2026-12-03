@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased (session UI: phone toolbar, tables, new-file diffs)
+
+- **Diff de arquivo novo não fica mais em branco:** o patch de arquivo não
+  rastreado vinha sem cabeçalho `@@`, e o renderizador só desenhava linhas
+  dentro de um hunk — a aba Alterações mostrava o arquivo e um painel vazio.
+  O servidor agora emite `@@ -0,0 +1,N @@` e o parser aceita patch sem hunk.
+- **Nome do arquivo no diff:** as três partes da linha (status, nome, +/−)
+  dividiam o espaço em três colunas iguais e `NOTES.md` virava `NOTE...`; só o
+  nome cresce.
+- **Tabelas Markdown no celular:** o rótulo não quebra mais no meio
+  ("Alterad/o") e a tabela rola na horizontal.
+- **Toolbar da sessão no celular:** as três abas (Conversa, Terminal,
+  Alterações) ficam numa linha própria e as ações (VS Code, Criar PR,
+  arquivar) na de baixo; o texto de estado sai da barra (já está no Contexto).
+- **Diff no celular:** quebra de linha vem ligada por padrão; a escolha manual
+  continua valendo.
+- `scripts/ui-shots.ts` captura as superfícies da sessão para revisão de UI.
+
 ## Unreleased (fix: push keys are server state)
 
 - **Incidente em produção:** com login OAuth configurado (`isPerUserMode`), o

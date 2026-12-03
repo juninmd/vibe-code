@@ -39,6 +39,10 @@ test("reviews committed, dirty and new files without staging or committing the o
     expect(await service.diffFileContent("main", "HEAD", "new.md", opts)).toContain(
       "+new file awaiting review"
     );
+    // A new file needs a hunk header, otherwise a patch renderer shows nothing.
+    expect(await service.diffFileContent("main", "HEAD", "new.md", opts)).toContain(
+      "@@ -0,0 +1,1 @@"
+    );
     expect(await service.diffFileContent("main", "HEAD", "binary.bin", opts)).toContain("binário");
     expect(git("status", "--porcelain")).toBe(before);
   } finally {

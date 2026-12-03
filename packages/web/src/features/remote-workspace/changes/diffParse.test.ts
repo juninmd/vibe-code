@@ -16,6 +16,16 @@ index 1..2 100644
 `;
 
 describe("parsePatch", () => {
+  it("renders a patch that has no hunk header yet", () => {
+    const p = parsePatch("--- /dev/null\n+++ b/new.md\n+a\n+b\n");
+    expect(p.preamble).toHaveLength(2);
+    expect(p.hunks).toHaveLength(1);
+    expect(p.hunks[0].lines).toMatchObject([
+      { kind: "add", text: "a", newNo: 1 },
+      { kind: "add", text: "b", newNo: 2 },
+    ]);
+  });
+
   it("numbers old and new lines per hunk", () => {
     const p = parsePatch(PATCH);
     expect(p.preamble).toHaveLength(4);

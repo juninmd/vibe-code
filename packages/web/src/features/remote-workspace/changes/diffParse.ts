@@ -35,8 +35,28 @@ export function parsePatch(patch: string): ParsedPatch {
       continue;
     }
     if (!current) {
-      if (raw) out.preamble.push(raw);
-      continue;
+      // A patch without a hunk header (e.g. a brand-new file produced by an
+      // older server) still has +/- lines after the file headers; start a hunk
+      // instead of dropping them.
+      if (
+        raw.startsWith("+++") ||
+        raw.startsWith("---") ||
+        raw.startsWith("diff ") ||
+        raw.startsWith("index ")
+      ) {
+        if (raw) out.preamble.push(raw);
+        continue;
+      }
+      if (raw.startsWith("+") || raw.startsWith("-") || raw.startsWith(" ")) {
+        current = { header: "@@ -0,0 +1,0 @@", lines: [] };
+        out.hunks.push(current);
+        oldNo = 0;
+        // A new file starts at line 1 on the new side, like a real `+1` hunk.
+        newNo = 1;
+      } else {
+        if (raw) out.preamble.push(raw);
+        continue;
+      }
     }
     if (raw.startsWith("+"))
       current.lines.push({ kind: "add", text: raw.slice(1), newNo: newNo++ });

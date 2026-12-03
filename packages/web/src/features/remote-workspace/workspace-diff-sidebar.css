@@ -228,6 +228,17 @@
   font-weight: 550;
 }
 
+/* The nav rule gives every direct span `flex: 1`, which split the row into three
+   equal columns and truncated "NOTES.md" to "NOTE...". Only the name grows. */
+.rw-diff-layout nav button > .rw-diff-file-name {
+  flex: 1 1 0%;
+}
+
+.rw-diff-layout nav button > .rw-diff-file-status,
+.rw-diff-layout nav button > .rw-diff-file-stats {
+  flex: 0 0 auto;
+}
+
 .rw-diff-file-btn.is-viewed .rw-diff-file-name {
   color: var(--rw-faint);
 }
