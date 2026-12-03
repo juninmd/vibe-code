@@ -467,3 +467,8 @@
     display: none;
   }
 }
+
+.rw-quote-button { position: fixed; z-index: 40; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--rw-border); border-radius: 8px; background: var(--rw-panel, var(--rw-sunken)); color: var(--rw-text); font: inherit; font-size: var(--rw-text-sm); box-shadow: 0 4px 16px rgb(0 0 0 / 25%); cursor: pointer; }
+.rw-quote-button:hover { border-color: var(--rw-accent); }
+.rw-quote-button:focus-visible { outline: 2px solid var(--rw-accent); outline-offset: 1px; }
+@media (max-width: 767px) { .rw-quote-button { min-height: 44px; padding: 0 16px; } }

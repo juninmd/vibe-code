@@ -16,6 +16,7 @@ import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { MemoryService } from "../agents/memory-service";
 import type { Orchestrator } from "../agents/orchestrator";
+import { MAX_ATTACHMENT_BYTES, saveImageAttachment } from "../agents/orchestrator/attachments";
 import {
   appendRuntimeContextHints,
   buildContextAsync,
@@ -27,6 +28,7 @@ import {
   buildTaskExecutionPlan,
   materializeTaskExecutionPlan,
 } from "../agents/orchestrator/task-plan";
+import { resolveTurnRange, turnDiffFile, turnDiffSummary } from "../agents/orchestrator/turn-diff";
 import {
   ArtifactError,
   type ArtifactStore,
@@ -663,6 +665,45 @@ export function createTasksRouter(
     const current = db.tasks.getById(id);
     if (current) orchestrator.hub.broadcastAll({ type: "task_updated", task: current });
     return c.json({ data: { rewound: outcome.rewound, message: outcome.message } });
+  });
+
+  /** Stores a pasted image in the session workspace and returns its relative path. */
+  router.post("/:id/attachments", async (c) => {
+    const id = c.req.param("id");
+    const denied = await taskAccessDenied(c, db, id);
+    if (denied) return denied;
+    const task = db.tasks.getById(id);
+    if (!task?.tags.includes(REMOTE_SESSION_TAG))
+      return c.json({ error: "not_found", message: "Session not found" }, 404);
+    const parsed = z
+      .object({
+        data: z
+          .string()
+          .min(1)
+          .max(Math.ceil((MAX_ATTACHMENT_BYTES * 4) / 3) + 8),
+      })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      return c.json({ error: "invalid_input", message: "Image data is required (max 5 MB)." }, 400);
+    const run = db.runs.listByTask(id).find((candidate) => !!candidate.worktreePath);
+    if (!run?.worktreePath)
+      return c.json(
+        { error: "invalid_state", message: "Send the first message before attaching." },
+        409
+      );
+    const saved = await saveImageAttachment(run.worktreePath, parsed.data.data);
+    if (!saved.ok)
+      return c.json(
+        {
+          error: saved.error,
+          message:
+            saved.error === "too_large"
+              ? "Image is larger than 5 MB."
+              : "Only PNG, JPEG, GIF or WebP images.",
+        },
+        saved.error === "too_large" ? 413 : 415
+      );
+    return c.json({ data: { path: saved.path } }, 201);
   });
 
   router.get("/:id/approvals", async (c) => {
@@ -1531,6 +1572,28 @@ export function createTasksRouter(
     if (!task.branchName)
       return c.json({ data: { files: [], totalAdditions: 0, totalDeletions: 0 } as DiffSummary });
 
+    const turn = c.req.query("turn");
+    if (turn) {
+      const range = resolveTurnRange(db, task.id, turn);
+      if (!range.ok)
+        return c.json({ error: "turn_unavailable", message: range.message }, range.status);
+      try {
+        const files = await turnDiffSummary(range);
+        return c.json({
+          data: {
+            files,
+            totalAdditions: files.reduce((s, f) => s + f.additions, 0),
+            totalDeletions: files.reduce((s, f) => s + f.deletions, 0),
+          } satisfies DiffSummary,
+        });
+      } catch (err) {
+        return c.json(
+          { error: "diff_failed", message: err instanceof Error ? err.message : String(err) },
+          500
+        );
+      }
+    }
+
     const repo = db.repos.getById(task.repoId);
     if (!repo) return c.json({ error: "not_found", message: "Repository not found" }, 404);
 
@@ -1595,6 +1658,21 @@ export function createTasksRouter(
     const task = db.tasks.getById(c.req.param("id"));
     if (!task) return c.json({ error: "not_found", message: "Task not found" }, 404);
     if (!task.branchName) return c.json({ data: { patch: "" } });
+
+    const turn = c.req.query("turn");
+    if (turn) {
+      const range = resolveTurnRange(db, task.id, turn);
+      if (!range.ok)
+        return c.json({ error: "turn_unavailable", message: range.message }, range.status);
+      try {
+        return c.json({ data: { patch: await turnDiffFile(range, decoded) } });
+      } catch (err) {
+        return c.json(
+          { error: "diff_failed", message: err instanceof Error ? err.message : String(err) },
+          500
+        );
+      }
+    }
 
     const repo = db.repos.getById(task.repoId);
     if (!repo) return c.json({ error: "not_found", message: "Repository not found" }, 404);
