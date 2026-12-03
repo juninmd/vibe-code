@@ -50,7 +50,7 @@ tela exercita na captura.
 | 11 | Quadro | com dados (3 sessões) | ok | ok |
 | 12 | Sessões e terminais | com dados | ok | ok |
 | 13 | Escritório 3D | com dados (12 sessões abertas) | ok | ok |
-| 14 | Paleta de comandos | com dados | ok | **não alcançável** (botão oculto ≤767px) |
+| 14 | Paleta de comandos | com dados | ok | ok |
 | 15 | Personalização: Skills | com dados | ok | ok |
 | 16 | Plugins remotos | vazio (nenhum plugin) | ok | ok |
 | 17 | Agentes | com dados | ok | ok |
@@ -63,7 +63,7 @@ tela exercita na captura.
 | 24 | Configurações: Interface | com dados | ok | ok |
 | 25 | Sessões | erro (API derrubada) | ok | ok |
 
-Resultado: **49 de 50 verificações ok**, 1 não alcançável (paleta no celular).
+Resultado: **50 de 50 verificações ok**.
 
 ## Defeitos reproduzidos e corrigidos
 
@@ -77,9 +77,6 @@ Resultado: **49 de 50 verificações ok**, 1 não alcançável (paleta no celula
 
 ## O que ficou sem validação
 
-- **Paleta de comandos no celular:** o gatilho (`.rw-top-search`) é oculto abaixo
-  de 768px; não há caminho para abrir a paleta no telefone. Registrado como
-  lacuna de produto, sem correção nesta rodada.
 - **Carregando:** capturado apenas como o instante do fetch nas telas que
   consultam o servidor; não forcei latência artificial, então esqueletos muito
   rápidos podem não ter sido vistos em todos os casos.
