@@ -883,3 +883,37 @@
   .rw-table-scroll :is(th, td):first-child { white-space: nowrap; }
   .rw-table-scroll { overscroll-behavior-x: contain; }
 }
+
+@media (max-width: 767px) {
+  /* Two-column tables are label/value reports (the agent's verdict table).
+     On a phone they read better stacked than squeezed into 390px: each row
+     becomes a small block, no horizontal scroll. Wider tables keep the grid. */
+  .rw-table-scroll:has(table > tbody > tr > td:nth-child(2):last-child) table,
+  .rw-table-scroll:has(table > tbody > tr > td:nth-child(2):last-child) tbody {
+    display: block;
+    width: 100%;
+  }
+  .rw-table-scroll:has(table > tbody > tr > td:nth-child(2):last-child) thead {
+    display: none;
+  }
+  .rw-table-scroll:has(table > tbody > tr > td:nth-child(2):last-child) tr {
+    display: grid;
+    gap: 2px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--rw-border);
+  }
+  .rw-table-scroll:has(table > tbody > tr > td:nth-child(2):last-child) tr:last-child {
+    border-bottom: 0;
+  }
+  .rw-table-scroll:has(table > tbody > tr > td:nth-child(2):last-child) td {
+    display: block;
+    padding: 0;
+    border-bottom: 0;
+    max-width: none;
+  }
+  .rw-table-scroll:has(table > tbody > tr > td:nth-child(2):last-child) td:first-child {
+    color: var(--rw-strong);
+    font-weight: 600;
+    white-space: normal;
+  }
+}
