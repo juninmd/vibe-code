@@ -17,8 +17,8 @@
   --rw-border-strong: #464039;
   --rw-text: #e9e6df;
   --rw-secondary: #b7b3aa;
-  --rw-muted: #969187;
-  --rw-faint: #6b6860;
+  --rw-muted: #a09b92;
+  --rw-faint: #93908a;
   --rw-accent: #dfb187;
   --rw-accent-soft: #30271f;
   --rw-accent-line: #8c7158;
@@ -58,7 +58,7 @@
   --rw-text: #24211c;
   --rw-secondary: #4f4a42;
   --rw-muted: #67615a;
-  --rw-faint: #8e877b;
+  --rw-faint: #6b665e;
   --rw-accent: #95561d;
   --rw-accent-soft: #f2e4d4;
   --rw-accent-line: #c9a27a;
@@ -940,3 +940,8 @@
 /* Provider errors often carry a long URL or a one-line JSON: wrap it instead of
    letting the card push the whole transcript sideways on a phone. */
 .rw-message-error > span { min-width: 0; overflow-wrap: anywhere; }
+
+/* An empty session should not leave the hint glued under the intro with a dead
+   area below; centre it between the intro and the composer. */
+.rw-transcript:has(.rw-thread-empty) { display: flex; flex-direction: column; min-height: 100%; }
+.rw-thread-empty { flex: 1; justify-content: center; padding-block: 24px 56px; }
