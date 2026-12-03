@@ -23,6 +23,7 @@ import {
   toggleAllDirectories,
 } from "./diffTree";
 import { nextUnviewed } from "./reviewProgress";
+import { TurnScopeSelect, useTurnScopes } from "./turnScope";
 import "../workspace-diff-sidebar.css";
 
 const LAYOUT_KEY = "rw.diffLayout";
@@ -136,8 +137,11 @@ export function ChangesView({
     });
   };
 
-  const diff = useSessionDiff(workspace);
   const sessionId = workspace.selected?.id;
+  const [turn, setTurn] = useState("");
+  const turns = useTurnScopes(sessionId, !!workspace.selected?.conversational);
+  const activeTurn = turns.some((option) => option.id === turn) ? turn : "";
+  const diff = useSessionDiff(workspace, activeTurn);
   const review = useDiffReview(sessionId);
   const changes = diff.data?.files ?? [];
 
@@ -184,8 +188,11 @@ export function ChangesView({
     visible[0];
 
   const patch = useQuery({
-    queryKey: ["unified-prototype", "patch", sessionId, current?.path],
-    queryFn: () => api.tasks.diffFile(sessionId ?? "", current?.path ?? ""),
+    queryKey: ["unified-prototype", "patch", sessionId, activeTurn, current?.path],
+    queryFn: () =>
+      activeTurn
+        ? api.tasks.diffFile(sessionId ?? "", current?.path ?? "", activeTurn)
+        : api.tasks.diffFile(sessionId ?? "", current?.path ?? ""),
     enabled: !!current,
     refetchInterval: 5_000,
     retry: false,
@@ -466,6 +473,7 @@ export function ChangesView({
             comentar · <kbd>v</kbd> visto e próximo · <kbd>u</kbd> próximo não visto
           </p>
         </div>
+        <TurnScopeSelect turns={turns} value={activeTurn} onChange={setTurn} />
         <div className="rw-diff-breakdown-wrap" ref={breakdownRef}>
           <button
             type="button"

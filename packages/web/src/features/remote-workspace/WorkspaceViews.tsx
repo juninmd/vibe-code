@@ -30,6 +30,7 @@ import { Icon } from "./Icon";
 import { McpAuthNotice } from "./McpConnections";
 import { STATUS } from "./model";
 import { QuestionList } from "./QuestionCard";
+import { QuoteSelection } from "./QuoteSelection";
 import { ReasoningBlock } from "./ReasoningBlock";
 import { GROUP_LABELS, type GroupBy, groupSessions } from "./surfaces/grouping";
 import { TodoPanel } from "./TodoPanel";
@@ -145,12 +146,15 @@ export function DiffSummaryStrip({
 export function Conversation({
   workspace,
   onSuggest,
+  onQuote,
   onOpenSettings,
   onCompose,
   onRetry,
 }: {
   workspace: Workspace;
   onSuggest: (text: string) => void;
+  /** Adds a quoted passage of an answer to the composer. */
+  onQuote?: (quote: string) => void;
   onOpenSettings?: (section: string) => void;
   /** Focuses the composer from the empty transcript. */
   onCompose?: () => void;
@@ -317,6 +321,7 @@ export function Conversation({
           onClose={() => setFinding(false)}
         />
       )}
+      {onQuote && <QuoteSelection container={scroll.current} onQuote={onQuote} />}
       <section
         className="rw-conversation"
         ref={scroll}

@@ -468,11 +468,19 @@ export const api = {
         timeoutMs: PR_PUBLISH_TIMEOUT_MS,
       }),
     clone: (id: string) => request<Task>(`/tasks/${id}/clone`, { method: "POST" }),
+    attach: (id: string, data: string) =>
+      request<{ path: string }>(`/tasks/${id}/attachments`, {
+        method: "POST",
+        body: JSON.stringify({ data }),
+      }),
     runs: (id: string) => request<AgentRun[]>(`/tasks/${id}/runs`),
     artifacts: (id: string) => request<TaskArtifact[]>(`/tasks/${id}/artifacts`),
-    diff: (id: string) => request<DiffSummary>(`/tasks/${id}/diff`),
-    diffFile: (id: string, path: string) =>
-      request<{ patch: string }>(`/tasks/${id}/diff/file?path=${encodeURIComponent(path)}`),
+    diff: (id: string, turn?: string) =>
+      request<DiffSummary>(`/tasks/${id}/diff${turn ? `?turn=${encodeURIComponent(turn)}` : ""}`),
+    diffFile: (id: string, path: string, turn?: string) =>
+      request<{ patch: string }>(
+        `/tasks/${id}/diff/file?path=${encodeURIComponent(path)}${turn ? `&turn=${encodeURIComponent(turn)}` : ""}`
+      ),
     matchedSkills: (id: string) => request<string[]>(`/tasks/${id}/matched-skills`),
     previewPrompt: (id: string) =>
       request<{ prompt: string }>(`/tasks/${id}/preview-prompt`, { method: "POST" }),

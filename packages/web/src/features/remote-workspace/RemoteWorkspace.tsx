@@ -23,6 +23,7 @@ import type { ManagementPage } from "./ManagementViews";
 import { MCP_LABELS, takeConnectResult, useMcpConnections } from "./McpConnections";
 import { STATUS } from "./model";
 import { NavGroup } from "./NavGroup";
+import { appendQuote } from "./quoteSelection";
 import { SessionList, type UndoArchiveNotice } from "./SessionList";
 import { SIDEBAR_DEFAULT, SidebarResizer, useSidebarWidth } from "./SidebarResizer";
 import { isSurface, SURFACES, type SurfacePage, SurfaceViews } from "./surfaces/SurfaceViews";
@@ -1001,6 +1002,10 @@ export default function RemoteWorkspace({
                     onOpenSettings={(section) => openManagement("settings", section)}
                     onSuggest={(text) => {
                       setDraft(text);
+                      focusComposer();
+                    }}
+                    onQuote={(quote) => {
+                      setDraft(appendQuote(draft, quote));
                       focusComposer();
                     }}
                     onCompose={focusComposer}
