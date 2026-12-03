@@ -78,7 +78,16 @@ export function ChangesView({
   const [layout, setLayoutState] = useState<"unified" | "split">(() =>
     readPref(LAYOUT_KEY) === "split" ? "split" : "unified"
   );
-  const [wordWrap, setWordWrapState] = useState<boolean>(() => readPref(WRAP_KEY) === "1");
+  const [wordWrap, setWordWrapState] = useState<boolean>(() => {
+    const saved = readPref(WRAP_KEY);
+    // A phone screen is narrower than most diff lines, so wrapping is the
+    // readable default there; the toggle still wins once the person chooses.
+    const narrow =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(max-width: 767px)").matches
+        : false;
+    return saved === null ? narrow : saved === "1";
+  });
   const [fileView, setFileViewState] = useState<"tree" | "list">(() =>
     readPref(FILE_VIEW_KEY) === "list" ? "list" : "tree"
   );

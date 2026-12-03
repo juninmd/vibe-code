@@ -864,3 +864,22 @@
 .rw-table-copy { position: absolute; top: 2px; right: 2px; }
 .rw-question-keys { display: block; margin: 2px 0 6px; color: var(--rw-muted); font-size: var(--rw-text-sm); }
 .rw-composer-limit { margin: 0 0 6px; color: var(--rw-red); font-size: var(--rw-text-sm); }
+
+@media (max-width: 767px) {
+  /* Phone session toolbar: the tab list owns a full row so all three views stay
+     reachable; VS Code, PR and archive share the row below with finger size. */
+  .rw-session-toolbar { flex-wrap: wrap; height: auto; align-content: center; }
+  .rw-tabs { flex: 1 1 100%; order: 1; gap: 18px; }
+  .rw-tabs button { font-size: var(--rw-text-body); }
+  .rw-session-meta { flex: 1 1 100%; order: 2; justify-content: flex-end; padding-bottom: 6px; }
+  .rw-session-state { display: none; }
+}
+
+@media (max-width: 767px) {
+  /* Markdown tables: keep the label column readable and scroll sideways instead
+     of breaking words like "Alterado" in the middle. */
+  .rw-table-scroll table { width: max-content; min-width: 100%; }
+  .rw-table-scroll :is(th, td) { max-width: 18rem; overflow-wrap: break-word; }
+  .rw-table-scroll :is(th, td):first-child { white-space: nowrap; }
+  .rw-table-scroll { overscroll-behavior-x: contain; }
+}
