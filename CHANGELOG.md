@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased (composer chip shows the session model)
+
+- **Celular:** o chip do compositor mostrava "Modelo padrão" numa sessão que já
+  tinha modelo definido — o rótulo ignorava `selected.model`. Agora a ordem é
+  override do próximo turno → modelo da sessão → rascunho, com o id curto
+  (`deepseek-v4.1-flash`). Regra extraída para `composer/modelLabel.ts` com teste.
+
 ## Unreleased (session UI: phone toolbar, tables, new-file diffs)
 
 - **Diff de arquivo novo não fica mais em branco:** o patch de arquivo não
