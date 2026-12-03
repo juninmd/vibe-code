@@ -41,7 +41,7 @@ export function ShortcutList({ items }: { items: [string, string][] }) {
   return (
     <dl className="rw-shortcut-list">
       {items.map(([label, shortcut]) => (
-        <div key={shortcut}>
+        <div key={label}>
           <dt>{label}</dt>
           <dd>
             <Kbd>{formatShortcut(shortcut)}</Kbd>

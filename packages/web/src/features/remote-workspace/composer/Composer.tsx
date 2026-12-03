@@ -28,6 +28,7 @@ import { MAX_MESSAGE_CHARS } from "./messageLimit";
 import { enqueue, useMessageQueue } from "./messageQueueState";
 import { chipModelLabel, modelLabelFor } from "./modelLabel";
 import { PromptStashControls, PromptStashDrawer } from "./PromptStash";
+import { usePasteToFocus } from "./pasteToFocus";
 import { type StashedPrompt, usePromptStash } from "./promptStashStore";
 import "./composer-polish.css";
 
@@ -223,18 +224,32 @@ export function Composer({
   }, [editingQueue, setDraft]);
 
   // Queued messages go out one at a time as soon as the agent is free (skipping any card being edited).
+  // A card the server refused stays queued but is not retried in a loop; a new turn or queue change retries.
+  const [refusedId, setRefusedId] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the queue length and turn state are the reset triggers.
+  useEffect(() => setRefusedId(null), [working, queue.length]);
   useEffect(() => {
     if (!queue.length || working || workspace.sending || sendingQueued.current) return;
-    const next = queue.find((item) => item.id !== editingQueue?.id);
+    const next = queue.find((item) => item.id !== editingQueue?.id && item.id !== refusedId);
     if (!next) return;
     sendingQueued.current = true;
     void workspace.send(next.text).then((sent) => {
       if (sent) updateQueue((current) => current.filter((m) => m.id !== next.id));
+      else setRefusedId(next.id);
       sendingQueued.current = false;
     });
-  }, [queue, editingQueue?.id, working, workspace.sending, workspace.send, updateQueue]);
+  }, [queue, editingQueue?.id, refusedId, working, workspace.sending, workspace.send, updateQueue]);
 
   const tooLong = composedText.length > MAX_MESSAGE_CHARS;
+  const editQueued = (message: { id: string; text: string }) => {
+    setEditingQueue((current) => ({
+      id: message.id,
+      previousDraft: current ? current.previousDraft : draft,
+    }));
+    setRecall(null);
+    setDraft(message.text);
+    field.current?.focus();
+  };
   const send = async () => {
     if (tooLong) return;
     if (editingQueue) {
@@ -298,6 +313,11 @@ export function Composer({
     fitComposer();
   }, [composedText]);
 
+  usePasteToFocus(
+    field,
+    useCallback((text: string) => setDraft(`${draft}${text}`), [draft, setDraft])
+  );
+
   const syncCaret = (el: HTMLTextAreaElement) => {
     triggerState.followCaret(detectComposerTrigger(el.value, el.selectionStart ?? el.value.length));
   };
@@ -323,15 +343,7 @@ export function Composer({
             editingId={editingQueue?.id ?? null}
             onCancelEdit={cancelQueueEdit}
             onChange={updateQueue}
-            onEdit={(message) => {
-              setEditingQueue((current) => ({
-                id: message.id,
-                previousDraft: current ? current.previousDraft : draft,
-              }));
-              setRecall(null);
-              setDraft(message.text);
-              field.current?.focus();
-            }}
+            onEdit={editQueued}
             onSendNow={() => void workspace.stop()}
           />
         )}
@@ -436,6 +448,27 @@ export function Composer({
                     e.preventDefault();
                     if (composedText.trim()) stashCurrentDraft();
                     else setStashOpen((open) => !open);
+                    return;
+                  }
+                  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === "ArrowUp") {
+                    // Same chord as T3 Code: pull the newest queued message back to edit it.
+                    if (!editingQueue && queue.length) {
+                      e.preventDefault();
+                      editQueued(queue[queue.length - 1]);
+                      return;
+                    }
+                  }
+                  if (
+                    e.key === "Enter" &&
+                    e.shiftKey &&
+                    (e.metaKey || e.ctrlKey) &&
+                    working &&
+                    !editingQueue &&
+                    queue.length
+                  ) {
+                    // Interrupts the turn so the first queued message goes out now.
+                    e.preventDefault();
+                    void workspace.stop();
                     return;
                   }
                   if (activeTrigger) {

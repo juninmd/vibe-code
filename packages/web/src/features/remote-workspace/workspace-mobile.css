@@ -38,6 +38,7 @@
 /* Composer on phones: the text box is the last thing above the safe area; harness, model and permission fold into one chip. */
 .rw-settings-chip { display: none; }
 @media (max-width: 767px) {
+  .rw-root { height: calc(100dvh - var(--rw-kb-inset, 0px)); }
   .rw-composer-dock { padding-bottom: env(safe-area-inset-bottom); }
   .rw-composer-wrap { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   .rw-composer-hint, .rw-composer-caption { display: none; }

@@ -22,6 +22,7 @@ import {
   flattenTreeFilePaths,
   toggleAllDirectories,
 } from "./diffTree";
+import { nextUnviewed } from "./reviewProgress";
 import "../workspace-diff-sidebar.css";
 
 const LAYOUT_KEY = "rw.diffLayout";
@@ -288,8 +289,8 @@ export function ChangesView({
     }
   }, [diffFindOpen]);
 
-  const keys = useRef({ orderedVisiblePaths, current, parsed, hunk, select, toggleViewed });
-  keys.current = { orderedVisiblePaths, current, parsed, hunk, select, toggleViewed };
+  const keys = useRef({ orderedVisiblePaths, current, parsed, hunk, select, toggleViewed, viewed });
+  keys.current = { orderedVisiblePaths, current, parsed, hunk, select, toggleViewed, viewed };
 
   // Reliable j/k/n/p/c/v & Ctrl/Cmd+F review shortcuts whenever the Changes tab is visible.
   useEffect(() => {
@@ -318,6 +319,7 @@ export function ChangesView({
         hunk: at,
         select: pickFile,
         toggleViewed: flipViewed,
+        viewed: viewedNow,
       } = keys.current;
       const index = file ? paths.indexOf(file.path) : -1;
       if (event.key === "j" && paths[index + 1]) {
@@ -335,6 +337,15 @@ export function ChangesView({
       } else if (event.key === "v" && file) {
         event.preventDefault();
         flipViewed(file.path);
+        // Marking a file reviewed moves on, so `v` alone walks the whole diff.
+        const next = viewedNow.has(file.path)
+          ? null
+          : nextUnviewed(paths, file.path, new Set([...viewedNow, file.path]));
+        if (next) pickFile(next);
+      } else if (event.key === "u") {
+        event.preventDefault();
+        const next = nextUnviewed(paths, file?.path, viewedNow);
+        if (next) pickFile(next);
       } else if (event.key === "c" && file) {
         const lines = patchNow.hunks[at]?.lines ?? [];
         const line = lines.find((l) => l.kind === "add" || l.kind === "del") ?? lines[0];
@@ -452,7 +463,7 @@ export function ChangesView({
               ? `${fmt([...viewed].filter((p) => changes.some((c) => c.path === p)).length)} de ${fmt(changes.length)} vistos · `
               : ""}
             <kbd>j</kbd>/<kbd>k</kbd> arquivo · <kbd>n</kbd>/<kbd>p</kbd> trecho · <kbd>c</kbd>{" "}
-            comentar · <kbd>v</kbd> visto
+            comentar · <kbd>v</kbd> visto e próximo · <kbd>u</kbd> próximo não visto
           </p>
         </div>
         <div className="rw-diff-breakdown-wrap" ref={breakdownRef}>

@@ -467,3 +467,6 @@
     display: none;
   }
 }
+
+/* Off-screen turns skip layout and paint; the auto size remembers each one once it has been drawn. */
+.rw-message, .rw-handoff { content-visibility: auto; contain-intrinsic-size: auto 96px; }
