@@ -917,3 +917,26 @@
     white-space: normal;
   }
 }
+
+.rw-message-error { flex-wrap: wrap; }
+.rw-message-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--rw-red) 45%, var(--rw-border));
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font-size: var(--rw-text-sm);
+  font-weight: 550;
+  white-space: nowrap;
+}
+.rw-message-retry:hover { background: color-mix(in srgb, var(--rw-red) 12%, transparent); }
+.rw-message-retry:disabled { opacity: 0.6; }
+.rw-message-retry:focus-visible { outline: 2px solid var(--rw-accent); outline-offset: 2px; }
+
+/* Provider errors often carry a long URL or a one-line JSON: wrap it instead of
+   letting the card push the whole transcript sideways on a phone. */
+.rw-message-error > span { min-width: 0; overflow-wrap: anywhere; }

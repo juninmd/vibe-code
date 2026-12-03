@@ -967,6 +967,7 @@ export default function RemoteWorkspace({
                       focusComposer();
                     }}
                     onCompose={focusComposer}
+                    onRetry={(text) => void workspace.send(text)}
                   />
                   <Composer
                     key={draftId}

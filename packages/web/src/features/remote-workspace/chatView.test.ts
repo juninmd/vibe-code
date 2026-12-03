@@ -5,9 +5,12 @@ import {
   groupTurns,
   hasNewContent,
   isAtBottom,
+  promptBefore,
   relativeTime,
   type TimelineMessage,
 } from "./chatView";
+
+type ChatMessage = TimelineMessage & { text?: string; error?: boolean };
 
 const message = (id: string, role: "user" | "assistant", handoff = false): TimelineMessage => ({
   id,
@@ -157,5 +160,20 @@ describe("extractTurnMinimapEntries", () => {
         replyPreview: "Todos os 12 testes passaram.",
       },
     ]);
+  });
+});
+
+describe("promptBefore", () => {
+  it("returns the closest prompt before a failed turn", () => {
+    const turns = groupTurns<ChatMessage>([
+      { id: "a", role: "user", text: "primeiro" },
+      { id: "b", role: "assistant", text: "falhou", error: true },
+    ]);
+    expect(promptBefore(turns, 1)).toBe("primeiro");
+  });
+
+  it("is empty when nothing was asked before", () => {
+    const turns = groupTurns<ChatMessage>([{ id: "a", role: "assistant", text: "falhou" }]);
+    expect(promptBefore(turns, 0)).toBe("");
   });
 });

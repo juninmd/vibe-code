@@ -601,3 +601,12 @@ A future summary signal derived from validation, review outcomes, and regression
   colunas) virava uma faixa de 390px com rolagem horizontal. Abaixo de 767px ela
   empilha: rótulo em negrito e valor abaixo, sem rolagem. Tabelas de três ou
   mais colunas continuam como grade com rolagem.
+
+## Unreleased (retry a failed turn from the conversation)
+
+- **Turno falho tem "Tentar de novo":** o cartão de erro mostrava só o texto do
+  provedor. Agora ele carrega o prompt que iniciou o turno (`promptBefore`) e
+  reenvia na mesma sessão, com pending e sem duplicar quando já há envio em
+  curso.
+- **Erro longo não estoura mais no celular:** URLs e JSON de uma linha do
+  provedor quebram dentro do cartão em vez de empurrar a conversa para o lado.
