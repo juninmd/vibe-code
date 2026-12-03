@@ -108,7 +108,7 @@ POST /api/tasks/{id}/launch
 | `PORT` | `3000` |
 | `VIBE_CODE_DATA_DIR` | `~/.vibe-code` |
 | `VIBE_CODE_MAX_AGENTS` | `4` |
-| `VIBE_OPENCODE_TRANSPORT` | `serve` (`cli` = legacy `opencode run`, the rollback switch) |
+| `VIBE_OPENCODE_TRANSPORT` | `serve` (`cli` = `opencode run`; OpenCode 2.x always uses it, see [docs/opencode-2.md](docs/opencode-2.md)) |
 | `VIBE_OPENCODE_SERVE_POOL` / `_IDLE_MS` | on / `120000` — one shared `opencode serve` per worktree; `off` = one per turn |
 | `VIBE_AGENT_RUNNER` | `k8s` in a cluster (pods per user, see `docs/k8s-runner.md`), else `local`; not editable in Settings |
 | `VIBE_OPENCODE_SESSIONS_DIR` | `$XDG_DATA_HOME/opencode`, `~/.local/share/opencode` |
