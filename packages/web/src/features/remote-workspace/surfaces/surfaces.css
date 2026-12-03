@@ -114,3 +114,22 @@
 .rw-board-chip.is-on { border-style: solid; border-color: var(--rw-accent-line); background: var(--rw-accent-soft); color: var(--rw-accent); }
 .rw-board-clear { font-size: 0.75rem; color: var(--rw-accent); }
 .rw-kcard-title .rw-state-glyph { margin-right: 2px; }
+
+@media (max-width: 767px) {
+  /* One column per screen (86vw) so the next one peeks and the swipe is obvious;
+     the empty first column no longer hides the cards. */
+  .rw-kanban { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(86vw, 320px); }
+}
+
+/* The 3D scene is busy; the empty hint needs its own surface to stay readable. */
+.rw-office-empty {
+  inset: auto 0 56px;
+  max-width: min(520px, calc(100% - 32px));
+  margin-inline: auto;
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  background: color-mix(in srgb, #0b1020 80%, transparent);
+  color: #e8e9f0;
+  backdrop-filter: blur(6px);
+}
