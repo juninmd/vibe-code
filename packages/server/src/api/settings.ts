@@ -18,6 +18,7 @@ import {
   setAccountCredential,
 } from "../security/account-credentials";
 import type { SkillsLoader } from "../skills/loader";
+import { clearModelCatalogCache } from "../terminal/model-catalog-cache";
 
 function maskToken(token: string | null | undefined): string {
   if (!token || token.length < 5) return "";
@@ -323,6 +324,8 @@ export function createSettingsRouter(
       }
       db.settings.set("mcp_servers", JSON.stringify(updated, null, 2));
     }
+    // A key, gateway or CLI change invalidates the cached model catalog.
+    clearModelCatalogCache();
     return c.json({ data: { ok: true } });
   });
 

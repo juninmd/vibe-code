@@ -211,10 +211,55 @@ export interface DoctorDeps {
   probe?: (binary: string) => Promise<ProbedOpenCode>;
 }
 
+const PROBE_TTL_MS = 60_000;
+const probeCache = new Map<
+  string,
+  { at: number; value: ProbedOpenCode | null; error: DoctorFacts["probeError"] }
+>();
+
+/**
+ * `opencode --version` starts the whole CLI and takes seconds on a cold start;
+ * the settings card asks for the report on every visit. The answer changes only
+ * when the binary does, so cache it briefly (failures included).
+ */
+export async function probeCached(
+  binary: string,
+  now: number = Date.now()
+): Promise<ProbedOpenCode> {
+  const hit = probeCache.get(binary);
+  if (hit && now - hit.at < PROBE_TTL_MS) {
+    if (hit.value) return hit.value;
+    throw new OpenCodeProbeError(
+      (hit.error?.code as OpenCodeProbeError["code"]) ?? "exec_failed",
+      hit.error?.message ?? "OpenCode probe failed"
+    );
+  }
+  try {
+    const value = await probeOpenCodeBinary(binary);
+    probeCache.set(binary, { at: now, value, error: null });
+    return value;
+  } catch (error) {
+    const failure =
+      error instanceof OpenCodeProbeError
+        ? { code: error.code, message: error.message }
+        : {
+            code: "exec_failed",
+            message: error instanceof Error ? error.message : String(error),
+          };
+    probeCache.set(binary, { at: now, value: null, error: failure });
+    throw error;
+  }
+}
+
+/** Test seam: forget probed binaries. */
+export function resetDoctorProbeCache(): void {
+  probeCache.clear();
+}
+
 export async function inspectOpenCode(deps: DoctorDeps): Promise<EngineDoctorReport> {
   const env = deps.env ?? process.env;
   const settings = getOpenCodeProviderSettings();
-  const probe = deps.probe ?? probeOpenCodeBinary;
+  const probe = deps.probe ?? probeCached;
 
   let probed: ProbedOpenCode | null = null;
   let probeError: DoctorFacts["probeError"] = null;

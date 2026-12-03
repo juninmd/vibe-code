@@ -7,15 +7,23 @@ import { getCurrentUser } from "../auth";
 import type { Db } from "../db";
 import { readAccountCredential } from "../security/account-credentials";
 import { harnessModels } from "../terminal/model-catalog";
+import { withModelCatalog } from "../terminal/model-catalog-cache";
 
 export function createEnginesRouter(registry: EngineRegistry, orchestrator: Orchestrator, db: Db) {
   const router = new Hono();
+
+  /** Catalog per engine and account; the account decides which provider key is used. */
+  const catalogFor = (name: string, accountId: string | null, options: { goApiKey?: string }) =>
+    withModelCatalog(`${name}:${accountId ?? "anonymous"}`, () =>
+      harnessModels(name, registry, options)
+    );
+
   router.get("/:name/harness-models", async (c) => {
     const name = c.req.param("name");
     if (!["opencode", "claude-code"].includes(name))
       return c.json({ error: "Harness não suportado." }, 400);
     // The provider key is per account; the catalog must use the one the run will use.
-    const accountId = getCurrentUser(db, c)?.accountId;
+    const accountId = getCurrentUser(db, c)?.accountId ?? null;
     let goApiKey: string | undefined;
     if (accountId) {
       try {
@@ -25,7 +33,7 @@ export function createEnginesRouter(registry: EngineRegistry, orchestrator: Orch
       }
     }
     try {
-      return c.json({ data: await harnessModels(name, registry, { goApiKey }) });
+      return c.json({ data: await catalogFor(name, accountId, { goApiKey }) });
     } catch (error) {
       return c.json(
         { error: error instanceof Error ? error.message : "Catálogo indisponível." },
@@ -56,7 +64,7 @@ export function createEnginesRouter(registry: EngineRegistry, orchestrator: Orch
     const report = await inspectOpenCode({
       binary: resolveOpencodeBinary(),
       goApiKey,
-      listModels: (options) => harnessModels("opencode", registry, options),
+      listModels: (options) => catalogFor("opencode", accountId ?? null, options),
     });
     return c.json({ data: report });
   });

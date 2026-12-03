@@ -621,3 +621,11 @@ A future summary signal derived from validation, review outcomes, and regression
   permissão continuam exigindo 1.x (e o log avisa).
 - **Diagnóstico honesto:** com CLI 2.x, o cartão do OpenCode mostra
   "Transporte CLI (OpenCode 2.x)" como aviso, em vez de dizer que `serve` está ativo.
+
+## Unreleased (catálogo de modelos em cache)
+
+- **Diagnóstico do OpenCode deixa de travar a tela:** cada visita ao cartão
+  gastava ~10 s (spawn de `opencode models` + `opencode --version`). O catálogo
+  fica em cache por 30 s e o probe do binário por 60 s, com invalidação ao
+  salvar chave/gateway; no segundo acesso caiu de **3,1 s para 44 ms**.
+  Catálogo vazio (falha transitória) não é cacheado.
