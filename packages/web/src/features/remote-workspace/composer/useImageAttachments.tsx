@@ -26,6 +26,8 @@ export function useImageAttachments(sessionId: string | undefined) {
   const [error, setError] = useState<string | null>(null);
   const live = useRef<Attached[]>([]);
   live.current = items;
+  // Uploads in flight count toward the cap and keep `busy` on until the last one ends.
+  const inFlight = useRef(0);
 
   useEffect(
     () => () => {
@@ -39,13 +41,13 @@ export function useImageAttachments(sessionId: string | undefined) {
       if (!sessionId || !files.length) return;
       setError(null);
       setBusy(true);
-      let count = live.current.length;
       for (const file of files) {
-        const problem = imageProblem(file, count);
+        const problem = imageProblem(file, live.current.length + inFlight.current);
         if (problem) {
           setError(PROBLEM_TEXT[problem]);
           continue;
         }
+        inFlight.current += 1;
         try {
           const { path } = await api.tasks.attach(sessionId, await toBase64(file));
           const item = {
@@ -54,15 +56,16 @@ export function useImageAttachments(sessionId: string | undefined) {
             preview: URL.createObjectURL(file),
             name: file.name || "imagem",
           };
-          count += 1;
           setItems((current) => [...current, item]);
         } catch (failure) {
           setError(
             failure instanceof Error ? failure.message : "Não foi possível anexar a imagem."
           );
+        } finally {
+          inFlight.current -= 1;
         }
       }
-      setBusy(false);
+      if (inFlight.current === 0) setBusy(false);
     },
     [sessionId]
   );

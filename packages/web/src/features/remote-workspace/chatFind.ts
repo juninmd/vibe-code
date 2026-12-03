@@ -2,6 +2,27 @@
 
 export const FIND_LIMIT = 500;
 
+/**
+ * Lowercases `source`, mapping lowered offsets back to `source` offsets. Some characters
+ * ("İ") change length when lowered, so raw indices would point past the text node.
+ */
+export function lowerWithMap(source: string): { text: string; toOriginal: (i: number) => number } {
+  const lowered = source.toLowerCase();
+  if (lowered.length === source.length) return { text: lowered, toOriginal: (i) => i };
+  const starts: number[] = [];
+  let text = "";
+  for (let i = 0; i < source.length; ) {
+    const cp = source.codePointAt(i) ?? 0;
+    const char = String.fromCodePoint(cp);
+    const piece = char.toLowerCase();
+    for (let k = 0; k < piece.length; k++) starts.push(i);
+    text += piece;
+    i += char.length;
+  }
+  starts.push(source.length);
+  return { text, toOriginal: (i) => starts[Math.min(i, starts.length - 1)] };
+}
+
 /** Case-insensitive text matches under `root`, in document order, skipping the find bar itself. */
 export function collectMatches(root: HTMLElement, query: string): Range[] {
   const needle = query.trim().toLowerCase();
@@ -14,11 +35,11 @@ export function collectMatches(root: HTMLElement, query: string): Range[] {
         : NodeFilter.FILTER_ACCEPT,
   });
   for (let node = walker.nextNode(); node && ranges.length < FIND_LIMIT; node = walker.nextNode()) {
-    const text = (node.nodeValue ?? "").toLowerCase();
+    const { text, toOriginal } = lowerWithMap(node.nodeValue ?? "");
     for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) {
       const range = document.createRange();
-      range.setStart(node, at);
-      range.setEnd(node, at + needle.length);
+      range.setStart(node, toOriginal(at));
+      range.setEnd(node, toOriginal(at + needle.length));
       ranges.push(range);
       if (ranges.length >= FIND_LIMIT) break;
     }

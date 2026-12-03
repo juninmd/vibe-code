@@ -59,6 +59,10 @@ function computeNextRun(expression: string): string | null {
   }
 }
 
+const gitRef = z
+  .string()
+  .refine((v) => !v.trim().startsWith("-"), { message: "Invalid branch name" });
+
 const createTaskSchema = z.object({
   // Title is optional in the remote-control flow: the harness derives a session
   // name from the prompt when the operator does not provide one.
@@ -68,10 +72,10 @@ const createTaskSchema = z.object({
   parentTaskId: z.string().optional(),
   engine: z.string().optional(),
   model: z.string().optional(),
-  baseBranch: z.string().optional(),
+  baseBranch: gitRef.optional(),
   projectId: z.string().optional(),
-  startBranch: z.string().optional(),
-  prTargetBranch: z.string().optional(),
+  startBranch: gitRef.optional(),
+  prTargetBranch: gitRef.optional(),
   priority: z.enum(["none", "low", "medium", "high", "urgent"]).optional(),
   tags: z.array(z.string()).optional(),
   agentId: z.string().optional(),
@@ -1651,8 +1655,9 @@ export function createTasksRouter(
     if (!filePath)
       return c.json({ error: "validation", message: "Missing 'path' query parameter" }, 400);
     // Guard against path traversal (literal ".." and URL-encoded variants)
-    const decoded = decodeURIComponent(filePath);
-    if (decoded.includes("..") || decoded.startsWith("/") || decoded.includes("\0"))
+    // c.req.query already percent-decodes; decoding twice breaks names like "50%off.md".
+    const decoded = filePath;
+    if (decoded.split("/").includes("..") || decoded.startsWith("/") || decoded.includes("\0"))
       return c.json({ error: "validation", message: "Invalid file path" }, 400);
 
     const task = db.tasks.getById(c.req.param("id"));

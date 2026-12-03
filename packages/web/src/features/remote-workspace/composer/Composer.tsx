@@ -174,11 +174,12 @@ export function Composer({
     if (!composedText.trim()) return;
     if (promptStash.stash(composedText, selected?.id)) {
       setRecall(null);
-      setDraft("");
+      // While a history entry is shown the typed draft is not what was stashed: keep it.
+      if (position === -1) setDraft("");
       triggerState.reset();
       field.current?.focus();
     }
-  }, [composedText, promptStash, selected?.id, setDraft, triggerState]);
+  }, [composedText, position, promptStash, selected?.id, setDraft, triggerState]);
 
   const restoreStashed = useCallback(
     (entry: StashedPrompt) => {
@@ -279,7 +280,7 @@ export function Composer({
       if (position === -1) setDraft("");
       return;
     }
-    if (!composedText.trim() || working || workspace.sending) return;
+    if (!composedText.trim() || working || workspace.sending || images.busy) return;
     if (await workspace.send(images.withReferences(composedText))) {
       images.clear();
       onPromptSent(composedText);

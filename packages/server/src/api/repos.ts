@@ -40,6 +40,12 @@ function providerNotConfigured(provider: "github" | "gitlab") {
   };
 }
 
+/** Positive, bounded page size; negative SQLite LIMIT would mean "no limit". */
+export function clampLimit(raw: string | undefined, fallback = 50, max = 100): number {
+  const n = Math.trunc(Number(raw));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, max) : fallback;
+}
+
 export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
   const router = new Hono();
 
@@ -363,7 +369,7 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
     const state = c.req.query("state") as "open" | "closed" | "all" | undefined;
     const labelsParam = c.req.query("labels");
     const labels = labelsParam ? labelsParam.split(",").filter(Boolean) : undefined;
-    const limit = Number(c.req.query("limit")) || 50;
+    const limit = clampLimit(c.req.query("limit"));
 
     try {
       const issues = await git.listIssues(repo.url, { state, labels, limit });
@@ -378,7 +384,7 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
   router.get("/:id/findings", (c) => {
     const repo = db.repos.getById(c.req.param("id"));
     if (!repo) return c.json({ error: "not_found", message: "Repository not found" }, 404);
-    const limit = Number(c.req.query("limit")) || 50;
+    const limit = clampLimit(c.req.query("limit"));
     const findings = db.findings.listByRepo(repo.id, limit);
     return c.json({ data: findings });
   });

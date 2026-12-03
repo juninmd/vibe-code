@@ -11,26 +11,28 @@ import { appSessionCards, mergeOpenCards } from "./appSessions";
 /** 3D office: every open CLI session becomes a character working at a desk. */
 export function OfficeView({ workspace }: { workspace: Workspace }) {
   const { board } = useSessions(true, 10_000);
-  const open = useMemo(
+  const allOpen = useMemo(
     () =>
-      mergeOpenCards(appSessionCards(workspace.sessions, workspace.projects), board.cards)
-        .filter((c) => c.status === "active" || c.status === "idle")
-        .slice(0, 12),
+      mergeOpenCards(appSessionCards(workspace.sessions, workspace.projects), board.cards).filter(
+        (c) => c.status === "active" || c.status === "idle"
+      ),
     [board.cards, workspace.sessions, workspace.projects]
   );
+  // The scene seats 12 desks; the header still counts every open session.
+  const open = useMemo(() => allOpen.slice(0, 12), [allOpen]);
 
   const { canvasRef, selected, failed, environment, setEnvironment, skin, setSkin } =
     useOfficeScene(open);
 
-  const working = open.filter((c) => c.status === "active").length;
+  const working = allOpen.filter((c) => c.status === "active").length;
   return (
     <div className="rw-office">
       <canvas ref={canvasRef} aria-label="Escritório 3D com as sessões abertas" />
       {failed && <p className="rw-office-empty">WebGL indisponível neste navegador.</p>}
       <div className="rw-office-bar">
         <p className="rw-office-chip rw-office-summary">
-          <strong>Escritório 3D</strong> · {open.length}{" "}
-          {open.length === 1 ? "sessão aberta" : "sessões abertas"} ·{" "}
+          <strong>Escritório 3D</strong> · {allOpen.length}{" "}
+          {allOpen.length === 1 ? "sessão aberta" : "sessões abertas"} ·{" "}
           <span className="rw-status-dot working" />
           {working} trabalhando
         </p>

@@ -53,8 +53,11 @@ export function summarizeChecks(runs: GhCheckRun[]): PrCheckSummary | null {
 export function reviewDecision(reviews: GhReview[]): PrStatus["reviewDecision"] {
   const latest = new Map<string, string>();
   for (const review of reviews) {
-    if (review.user && (review.state === "APPROVED" || review.state === "CHANGES_REQUESTED"))
+    if (!review.user) continue;
+    if (review.state === "APPROVED" || review.state === "CHANGES_REQUESTED")
       latest.set(review.user.login, review.state);
+    // A dismissed verdict no longer counts, whichever way it went.
+    else if (review.state === "DISMISSED") latest.delete(review.user.login);
   }
   const verdicts = [...latest.values()];
   if (verdicts.includes("CHANGES_REQUESTED")) return "changes_requested";
@@ -106,7 +109,9 @@ export async function fetchPrStatus(
     get<GhReview[]>(`/pulls/${parsed.number}/reviews?per_page=100`),
     get<{ check_runs: GhCheckRun[] }>(`/commits/${pull.head.sha}/check-runs?per_page=100`),
   ]);
-  return toPrStatus(pull, reviews ?? [], checks?.check_runs ?? []);
+  // A failed side call (rate limit, 403) is "unknown", never "no CI / no reviews".
+  if (!reviews || !checks) return null;
+  return toPrStatus(pull, reviews, checks.check_runs ?? []);
 }
 
 /** Per-URL cache so a board refresh costs GitHub at most one round per TTL. */
@@ -123,7 +128,12 @@ export class PrStatusCache {
     const hit = this.entries.get(prUrl);
     if (hit && this.now() - hit.at < this.ttlMs) return hit.value;
     const value = this.load(prUrl).catch(() => null);
-    this.entries.set(prUrl, { at: this.now(), value });
+    const entry = { at: this.now(), value };
+    this.entries.set(prUrl, entry);
+    // Do not pin a failed fetch for the whole TTL: the next refresh retries.
+    void value.then((v) => {
+      if (v === null && this.entries.get(prUrl) === entry) this.entries.delete(prUrl);
+    });
     for (const [url, entry] of this.entries)
       if (this.now() - entry.at >= this.ttlMs) this.entries.delete(url);
     return value;

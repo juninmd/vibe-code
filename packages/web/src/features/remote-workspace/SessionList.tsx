@@ -141,7 +141,9 @@ export function SessionList(props: SessionListProps) {
     setLastClicked(id);
     props.onOpen(id);
   };
-  const ids = [...checked];
+  // Only what is on screen: filters and folded sections must not widen a bulk action.
+  const visibleSet = new Set(visibleIds);
+  const ids = [...checked].filter((id) => visibleSet.has(id));
 
   return (
     <div
@@ -222,9 +224,9 @@ export function SessionList(props: SessionListProps) {
           </section>
         );
       })}
-      {checked.size > 0 && (
+      {ids.length > 0 && (
         <SessionListBulkBar
-          count={checked.size}
+          count={ids.length}
           onPin={() => {
             prefs.setPins(ids, true);
             clear();
@@ -246,7 +248,7 @@ export function SessionList(props: SessionListProps) {
           onCancel={clear}
         />
       )}
-      {undoArchive && checked.size === 0 && (
+      {undoArchive && ids.length === 0 && (
         <div className="rw-undo-bar" role="status" aria-live="polite">
           <span className="rw-undo-bar-text" title={undoArchive.title}>
             Arquivada: {undoArchive.title}
