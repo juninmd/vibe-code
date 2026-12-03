@@ -46,5 +46,11 @@
     "nanoid": "^5.1.16",
     "ollama-ai-provider": "^1.2.0",
     "zod": "4.6.7"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "tar": "8.1.0",
+    "minimatch": "11.0.10",
+    "glob": "15.0.0"
   }
 }
