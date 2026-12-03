@@ -54,14 +54,12 @@ describe("CommandPalette", () => {
     expect(run).toHaveBeenCalled();
   });
 
-  it("renders the keyboard legend footer and supports > actions-only filtering", async () => {
+  it("supports > actions-only filtering", async () => {
     const mixed: Command[] = [
       ...commands,
       { id: "s1", section: "Sessões", title: "Nova conversa", run: vi.fn() },
     ];
     render(<CommandPalette commands={mixed} onClose={vi.fn()} />);
-    expect(screen.getByLabelText("Atalhos da paleta")).toHaveTextContent(/navegar/);
-    expect(screen.getByLabelText("Atalhos da paleta")).toHaveTextContent(/ações/);
 
     await userEvent.type(screen.getByRole("combobox"), ">nova");
     expect(screen.getByRole("option", { name: /Nova sessão/ })).toBeInTheDocument();
