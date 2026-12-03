@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../../api/client";
 import { Icon } from "../Icon";
 import { sessionTitle } from "../model";
@@ -46,6 +46,18 @@ export function BoardView({
     return () => clearInterval(timer);
   }, []);
 
+  // On a phone one column fills the screen; open the board on the first column
+  // that actually has cards instead of parking the person on an empty one.
+  const kanbanRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const board = kanbanRef.current;
+    if (!board || !window.matchMedia("(max-width: 767px)").matches) return;
+    const firstWithCards = BOARD_COLUMNS.find(({ id }) => columns[id].length > 0);
+    if (!firstWithCards) return;
+    const target = board.querySelector<HTMLElement>(`.rw-kcol.is-${firstWithCards.id}`);
+    if (target) board.scrollLeft = target.offsetLeft - board.offsetLeft;
+  }, [columns]);
+
   const total = BOARD_COLUMNS.reduce((sum, c) => sum + columns[c.id].length, 0);
   return (
     <div className="rw-overview rw-board-view">
@@ -87,7 +99,7 @@ export function BoardView({
           </button>
         )}
       </div>
-      <div className="rw-kanban">
+      <div className="rw-kanban" ref={kanbanRef}>
         {BOARD_COLUMNS.map(({ id, label }) => (
           <section
             key={id}

@@ -188,15 +188,25 @@ export function createOfficeScene(
 
   let fly: { cam: THREE.Vector3; target: THREE.Vector3 } | null = null;
 
+  let baseDist = 11.4;
+
+  /** Portrait viewports see far less horizontally; pull the camera back to keep the room framed. */
+  function placeCamera() {
+    const aspect = Math.max(0.4, camera.aspect || 1);
+    const pull = Math.max(1, Math.min(2, 1 / aspect));
+    const dist = baseDist * pull;
+    camera.position.set(dist * 0.9, dist * 0.5, dist * 0.32);
+    controls.update();
+  }
+
   function frame(count: number) {
     const rows = Math.max(1, Math.ceil(count / COLS));
     const cols = Math.min(count, COLS) || 1;
     envSize = { w: cols * GAP_X + 5, d: rows * GAP_Z + 3, cz: ((rows - 1) * GAP_Z) / 2 };
     room.fit(envSize.w, envSize.d, envSize.cz);
-    const dist = 9 + Math.max(rows, Math.min(count, COLS)) * 2.4;
-    camera.position.set(dist * 0.9, dist * 0.5, dist * 0.32);
+    baseDist = 9 + Math.max(rows, Math.min(count, COLS)) * 2.4;
     controls.target.set(0, 1.1, ((rows - 1) * GAP_Z) / 2);
-    controls.update();
+    placeCamera();
   }
 
   function layout(cards: SessionCard[]) {
@@ -353,6 +363,7 @@ export function createOfficeScene(
       renderer.setSize(w, h, false);
       camera.aspect = w / Math.max(h, 1);
       camera.updateProjectionMatrix();
+      placeCamera();
     },
     dispose() {
       cancelAnimationFrame(frameId);
