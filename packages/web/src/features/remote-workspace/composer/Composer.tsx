@@ -26,6 +26,7 @@ import {
 import { MessageQueue } from "./MessageQueue";
 import { MAX_MESSAGE_CHARS } from "./messageLimit";
 import { enqueue, useMessageQueue } from "./messageQueueState";
+import { chipModelLabel, modelLabelFor } from "./modelLabel";
 import { PromptStashControls, PromptStashDrawer } from "./PromptStash";
 import { type StashedPrompt, usePromptStash } from "./promptStashStore";
 import "./composer-polish.css";
@@ -275,9 +276,13 @@ export function Composer({
   };
   // Phone: harness/model/permission live behind one chip instead of a tall settings block.
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const modelLabel = (selected ? workspace.nextModel : workspace.model) || "Modelo padrão";
+  const modelLabel = modelLabelFor({
+    sessionModel: selected ? selected.model : undefined,
+    nextModel: workspace.nextModel,
+    draftModel: workspace.model,
+  });
   // The engine name lives in the panel's select; the chip names it only when it is not the default.
-  const chipModel = modelLabel.split("/").pop() ?? modelLabel;
+  const chipModel = chipModelLabel(modelLabel);
   const chipLabel =
     selectedEngine === "opencode" ? chipModel : `${engineName(selectedEngine)} · ${chipModel}`;
   // Grows with the draft up to 40% of the viewport; CSS keeps the same cap on resize.
