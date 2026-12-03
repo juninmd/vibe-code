@@ -243,6 +243,25 @@ const steps = [
       await page.waitForTimeout(2_000);
     },
   },
+  {
+    id: "26-erro-historico",
+    label: "Conversa com histórico indisponível (erro simulado)",
+    run: async (page) => {
+      await page.route("**/api/tasks/*/runs*", (route) => route.abort("failed"));
+      await page.goto(`${BASE}/?session=${SESSIONS.data ?? ""}`);
+      await page.waitForTimeout(2_000);
+    },
+  },
+  {
+    id: "27-erro-diff",
+    label: "Alterações com diff indisponível (erro simulado)",
+    run: async (page) => {
+      await page.route("**/api/tasks/*/diff*", (route) => route.abort("failed"));
+      await page.goto(`${BASE}/?session=${SESSIONS.data ?? ""}`);
+      await page.getByRole("tab", { name: "Alterações", exact: true }).click();
+      await page.waitForTimeout(2_000);
+    },
+  },
 ];
 
 const results = [];
