@@ -199,15 +199,21 @@ describe("ChangesView", () => {
       expect(mockDiffFile).toHaveBeenCalledWith("task-1", "src/features/zeta.test.ts")
     );
 
-    // Press v to mark viewed
+    // Press v to mark viewed: the review moves on to the next unviewed file (wraps to app.ts)
     fireEvent.keyDown(window, { key: "v" });
-    expect(screen.getByRole("checkbox", { name: "Visto" })).toBeChecked();
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Visto" })).not.toBeChecked());
+    expect(screen.getByTitle("src/features/app.ts")).toBeInTheDocument();
+
+    // u jumps to the next file still unviewed, skipping the one just reviewed
+    fireEvent.keyDown(window, { key: "u" });
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Visto" })).not.toBeChecked());
 
     // Open modal blocks j/k shortcuts
     const dialog = document.createElement("dialog");
     dialog.setAttribute("open", "");
     document.body.appendChild(dialog);
+    const calls = mockDiffFile.mock.calls.length;
     fireEvent.keyDown(window, { key: "k" });
-    expect(screen.getByRole("checkbox", { name: "Visto" })).toBeChecked();
+    expect(mockDiffFile.mock.calls.length).toBe(calls);
   });
 });

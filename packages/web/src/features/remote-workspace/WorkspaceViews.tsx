@@ -1016,9 +1016,27 @@ export function SessionOverview({
   );
 }
 
-/** A dropped socket resumes by itself; this only says so, after a grace period for blips. */
+/** Browser connectivity, so "offline" can be told apart from a server socket that dropped. */
+export function useOnline(): boolean {
+  const [online, setOnline] = useState(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine !== false
+  );
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine !== false);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  return online;
+}
+
+/** A dropped socket resumes by itself; this only says so, after a grace period for blips. Offline is said at once. */
 export function ConnectionNotice({ connected }: { connected: boolean }) {
   const [late, setLate] = useState(false);
+  const online = useOnline();
   useEffect(() => {
     if (connected) {
       setLate(false);
@@ -1027,7 +1045,15 @@ export function ConnectionNotice({ connected }: { connected: boolean }) {
     const timer = setTimeout(() => setLate(true), 2_000);
     return () => clearTimeout(timer);
   }, [connected]);
-  if (connected || !late) return null;
+  if (connected && online) return null;
+  if (!online) {
+    return (
+      <div className="rw-readonly-note" role="status">
+        Sem internet neste aparelho. A sessão continua no servidor e volta quando a rede voltar.
+      </div>
+    );
+  }
+  if (!late) return null;
   return (
     <div className="rw-readonly-note" role="status">
       Conexão perdida. Reconectando… a sessão continua no servidor.

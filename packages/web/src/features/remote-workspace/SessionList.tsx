@@ -6,6 +6,7 @@ import type { Session } from "./model";
 import { SessionListBulkBar, SessionListToolbar } from "./SessionListToolbar";
 import { SessionRow } from "./SessionRow";
 import { groupSessionsByDay } from "./sessionDays";
+import { nextFocusIndex } from "./sessionListNav";
 import { matchesFilters, type SessionFilter, useSessionListPrefs } from "./sessionListPrefs";
 import { createSidebarShiftGuard } from "./sidebarShiftGuard";
 import { useModifierState } from "./useModifierState";
@@ -149,6 +150,16 @@ export function SessionList(props: SessionListProps) {
       role="presentation"
       onKeyDown={(event) => {
         if (event.key === "Escape" && (checked.size || selectMode)) clear();
+        const target = event.target as HTMLElement;
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (!target.matches?.(".rw-session-row-main")) return;
+        const rows = [
+          ...(listRef.current?.querySelectorAll<HTMLElement>(".rw-session-row-main") ?? []),
+        ];
+        const next = nextFocusIndex(event.key, rows.indexOf(target), rows.length);
+        if (next === null) return;
+        event.preventDefault();
+        rows[next]?.focus();
       }}
     >
       <SessionListToolbar

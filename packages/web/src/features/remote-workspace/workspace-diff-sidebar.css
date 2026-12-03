@@ -227,6 +227,9 @@
   color: var(--rw-text);
   font-weight: 550;
 }
+/* The hover fill dims the +/- colours below 4.5:1 in the light theme; pull them toward the text colour. */
+.rw-diff-file-btn.selected .rw-diff-stat-add { color: color-mix(in srgb, var(--rw-green) 65%, var(--rw-strong)); }
+.rw-diff-file-btn.selected .rw-diff-stat-del { color: color-mix(in srgb, var(--rw-red) 65%, var(--rw-strong)); }
 
 /* The nav rule gives every direct span `flex: 1`, which split the row into three
    equal columns and truncated "NOTES.md" to "NOTE...". Only the name grows. */
@@ -485,6 +488,17 @@
   .rw-undo-bar-btn {
     min-height: 44px;
   }
+}
+
+/* Resizable sidebar (desktop): the chosen width wins over the breakpoint defaults. */
+.rw-sidebar { position: relative; }
+.rw-sidebar-resizer { display: none; }
+@media (min-width: 768px) {
+  .rw-sidebar.is-resized { width: var(--rw-sidebar-w); }
+  .rw-sidebar-resizer { display: block; position: absolute; top: 0; right: -3px; bottom: 0; width: 6px; cursor: col-resize; touch-action: none; z-index: 5; }
+  .rw-sidebar-resizer::after { content: ""; position: absolute; inset: 0 2px; background: transparent; transition: background-color 0.15s; }
+  .rw-sidebar-resizer:hover::after, .rw-sidebar-resizer.is-dragging::after { background: var(--rw-accent); }
+  .rw-sidebar-resizer:focus-visible { outline: 2px solid var(--rw-accent); outline-offset: -2px; }
 }
 
 .rw-diff-scope { display: inline-flex; align-items: center; gap: 8px; color: var(--rw-muted); font-size: var(--rw-text-sm); }

@@ -1,12 +1,11 @@
 import type { AuthUser } from "@vibe-code/shared";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useTheme } from "../../theme/ThemeProvider";
 import { Button } from "../../ui/Button";
 import { Skeleton } from "../../ui/Skeleton";
 import { AddProjectPanel } from "./AddProjectDialog";
 import { CommandPalette, ShortcutList } from "./CommandPalette";
-import { ChangesView } from "./changes/ChangesView";
 import { PullRequestActions } from "./changes/PullRequestActions";
 import {
   type Command,
@@ -20,14 +19,16 @@ import { Composer } from "./composer/Composer";
 import { draftStore, promptHistory, recordPrompt } from "./composerHistory";
 import { HarnessTerminal } from "./HarnessTerminal";
 import { Icon } from "./Icon";
-import { type ManagementPage, ManagementViews } from "./ManagementViews";
+import type { ManagementPage } from "./ManagementViews";
 import { MCP_LABELS, takeConnectResult, useMcpConnections } from "./McpConnections";
 import { STATUS } from "./model";
 import { NavGroup } from "./NavGroup";
 import { appendQuote } from "./quoteSelection";
 import { SessionList, type UndoArchiveNotice } from "./SessionList";
+import { SIDEBAR_DEFAULT, SidebarResizer, useSidebarWidth } from "./SidebarResizer";
 import { isSurface, SURFACES, type SurfacePage, SurfaceViews } from "./surfaces/SurfaceViews";
 import { useAttention } from "./useAttention";
+import { useKeyboardInset } from "./useKeyboardInset";
 import { useRemoteWorkspace } from "./useRemoteWorkspace";
 import { useViewHeading } from "./useViewHeading";
 import { VsCodeButton } from "./VsCodeButton";
@@ -35,6 +36,14 @@ import { Conversation, SessionOverview } from "./WorkspaceViews";
 import "./workspace.css";
 import "./workspace-console.css";
 import "./workspace-mobile.css";
+
+// Heavy screens load on first use, so the conversation paints sooner.
+const ChangesView = lazy(() =>
+  import("./changes/ChangesView").then((m) => ({ default: m.ChangesView }))
+);
+const ManagementViews = lazy(() =>
+  import("./ManagementViews").then((m) => ({ default: m.ManagementViews }))
+);
 
 type Tab = "conversation" | "terminal" | "changes";
 type Dialog = "projects" | "add-project" | "commands" | "shortcuts" | null;
@@ -108,6 +117,11 @@ export default function RemoteWorkspace({
     connectResult ? "settings" : "session"
   );
   const [tab, setTab] = useState<Tab>("conversation");
+  // The changes screen mounts on first visit and then stays, keeping its review state.
+  const [changesSeen, setChangesSeen] = useState(false);
+  useEffect(() => {
+    if (tab === "changes") setChangesSeen(true);
+  }, [tab]);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [search, setSearch] = useState("");
   const [pickerSearch, setPickerSearch] = useState("");
@@ -525,6 +539,12 @@ export default function RemoteWorkspace({
     })),
   ];
   const mainRef = useRef<HTMLElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useKeyboardInset(rootRef);
+  const sidebar = useSidebarWidth();
+  const focusMain = () => {
+    mainRef.current?.focus();
+  };
   useViewHeading(mainRef, view);
   const keymap = useRef(commands);
   keymap.current = commands;
@@ -559,7 +579,10 @@ export default function RemoteWorkspace({
   }, []);
 
   return (
-    <div className={`rw-root ${compact ? "rw-compact" : ""}`}>
+    <div ref={rootRef} className={`rw-root ${compact ? "rw-compact" : ""}`}>
+      <button type="button" className="rw-skip-link" onClick={focusMain}>
+        Pular para a conversa
+      </button>
       {mobileNav && (
         <button
           type="button"
@@ -569,7 +592,12 @@ export default function RemoteWorkspace({
         />
       )}
       <aside
-        className={`rw-sidebar ${mobileNav ? "is-open" : ""} ${!sidebarOpen ? "is-collapsed" : ""}`}
+        className={`rw-sidebar ${mobileNav ? "is-open" : ""} ${!sidebarOpen ? "is-collapsed" : ""} ${sidebar.width ? "is-resized" : ""}`}
+        style={
+          sidebar.width
+            ? ({ "--rw-sidebar-w": `${sidebar.width}px` } as React.CSSProperties)
+            : undefined
+        }
         aria-label="Navegação do espaço de trabalho"
       >
         <div className="rw-brand">
@@ -733,6 +761,7 @@ export default function RemoteWorkspace({
             )}
           </div>
         </div>
+        <SidebarResizer width={sidebar.width ?? SIDEBAR_DEFAULT} onChange={sidebar.setWidth} />
       </aside>
 
       <div className="rw-main-shell">
@@ -847,7 +876,13 @@ export default function RemoteWorkspace({
           )}
         </header>
         <div className="rw-work-area">
-          <main ref={mainRef} className="rw-main" aria-label="Área de desenvolvimento">
+          <main
+            ref={mainRef}
+            id="rw-main"
+            tabIndex={-1}
+            className="rw-main"
+            aria-label="Área de desenvolvimento"
+          >
             {workspace.data.isError && (
               <div className="rw-alert" role="alert">
                 Não foi possível consultar o servidor. Verifique a conexão e a autenticação.{" "}
@@ -857,17 +892,19 @@ export default function RemoteWorkspace({
               </div>
             )}
             {management ? (
-              <ManagementViews
-                page={view as ManagementPage}
-                workspace={workspace}
-                compact={compact}
-                setCompact={setCompact}
-                inspector={inspector}
-                setInspector={setInspector}
-                onPage={(page) => openManagement(page)}
-                settingsSection={settingsSection}
-                connectResult={connectResult}
-              />
+              <Suspense fallback={<Skeleton label="Carregando." rows={3} />}>
+                <ManagementViews
+                  page={view as ManagementPage}
+                  workspace={workspace}
+                  compact={compact}
+                  setCompact={setCompact}
+                  inspector={inspector}
+                  setInspector={setInspector}
+                  onPage={(page) => openManagement(page)}
+                  settingsSection={settingsSection}
+                  connectResult={connectResult}
+                />
+              </Suspense>
             ) : surface ? (
               <SurfaceViews
                 page={view}
@@ -1010,11 +1047,15 @@ export default function RemoteWorkspace({
                       aria-labelledby="rw-tab-changes"
                       hidden={tab !== "changes"}
                     >
-                      <ChangesView
-                        key={selected.id}
-                        workspace={workspace}
-                        onNotesSent={() => setTab("conversation")}
-                      />
+                      {changesSeen && (
+                        <Suspense fallback={<Skeleton label="Carregando alterações." rows={3} />}>
+                          <ChangesView
+                            key={selected.id}
+                            workspace={workspace}
+                            onNotesSent={() => setTab("conversation")}
+                          />
+                        </Suspense>
+                      )}
                     </div>
                   </>
                 )}
@@ -1281,6 +1322,12 @@ export default function RemoteWorkspace({
               ["Alterações", SHORTCUTS.changes],
               ["Painel de contexto", SHORTCUTS.context],
               ["Guardar rascunho no stash", "alt+s"],
+              ["Editar a última mensagem da fila", "alt+arrowup"],
+              ["Parar e enviar a fila agora", "mod+shift+enter"],
+              ["Percorrer a lista de sessões", "arrowdown"],
+              ["Alterações: próximo / anterior arquivo", "j"],
+              ["Alterações: marcar visto e avançar", "v"],
+              ["Alterações: próximo não visto", "u"],
               ["Esta lista", SHORTCUTS.help],
             ]}
           />

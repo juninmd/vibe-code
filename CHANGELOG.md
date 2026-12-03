@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased (UX: 13 melhorias comparadas com t3code e Orca)
+
+- **Fila:** ⌥↑ edita a última mensagem enfileirada; ⌘/Ctrl+⇧+Enter para o turno
+  e envia a fila agora. Uma mensagem que o servidor recusa (409) deixa de ser
+  reenviada em laço: fica na fila até outro turno ou mudança da fila.
+- **Colar sem foco** leva o texto ao compositor.
+- **Sem internet** aparece na hora e se distingue de queda do servidor.
+- **Celular:** o app encolhe pelo `visualViewport` e o compositor fica acima do
+  teclado virtual.
+- **Teclado e leitor de tela:** link "Pular para a conversa"; ↑/↓/Home/End na
+  lista de sessões; diálogo ⇧? com os atalhos da fila, da lista e do diff.
+- **Revisão:** `v` marca o arquivo como visto e avança; `u` vai ao próximo não
+  visto. Contraste do +N do arquivo selecionado corrigido no tema claro.
+- **Barra lateral** redimensionável (200–420px; arrasto, setas, Home/duplo
+  clique restauram), salva no navegador.
+- **Performance:** turnos fora da tela usam `content-visibility: auto`
+  (layout de 671 mensagens: 45,7 ms → 4 ms); Alterações e Gestão carregam sob
+  demanda (chunk `RemoteWorkspace` −7,7% gzip).
+
 ## Unreleased (composer chip shows the session model)
 
 - **Celular:** o chip do compositor mostrava "Modelo padrão" numa sessão que já

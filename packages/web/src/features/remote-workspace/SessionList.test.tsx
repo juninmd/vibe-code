@@ -35,6 +35,18 @@ describe("SessionList", () => {
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) expect(row).toHaveTextContent("vibe-code");
   });
+  it("walks the rows with the arrow keys and leaves Alt chords to the global shortcuts", () => {
+    localStorage.setItem("rw.sessionGrouping", "day");
+    setup();
+    const rows = document.querySelectorAll<HTMLElement>(".rw-session-row-main");
+    rows[0].focus();
+    fireEvent.keyDown(rows[0], { key: "ArrowDown" });
+    expect(rows[1]).toHaveFocus();
+    fireEvent.keyDown(rows[1], { key: "ArrowDown", altKey: true });
+    expect(rows[1]).toHaveFocus();
+    fireEvent.keyDown(rows[1], { key: "Home" });
+    expect(rows[0]).toHaveFocus();
+  });
   it("keeps the by-day grouping available and flags the one with a pull request", () => {
     localStorage.setItem("rw.sessionGrouping", "day");
     setup();
