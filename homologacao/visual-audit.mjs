@@ -147,8 +147,6 @@ const steps = [
   {
     id: "14-paleta",
     label: "Paleta de comandos",
-    // The topbar hides the palette trigger below 768px; it is a known gap.
-    skipOn: ["phone"],
     run: async (page) => {
       await page.getByRole("button", { name: "Busca rápida" }).first().click();
     },

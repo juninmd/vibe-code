@@ -537,7 +537,7 @@
   .rw-backdrop { display: block; position: fixed; inset: 0; z-index: 65; background: #0008; }
   .rw-topbar { padding-inline: 10px; gap: 5px; height: 52px; }
   .rw-breadcrumb { gap: 6px; font-size: var(--rw-text-sm); }
-  .rw-breadcrumb-slash, .rw-top-search { display: none; }
+  .rw-breadcrumb-slash { display: none; }
   .rw-breadcrumb-project { max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
   .rw-breadcrumb-project + .rw-breadcrumb-slash { display: inline; }
   .rw-source-badge { margin-left: 5px; font-size: var(--rw-text-sm); padding: 3px 5px; }
@@ -945,3 +945,7 @@
    area below; centre it between the intro and the composer. */
 .rw-transcript:has(.rw-thread-empty) { display: flex; flex-direction: column; min-height: 100%; }
 .rw-thread-empty { flex: 1; justify-content: center; padding-block: 24px 56px; }
+
+/* Sonido paints a solid 36px square for a command without an icon; the app's
+   registry has no per-command icon, so the empty slot would read as a defect. */
+.sn-palette__ic:empty { display: none; }
