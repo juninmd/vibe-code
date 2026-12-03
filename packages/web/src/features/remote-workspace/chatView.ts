@@ -44,6 +44,24 @@ export function groupTurns<T extends TimelineMessage>(messages: T[]): Turn<T>[] 
   return turns;
 }
 
+/**
+ * The prompt that started the turn at `index`: the closest user turn before it.
+ * Used to offer "Tentar de novo" on a failed turn without asking the person to
+ * retype what they already wrote.
+ */
+export function promptBefore<T extends TimelineMessage & { text?: string }>(
+  turns: Turn<T>[],
+  index: number
+): string {
+  for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+    const turn = turns[cursor];
+    if (turn?.role !== "user") continue;
+    const text = turn.messages[0]?.text?.trim();
+    if (text) return text;
+  }
+  return "";
+}
+
 /** "agora", "há 4 min", "há 2 h", "há 3 d", then the calendar date. */
 export function relativeTime(iso: string | undefined, now = Date.now()): string {
   if (!iso) return "";

@@ -22,6 +22,7 @@ import {
   isAtBottom,
   nextFollowState,
   prefersReducedMotion,
+  promptBefore,
   relativeTime,
   type TurnMinimapEntry,
 } from "./chatView";
@@ -146,12 +147,15 @@ export function Conversation({
   onSuggest,
   onOpenSettings,
   onCompose,
+  onRetry,
 }: {
   workspace: Workspace;
   onSuggest: (text: string) => void;
   onOpenSettings?: (section: string) => void;
   /** Focuses the composer from the empty transcript. */
   onCompose?: () => void;
+  /** Sends the prompt of a failed turn again, inside the same session. */
+  onRetry?: (text: string) => void;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   const followRef = useRef<FollowState>({ following: true, behind: false });
@@ -469,7 +473,7 @@ export function Conversation({
                 )}
               </div>
             )}
-            {turns.map((turn) => {
+            {turns.map((turn, turnIndex) => {
               const first = turn.messages[0];
               if (turn.role === "handoff" && first.handoff)
                 return (
@@ -556,10 +560,25 @@ export function Conversation({
                         </details>
                       )}
                       {message.error ? (
-                        <p className="rw-message-error" role="alert">
+                        <div className="rw-message-error" role="alert">
                           <Icon name="close" size={13} />
                           <span>{message.text}</span>
-                        </p>
+                          {onRetry && promptBefore(turns, turnIndex) && (
+                            <button
+                              type="button"
+                              className="rw-message-retry"
+                              disabled={workspace.sending}
+                              onClick={() => onRetry(promptBefore(turns, turnIndex))}
+                            >
+                              {workspace.sending ? (
+                                <Spinner size={11} />
+                              ) : (
+                                <Icon name="refresh" size={12} />
+                              )}
+                              Tentar de novo
+                            </button>
+                          )}
+                        </div>
                       ) : message.work ? (
                         <WorkLog
                           entries={message.work}
