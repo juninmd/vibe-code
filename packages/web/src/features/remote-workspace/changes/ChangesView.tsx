@@ -189,7 +189,9 @@ export function ChangesView({
   const patch = useQuery({
     queryKey: ["unified-prototype", "patch", sessionId, activeTurn, current?.path],
     queryFn: () =>
-      api.tasks.diffFile(sessionId ?? "", current?.path ?? "", activeTurn || undefined),
+      activeTurn
+        ? api.tasks.diffFile(sessionId ?? "", current?.path ?? "", activeTurn)
+        : api.tasks.diffFile(sessionId ?? "", current?.path ?? ""),
     enabled: !!current,
     refetchInterval: 5_000,
     retry: false,
