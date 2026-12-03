@@ -22,4 +22,4 @@ This directory is the repository system of record for durable operating guidance
 - Start at `AGENTS.md` for the short index.
 - Use `WORKFLOW.md` for workflow intent.
 - Use `repo-contract.md` for operational rules.
-- Use `glossary.md` to keep naming stable across docs, code, and UI.
+- Use `glossary.md` to keep naming stable across docs, code, and UI.| `opencode-2.md` | OpenCode 2.x: what works, why serve falls back to `opencode run` |

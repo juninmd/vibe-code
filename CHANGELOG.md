@@ -610,3 +610,14 @@ A future summary signal derived from validation, review outcomes, and regression
   curso.
 - **Erro longo não estoura mais no celular:** URLs e JSON de uma linha do
   provedor quebram dentro do cartão em vez de empurrar a conversa para o lado.
+
+## Unreleased (OpenCode 2.x runs through `opencode run`)
+
+- **OpenCode 2.x deixa de falhar no transporte padrão:** a CLI 2.4 serve a API
+  em `/api` e mudou o envelope de eventos; o transporte `serve` fala o protocolo
+  1.x, então cada turno morria com `OpenCode did not create a session`. O engine
+  agora detecta a geração (`opencode --version`) e, para 2.x, usa `opencode run`
+  automaticamente, com uma linha no log explicando o porquê. Aprovações por
+  permissão continuam exigindo 1.x (e o log avisa).
+- **Diagnóstico honesto:** com CLI 2.x, o cartão do OpenCode mostra
+  "Transporte CLI (OpenCode 2.x)" como aviso, em vez de dizer que `serve` está ativo.
