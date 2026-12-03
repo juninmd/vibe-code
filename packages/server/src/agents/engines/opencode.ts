@@ -15,6 +15,7 @@ import {
 import { type BlockedArgs, filterCustomArgs } from "./blocked-args";
 import { getHeartbeatIntervalMs, withHeartbeat } from "./heartbeat";
 import { humanizeOpenCodeError } from "./opencode-errors";
+import { probeOpenCodeBinary } from "./opencode-serve/probe";
 import type { ServeStarter } from "./opencode-serve/process";
 import { runServeTurn, type ServeTurnInput } from "./opencode-serve/run";
 import {
@@ -201,14 +202,6 @@ export const OPENCODE_SUPERVISED_PERMISSION: OpencodePermission = {
   external_directory: "ask",
 };
 
-function supervisedRun(options: EngineOptions): boolean {
-  return (
-    options.permissionMode === "supervised" &&
-    !!options.decidePermission &&
-    opencodeTransport() === "serve"
-  );
-}
-
 export function isFreeOpencodeModel(model: string): boolean {
   return model === DEFAULT_OPENCODE_MODEL || model.endsWith("-free");
 }
@@ -348,6 +341,38 @@ function emptyAccumulators(): OpenCodeAccumulators {
 /** `serve` (default) drives `opencode serve` through the SDK; `cli` keeps `opencode run`. */
 export function opencodeTransport(env: Record<string, string | undefined> = process.env) {
   return env.VIBE_OPENCODE_TRANSPORT === "cli" ? "cli" : "serve";
+}
+
+const generationCache = new Map<string, Promise<"v1" | "v2" | null>>();
+
+/**
+ * OpenCode 2.x moved its HTTP API under `/api` and changed the event envelope,
+ * while the serve transport speaks the 1.x protocol. A 2.x CLI therefore runs
+ * through `opencode run` (which works for both) instead of failing every turn
+ * with "OpenCode did not create a session".
+ */
+export function useServeTransport(
+  configured: "serve" | "cli",
+  generation: "v1" | "v2" | null
+): boolean {
+  return configured === "serve" && generation !== "v2";
+}
+
+export async function serveTransportUsable(binary: string, env = process.env): Promise<boolean> {
+  if (!generationCache.has(binary)) {
+    generationCache.set(
+      binary,
+      probeOpenCodeBinary(binary, { env }).then(
+        (probed) => probed.generation,
+        () => null
+      )
+    );
+  }
+  return useServeTransport("serve", (await generationCache.get(binary)) ?? null);
+}
+/** Test seam: forget a probed generation. */
+export function resetServeTransportProbe(): void {
+  generationCache.clear();
 }
 
 export class OpenCodeEngine implements AgentEngine {
@@ -516,7 +541,18 @@ export class OpenCodeEngine implements AgentEngine {
     // user's global config and the repository's own opencode.json, so the
     // official skill locations (.opencode/skills, .claude/skills,
     // .agents/skills, ~/.config/opencode/skills) keep working.
-    const supervised = supervisedRun(options);
+    const supervisedWanted = options.permissionMode === "supervised" && !!options.decidePermission;
+    const serve =
+      opencodeTransport() === "serve" && (await serveTransportUsable(resolveOpencodeBinary()));
+    if (opencodeTransport() === "serve" && !serve) {
+      yield {
+        type: "log",
+        stream: "system",
+        content:
+          "[opencode] CLI 2.x detected: the serve transport speaks 1.x, so this turn uses `opencode run`.",
+      };
+    }
+    const supervised = supervisedWanted && serve;
     if (options.permissionMode === "supervised" && !supervised) {
       yield {
         type: "log",
@@ -578,7 +614,7 @@ export class OpenCodeEngine implements AgentEngine {
       ...processDirEnv(workdir),
     };
 
-    if (opencodeTransport() === "serve") {
+    if (serve) {
       const accumulators = emptyAccumulators();
       yield* withHeartbeat(
         this.runServe({

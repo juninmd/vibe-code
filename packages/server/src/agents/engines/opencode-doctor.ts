@@ -102,22 +102,30 @@ export function buildOpenCodeDoctorReport(
   }
 
   checks.push(
-    facts.transport === "serve"
+    facts.transport === "cli"
       ? check(
           "transport",
-          "ok",
-          "Transporte serve",
-          facts.poolEnabled
-            ? "Um `opencode serve` por worktree, reaproveitado entre turnos."
-            : "Um `opencode serve` por turno (`VIBE_OPENCODE_SERVE_POOL=off`)."
-        )
-      : check(
-          "transport",
           "warn",
-          "Transporte CLI (legado)",
+          "Transporte CLI",
           "`VIBE_OPENCODE_TRANSPORT=cli` desativa serve, streaming e aprovações.",
           "Remova a variável para voltar ao transporte serve."
         )
+      : facts.probed?.generation === "v2"
+        ? check(
+            "transport",
+            "warn",
+            "Transporte CLI (OpenCode 2.x)",
+            "O protocolo 2.x mudou para `/api` com outro envelope de eventos; o transporte serve fala 1.x, então os turnos usam `opencode run`.",
+            "Streaming, `/compact` e aprovações por permissão exigem uma CLI 1.x."
+          )
+        : check(
+            "transport",
+            "ok",
+            "Transporte serve",
+            facts.poolEnabled
+              ? "Um `opencode serve` por worktree, reaproveitado entre turnos."
+              : "Um `opencode serve` por turno (`VIBE_OPENCODE_SERVE_POOL=off`)."
+          )
   );
 
   const authSources: string[] = [];

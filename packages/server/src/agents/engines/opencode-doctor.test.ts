@@ -33,7 +33,11 @@ describe("buildOpenCodeDoctorReport", () => {
 
     expect(report.version).toBe("2.4.1");
     expect(report.generation).toBe("v2");
-    expect(report.checks.filter((check) => check.status !== "ok")).toEqual([]);
+    // A 2.x CLI is healthy except for the transport, which falls back to CLI.
+    expect(report.checks.filter((check) => check.status === "error")).toEqual([]);
+    expect(
+      report.checks.filter((check) => check.status === "warn").map((check) => check.id)
+    ).toEqual(["transport"]);
     const catalog = report.checks.find((check) => check.id === "catalog");
     expect(catalog?.detail).toContain("3 modelos");
     expect(catalog?.detail).toContain("2 da assinatura Go");
@@ -90,5 +94,17 @@ describe("buildOpenCodeDoctorReport", () => {
     const report = buildOpenCodeDoctorReport(facts({ litellmKeyConfigured: false }));
 
     expect(report.checks.some((check) => check.id === "gateway")).toBe(false);
+  });
+});
+
+describe("buildOpenCodeDoctorReport with OpenCode 2.x", () => {
+  it("explains the CLI fallback instead of claiming serve works", () => {
+    const report = buildOpenCodeDoctorReport(
+      facts({ probed: { generation: "v2", version: "2.4.3" } })
+    );
+    const transport = report.checks.find((item) => item.id === "transport");
+    expect(transport?.status).toBe("warn");
+    expect(transport?.title).toContain("2.x");
+    expect(transport?.detail).toContain("/api");
   });
 });
