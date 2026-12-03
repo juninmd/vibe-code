@@ -48,7 +48,7 @@ export function BoardView({
 
   // On a phone one column fills the screen; open the board on the first column
   // that actually has cards instead of parking the person on an empty one.
-  const kanbanRef = useRef<HTMLDivElement>(null);
+  const kanbanRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const board = kanbanRef.current;
     if (!board || !window.matchMedia("(max-width: 767px)").matches) return;
@@ -99,7 +99,9 @@ export function BoardView({
           </button>
         )}
       </div>
-      <div className="rw-kanban" ref={kanbanRef}>
+      {/* Scrollable on phones: keyboard users need to focus it to pan the columns. */}
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable region must be focusable (WCAG 2.1.1) */}
+      <section className="rw-kanban" ref={kanbanRef} aria-label="Colunas do quadro" tabIndex={0}>
         {BOARD_COLUMNS.map(({ id, label }) => (
           <section
             key={id}
@@ -128,7 +130,7 @@ export function BoardView({
             </div>
           </section>
         ))}
-      </div>
+      </section>
       <footer className="rw-kanban-foot">
         <button
           type="button"
