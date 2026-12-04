@@ -103,6 +103,23 @@ describe("artifacts API", () => {
     expect(file.status).toBe(404);
   });
 
+  it("refuses a runId that belongs to another task", async () => {
+    const { app, task, other, db, worktree } = await setup();
+    const otherWorktree = join(worktree, "..", "other-worktree");
+    await mkdir(otherWorktree, { recursive: true });
+    await writeFile(join(otherWorktree, "secret.txt"), "other tenant secret");
+    const otherRun = db.runs.create(other.id, "opencode");
+    db.runs.updateStatus(otherRun.id, "completed", { worktree_path: otherWorktree });
+
+    const res = await app.request(`/api/tasks/${task.id}/artifacts`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: "secret.txt", runId: otherRun.id }),
+    });
+    expect(res.status).toBe(404);
+    expect(db.artifacts.listByTask(task.id)).toHaveLength(0);
+  });
+
   it("exposes storage usage with the listing", async () => {
     const { app, task } = await setup();
     await app.request(`/api/tasks/${task.id}/artifacts/upload`, {

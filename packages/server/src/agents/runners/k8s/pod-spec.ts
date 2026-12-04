@@ -38,7 +38,9 @@ export function workspaceKey(workdir: string): string {
 /** Path of `absolute` inside the data volume; refuses anything outside it. */
 export function subPathOf(dataDir: string, absolute: string): string {
   const rel = relative(dataDir, absolute);
-  if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
+  // Compare the first path segment: "..foo" is a legal name, "../x" and ".." are not.
+  const escapes = rel.split(/[\\/]/)[0] === "..";
+  if (!rel || escapes || isAbsolute(rel)) {
     throw new Error(`${absolute} is outside VIBE_CODE_DATA_DIR (${dataDir})`);
   }
   return rel.split("\\").join("/");

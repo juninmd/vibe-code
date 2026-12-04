@@ -4,6 +4,9 @@
  * Calls tool handlers directly (no LLM) to verify the full client→server cycle.
  */
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Server } from "bun";
 import { Hono } from "hono";
 import type { Orchestrator } from "../packages/server/src/agents/orchestrator";
@@ -12,7 +15,7 @@ import { createTasksRouter } from "../packages/server/src/api/tasks";
 import { createDb } from "../packages/server/src/db";
 import type { GitService } from "../packages/server/src/git/git-service";
 import { BroadcastHub } from "../packages/server/src/ws/broadcast";
-import type { SidecarConfig } from "./sidecar";
+import { readConfig, type SidecarConfig } from "./sidecar";
 import { initSidecarDb } from "./sidecar-db";
 import { buildTools } from "./sidecar-tools";
 
@@ -314,4 +317,42 @@ describe("sidecar tools E2E", () => {
     expect(repos.length).toBe(2);
     expect(repos.map((r) => r.url)).toContain("https://github.com/org/one.git");
   });
+});
+
+describe("readConfig SIDECAR_INTERVAL_MINUTES validation", () => {
+  let dir: string;
+  let configPath: string;
+  const original = process.env.SIDECAR_INTERVAL_MINUTES;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "sidecar-config-"));
+    configPath = join(dir, "sidecar.config.json");
+    writeFileSync(
+      configPath,
+      JSON.stringify({ serverUrl: "http://x", intervalMinutes: 20, provider: "ollama", repos: [] })
+    );
+  });
+
+  afterEach(() => {
+    if (original === undefined) delete process.env.SIDECAR_INTERVAL_MINUTES;
+    else process.env.SIDECAR_INTERVAL_MINUTES = original;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("accepts a positive finite number and uses it", () => {
+    process.env.SIDECAR_INTERVAL_MINUTES = "5";
+    expect(readConfig(configPath).intervalMinutes).toBe(5);
+  });
+
+  it("keeps the file value when the env var is unset", () => {
+    delete process.env.SIDECAR_INTERVAL_MINUTES;
+    expect(readConfig(configPath).intervalMinutes).toBe(20);
+  });
+
+  for (const bad of ["abc", "12abc", "0", "-1", "Infinity", "NaN"]) {
+    it(`rejects SIDECAR_INTERVAL_MINUTES=${JSON.stringify(bad)} at startup instead of yielding NaN/0/negative`, () => {
+      process.env.SIDECAR_INTERVAL_MINUTES = bad;
+      expect(() => readConfig(configPath)).toThrow(/SIDECAR_INTERVAL_MINUTES/);
+    });
+  }
 });

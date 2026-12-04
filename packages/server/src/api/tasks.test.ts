@@ -16,6 +16,7 @@ describe("Tasks Router (unit)", () => {
       update: mock().mockReturnValue({ id: "t-1", title: "Updated" }),
       remove: mock(),
       archiveDone: mock().mockReturnValue(1),
+      listFailed: mock().mockReturnValue([]),
       clearFailed: mock().mockReturnValue(1),
     },
     runs: {

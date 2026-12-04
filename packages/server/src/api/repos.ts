@@ -414,7 +414,7 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
       const manifests = await loader.loadManifestsFromGit(barePath);
 
       // Also load worktree manifests if there's a recent run with worktreePath
-      const recentRun = db.runs.listByTask(c.req.param("id"))[0];
+      const recentRun = db.runs.getLatestByRepo(repo.id);
       if (recentRun?.worktreePath) {
         try {
           const worktreeManifests = await loader.loadWorktreeManifests(recentRun.worktreePath);
