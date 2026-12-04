@@ -1402,6 +1402,8 @@ export function createTasksRouter(
     const run = parsed.data.runId
       ? db.runs.getById(parsed.data.runId)
       : db.runs.listByTask(id).find((candidate) => !!candidate.worktreePath);
+    if (run && run.taskId !== id)
+      return c.json({ error: "not_found", message: "Run not found" }, 404);
     if (!run?.worktreePath) {
       return c.json({ error: "invalid_state", message: "Session has no workspace yet" }, 409);
     }
