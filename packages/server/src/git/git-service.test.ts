@@ -487,3 +487,39 @@ describe("Git integration operations", () => {
     await expect(fs.stat(join(git.workspacesDir, "my-repo"))).rejects.toThrow();
   });
 });
+
+describe("GitService repo name containment", () => {
+  let baseDir: string;
+  let git: GitService;
+  let sentinel: string;
+
+  beforeAll(async () => {
+    baseDir = await mkdtemp(join(tmpdir(), "vibe-git-contain-test-"));
+    git = new GitService(baseDir);
+    sentinel = join(baseDir, "sentinel.txt");
+    await writeFile(sentinel, "keep");
+  });
+
+  afterAll(async () => {
+    await rm(baseDir, { recursive: true, force: true });
+  });
+
+  it("deleteLocalRepo() refuses a '..' name and leaves the data dir intact", async () => {
+    const barePath = join(git.reposDir, "victim.git");
+    await expect(git.deleteLocalRepo(barePath, "..")).rejects.toThrow(/outside workspaces/);
+    expect(await Bun.file(sentinel).exists()).toBe(true);
+  });
+
+  it("deleteLocalRepo() refuses a '.' name (would wipe all workspaces)", async () => {
+    const barePath = join(git.reposDir, "victim.git");
+    await expect(git.deleteLocalRepo(barePath, ".")).rejects.toThrow(/outside workspaces/);
+    expect(await Bun.file(sentinel).exists()).toBe(true);
+  });
+
+  it("createWorktree() refuses a '..' name before touching the filesystem", async () => {
+    await expect(
+      git.createWorktree(join(git.reposDir, "victim.git"), "b", "..", "run-1")
+    ).rejects.toThrow(/outside workspaces/);
+    expect(await Bun.file(sentinel).exists()).toBe(true);
+  });
+});

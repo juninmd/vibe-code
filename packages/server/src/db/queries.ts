@@ -1802,7 +1802,12 @@ export function createScheduleQueries(db: Database) {
 function extractRepoName(url: string): string {
   // Handle GitHub URLs like https://github.com/user/repo or git@github.com:user/repo.git
   const match = url.match(/([^/\\:]+?)(?:\.git)?$/);
-  return match?.[1] ?? url;
+  const name = match?.[1] ?? url;
+  // Names become path segments under workspaces/; dot segments and separators must never pass.
+  if (name === "." || name === ".." || /[/\\:]/.test(name)) {
+    throw new Error(`Cannot derive a safe repository name from URL: ${url}`);
+  }
+  return name;
 }
 
 function detectProviderFromUrl(url: string): GitProvider {
