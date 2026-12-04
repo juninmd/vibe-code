@@ -223,11 +223,12 @@
 }
 
 .rw-diff-file-btn.selected {
-  background: var(--rw-hover);
+  background: var(--rw-accent-soft);
+  box-shadow: inset 2px 0 var(--rw-accent);
   color: var(--rw-text);
   font-weight: 550;
 }
-/* The hover fill dims the +/- colours below 4.5:1 in the light theme; pull them toward the text colour. */
+/* Keep modification counts legible against the selected row. */
 .rw-diff-file-btn.selected .rw-diff-stat-add { color: color-mix(in srgb, var(--rw-green) 65%, var(--rw-strong)); }
 .rw-diff-file-btn.selected .rw-diff-stat-del { color: color-mix(in srgb, var(--rw-red) 65%, var(--rw-strong)); }
 
