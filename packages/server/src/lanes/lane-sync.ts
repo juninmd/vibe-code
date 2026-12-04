@@ -160,8 +160,11 @@ export class LaneSyncService {
   update(patch: UpdateLaneSettingsRequest): LaneSettings {
     const { settings } = this.deps.db;
     if (patch.labels) {
-      const error = validateLaneLabels(patch.labels);
-      if (error) throw new LaneConfigError(error);
+      // Overrides are stored once for every repo, so check them against each provider's defaults.
+      for (const provider of ["github", "gitlab"] as const) {
+        const error = validateLaneLabels(patch.labels, provider);
+        if (error) throw new LaneConfigError(error);
+      }
       settings.set(LABELS_KEY, JSON.stringify(parseOverrides(JSON.stringify(patch.labels))));
       this.ensured.clear();
     }
