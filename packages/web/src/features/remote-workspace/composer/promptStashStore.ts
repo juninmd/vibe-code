@@ -1,5 +1,5 @@
 // Inspired by T3 Code ComposerStashMenu & useComposerStash
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export const STASH_STORAGE_KEY = "rw.prompt-stash";
 export const STASH_LIMIT = 20;
@@ -110,9 +110,16 @@ export function restoreStashEntry(
 /** Reactive localStorage-backed prompt stash hook. */
 export function usePromptStash() {
   const [entries, setEntries] = useState<StashedPrompt[]>(() => loadStash());
+  // Mirrors the latest list so commits compute from it outside the state updater.
+  const latest = useRef(entries);
+
+  const apply = useCallback((next: StashedPrompt[]) => {
+    latest.current = next;
+    setEntries(next);
+  }, []);
 
   useEffect(() => {
-    const sync = () => setEntries(loadStash());
+    const sync = () => apply(loadStash());
     const onStorage = (event: StorageEvent) => {
       if (event.key === STASH_STORAGE_KEY) sync();
     };
@@ -122,16 +129,17 @@ export function usePromptStash() {
       window.removeEventListener(STASH_SYNC_EVENT, sync);
       window.removeEventListener("storage", onStorage);
     };
-  }, []);
+  }, [apply]);
 
-  const commit = useCallback((updater: (current: StashedPrompt[]) => StashedPrompt[]) => {
-    setEntries((current) => {
-      const next = updater(current);
+  const commit = useCallback(
+    (updater: (current: StashedPrompt[]) => StashedPrompt[]) => {
+      const next = updater(latest.current);
+      apply(next);
       saveStash(next);
       window.dispatchEvent(new CustomEvent(STASH_SYNC_EVENT));
-      return next;
-    });
-  }, []);
+    },
+    [apply]
+  );
 
   const stash = useCallback(
     (text: string, sessionId?: string): boolean => {
