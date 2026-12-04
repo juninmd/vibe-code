@@ -91,4 +91,28 @@ describe("terminal WebSocket subscriptions", () => {
     expect(result.current.connected).toBe(true);
     unmount();
   });
+
+  it("ignores a closing socket once a newer one is current", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("WebSocket", TestSocket);
+    const { unmount } = renderHook(() => useWebSocket(vi.fn()));
+    act(() => TestSocket.latest.open());
+    const stale = TestSocket.latest;
+    // CLOSING: retryNow opens a replacement while the old socket is still draining.
+    stale.readyState = 2;
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    const live = TestSocket.latest;
+    expect(live).not.toBe(stale);
+    act(() => live.open());
+    act(() => stale.onclose?.());
+    act(() => {
+      vi.advanceTimersByTime(30000);
+    });
+    // No third socket, and the live socket keeps its keepalive ping.
+    expect(TestSocket.latest).toBe(live);
+    expect(live.send).toHaveBeenCalledWith(JSON.stringify({ type: "ping" }));
+    unmount();
+  });
 });
