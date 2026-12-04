@@ -4,6 +4,9 @@ import { REACTION_EVENTS_DOC } from "../automation/docs";
 import { buildExecutionWaves, validatePlan } from "../automation/plan-validation";
 import { DEFAULT_REACTIONS } from "../automation/reactions";
 
+/** Bounds the payload and the LLM prompt size for one plan validation. */
+const MAX_PLAN_TASKS = 200;
+
 const taskSchema = z.object({
   title: z.string().min(1),
   description: z.string().optional(),
@@ -23,7 +26,7 @@ export function createAutomationRouter() {
     const parsed = z
       .object({
         goal: z.string().min(1),
-        tasks: z.array(taskSchema).min(1),
+        tasks: z.array(taskSchema).min(1).max(MAX_PLAN_TASKS),
         context: z.string().optional(),
       })
       .safeParse(await c.req.json().catch(() => null));
