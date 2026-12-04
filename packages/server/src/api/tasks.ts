@@ -63,6 +63,9 @@ const gitRef = z
   .string()
   .refine((v) => !v.trim().startsWith("-"), { message: "Invalid branch name" });
 
+// Mirrors the workflow_memories CHECK(scope IN ('shared','task')) constraint.
+const memoryScopeSchema = z.enum(["shared", "task"]);
+
 const createTaskSchema = z.object({
   // Title is optional in the remote-control flow: the harness derives a session
   // name from the prompt when the operator does not provide one.
@@ -1109,7 +1112,10 @@ export function createTasksRouter(
   // M3.2: Workflow Memory — Two-Tier (shared/task scope)
   router.get("/:id/memory", (c) => {
     const taskId = c.req.param("id");
-    const scope = (c.req.query("scope") as "shared" | "task") || "task";
+    const scopeParsed = memoryScopeSchema.safeParse(c.req.query("scope") || "task");
+    if (!scopeParsed.success)
+      return c.json({ error: "bad_request", message: "scope must be shared or task" }, 400);
+    const scope = scopeParsed.data;
 
     const task = db.tasks.getById(taskId);
     if (!task) return c.json({ error: "not_found", message: "Task not found" }, 404);
@@ -1140,12 +1146,15 @@ export function createTasksRouter(
     if (!scope || !content) {
       return c.json({ error: "bad_request", message: "Missing scope or content" }, 400);
     }
+    const scopeParsed = memoryScopeSchema.safeParse(scope);
+    if (!scopeParsed.success)
+      return c.json({ error: "bad_request", message: "scope must be shared or task" }, 400);
 
     // Upsert: if memory exists, update it; otherwise create
-    const existing = db.memories.getByTaskIdAndScope(taskId, scope);
+    const existing = db.memories.getByTaskIdAndScope(taskId, scopeParsed.data);
     const memory = existing
       ? db.memories.update(existing.id, { content, compactedAt })
-      : db.memories.create({ taskId, scope, content });
+      : db.memories.create({ taskId, scope: scopeParsed.data, content });
 
     return c.json({
       data: {
