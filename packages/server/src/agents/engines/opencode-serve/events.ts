@@ -193,6 +193,8 @@ export class ServeEventMapper {
   private lastTodoSummary: string | undefined;
   /** The model the assistant answered with; the context limit is looked up by it. */
   private model: StepUsage["model"];
+  private readonly messageRoles = new Map<string, "user" | "assistant">();
+  private readonly completedReasoning = new Set<string>();
 
   /** This turn's session and the subagent sessions it spawned; a shared server carries other turns' too. */
   private family: Set<string>;
@@ -219,11 +221,19 @@ export class ServeEventMapper {
           if (this.family.has(info.parentID)) this.family.add(info.id);
         return [];
       }
-      case "message.updated":
-        if (own) this.learnModel(props.info as Record<string, unknown> | undefined);
+      case "message.updated": {
+        const info = props.info as Record<string, unknown> | undefined;
+        if (own || info?.sessionID === this.sessionID) {
+          this.learnModel(info);
+          if (typeof info?.id === "string" && (info.role === "user" || info.role === "assistant")) {
+            this.messageRoles.set(info.id, info.role);
+          }
+        }
         return [];
+      }
       case "message.part.updated":
-        return own
+        return (props.sessionID ??
+          (props.part as { sessionID?: unknown } | undefined)?.sessionID) === this.sessionID
           ? this.part(
               props.part as Record<string, unknown> | undefined,
               typeof props.delta === "string" ? props.delta : undefined
@@ -316,14 +326,14 @@ export class ServeEventMapper {
     if (!partId) return [];
     const meta = this.partMeta.get(partId);
     if (!meta) return [];
-    const next = ((this.streams.get(partId) ?? "") + delta).slice(0, STREAM_TEXT_LIMIT);
+    const next = (this.streams.get(partId) ?? "") + delta;
     this.streams.set(partId, next);
     return [
       {
         kind: "stream",
         partId,
         partType: meta.type,
-        text: next,
+        text: next.slice(0, STREAM_TEXT_LIMIT),
         done: false,
       },
     ];
@@ -349,15 +359,15 @@ export class ServeEventMapper {
   }
 
   private stream(part: Record<string, unknown>, delta: string | undefined): MappedEvent[] {
-    if (part.synthetic) return [];
     const id = String(part.id ?? "");
-    if (!id) return [];
+    if (!id || this.emitted.has(id) || this.completedReasoning.has(id)) return [];
     const time = part.time as { end?: number } | undefined;
     // The prompt echo has no timing; it is the user's text, not the agent's.
     if (!time) return [];
     const partType = part.type === "reasoning" ? "reasoning" : "text";
     const done = !!time.end;
     if (done) {
+      if (partType === "reasoning") this.completedReasoning.add(id);
       this.partMeta.delete(id);
     } else {
       this.partMeta.set(id, { type: partType });
@@ -366,9 +376,11 @@ export class ServeEventMapper {
     const known = this.streams.get(id) ?? "";
     // The part carries the full text when it has it; otherwise grow the snapshot by the delta.
     const text = full ?? known + (delta ?? "");
+    if (!done && text === known && (!delta || full !== undefined) && this.streams.has(id))
+      return [];
     if (!done && !delta && full === undefined) return [];
     if (done) this.streams.delete(id);
-    else this.streams.set(id, text.slice(0, STREAM_TEXT_LIMIT));
+    else this.streams.set(id, text);
     return [
       {
         kind: "stream",
@@ -382,10 +394,18 @@ export class ServeEventMapper {
 
   private part(part: Record<string, unknown> | undefined, delta?: string): MappedEvent[] {
     if (!part) return [];
-    if (part.type === "reasoning") return this.stream(part, delta);
-    if (part.type === "text") {
-      const live = this.stream(part, delta);
-      return [...live, ...this.finishedPart(part)];
+    if (part.type === "text" || part.type === "reasoning") {
+      const role =
+        typeof part.messageID === "string" ? this.messageRoles.get(part.messageID) : undefined;
+      if (part.synthetic || part.ignored || role === "user") return [];
+      const id = typeof part.id === "string" ? part.id : "";
+      const time = part.time as { end?: number } | undefined;
+      const finalPart =
+        part.type === "text" && time?.end && typeof part.text !== "string"
+          ? { ...part, text: (this.streams.get(id) ?? "") + (delta ?? "") }
+          : part;
+      const live = this.stream(finalPart, delta);
+      return part.type === "reasoning" ? live : [...live, ...this.finishedPart(finalPart)];
     }
     return this.finishedPart(part);
   }
@@ -431,9 +451,9 @@ export class ServeEventMapper {
   private finishedPart(part: Record<string, unknown>): MappedEvent[] {
     const lineType = PART_LINE_TYPE[String(part.type)];
     if (!lineType) return [];
-    const id = String(part.id ?? "");
+    const id = typeof part.id === "string" ? part.id : "";
     if (!this.finished(part)) {
-      if (part.type === "tool" && !this.emitted.has(id)) {
+      if (part.type === "tool" && id && !this.emitted.has(id)) {
         this.running.set(id, part);
         const state = (part.state ?? {}) as Record<string, unknown>;
         if (state.status === "running" && id && !this.startedTools.has(id)) {
@@ -458,8 +478,8 @@ export class ServeEventMapper {
     }
     this.running.delete(id);
     this.startedTools.delete(id);
-    if (this.emitted.has(id)) return [];
-    this.emitted.add(id);
+    if (id && this.emitted.has(id)) return [];
+    if (id) this.emitted.add(id);
     const line: MappedEvent = { kind: "line", line: { type: lineType, part } };
     return part.type === "step-finish" ? [line, ...this.usage(part)] : [line];
   }

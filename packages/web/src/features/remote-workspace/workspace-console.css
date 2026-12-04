@@ -1,35 +1,3 @@
-/* Remote-console layout, loaded after workspace.css: neutral greys, mint accent, day-grouped sidebar, card inspector, chip composer. */
-:where(.rw-root, .rw-login, .rw-dialog) {
-  --rw-bg: #1c1c1b;
-  --rw-sidebar: #151514;
-  --rw-panel: #191918;
-  --rw-raised: #262624;
-  --rw-hover: #2f2f2c;
-  --rw-border: #2f2f2c;
-  --rw-border-strong: #42423d;
-  --rw-accent: #7fdcc0;
-  --rw-accent-soft: #1d302a;
-  --rw-accent-line: #4d8a77;
-  --rw-on-accent: #0f1a16;
-  --rw-violet: #a9b3f7;
-  --rw-field: #232322;
-}
-:root[data-theme="light"] :where(.rw-root, .rw-login, .rw-dialog) {
-  --rw-bg: #fbfbfa;
-  --rw-sidebar: #f3f3f1;
-  --rw-panel: #f7f7f5;
-  --rw-raised: #ececea;
-  --rw-hover: #e4e4e1;
-  --rw-border: #dddcd8;
-  --rw-border-strong: #c8c7c2;
-  --rw-accent: #17715a;
-  --rw-accent-soft: #dcefe8;
-  --rw-accent-line: #7dbba7;
-  --rw-on-accent: #ffffff;
-  --rw-violet: #4b55b8;
-  --rw-field: #ffffff;
-}
-
 /* Brand mark: the same tile as the app icon, favicon and Android launcher. */
 .rw-logo { width: 24px; height: 24px; border-radius: 6px; background: url("/icons/icon-192.png") center / cover no-repeat; }
 .rw-brand { height: 56px; }
@@ -44,8 +12,8 @@
 .rw-project-heading { padding: 6px 10px 0; font-size: var(--rw-text-sm); letter-spacing: 0; }
 .rw-day-group + .rw-day-group { margin-top: 10px; }
 .rw-day-label { margin: 6px 10px 2px; color: var(--rw-faint); font-size: var(--rw-text-sm); font-weight: 500; }
-.rw-session-row.selected { box-shadow: none; }
-.rw-session-row-main { gap: 6px; min-height: 30px; padding: 5px 4px 5px 10px; font-size: var(--rw-text-sm); color: var(--rw-text); }
+.rw-session-row.selected { background: var(--rw-accent-soft); box-shadow: inset 2px 0 var(--rw-accent); }
+.rw-session-row-main { gap: 6px; min-height: 36px; padding: 5px 4px 5px 10px; font-size: var(--rw-text-sm); color: var(--rw-text); }
 .rw-session-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rw-session-pr { display: inline-flex; color: var(--rw-violet); }
 .rw-session-row-action { margin-right: 2px; }

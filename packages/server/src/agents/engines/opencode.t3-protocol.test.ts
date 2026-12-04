@@ -4,6 +4,23 @@ import { type OpenCodeAccumulators, OpenCodeEngine } from "./opencode";
 describe("OpenCodeEngine.parseLine T3 protocol parity", () => {
   const engine = new OpenCodeEngine();
 
+  it("recovers structured events after CLI diagnostics with quotes and stray braces", () => {
+    const first = JSON.stringify({ type: "text", part: { text: 'Resposta com "aspas" e }' } });
+    const second = JSON.stringify({ type: "text", part: { text: "Continuação" } });
+    const logs = engine.parseLine(`diagnostic: } "unclosed ${first}{invalid}${second}`);
+    expect(logs.map((event) => event.content)).toEqual(['Resposta com "aspas" e }', "Continuação"]);
+  });
+
+  it("renders identified CLI reasoning as a conversation part", () => {
+    const events = engine.parseLine(
+      JSON.stringify({ type: "reasoning", part: { id: "prt_reason", text: "Checking" } })
+    );
+    expect(events).toContainEqual({
+      type: "live_text",
+      live: { partId: "prt_reason", partType: "reasoning", text: "Checking", done: true },
+    });
+  });
+
   it("emits tool_use and status when a tool part enters running state", () => {
     const events = engine.parseLine(
       JSON.stringify({
