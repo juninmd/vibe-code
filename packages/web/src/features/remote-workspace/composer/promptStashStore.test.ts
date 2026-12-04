@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addStashEntry,
   loadStash,
@@ -8,6 +10,7 @@ import {
   STASH_STORAGE_KEY,
   saveStash,
   stashSnippet,
+  usePromptStash,
 } from "./promptStashStore";
 
 describe("promptStash", () => {
@@ -54,5 +57,31 @@ describe("promptStash", () => {
     expect(window.localStorage.getItem(STASH_STORAGE_KEY)).toContain("persistido");
     expect(loadStash()).toEqual(entries);
     expect(removeStashEntry(entries, "1")).toEqual([]);
+  });
+
+  describe("usePromptStash under StrictMode", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    // StrictMode double-invokes state updaters; side effects inside them run twice.
+    it("writes storage and dispatches the sync event exactly once per commit", () => {
+      const setItem = vi.spyOn(Storage.prototype, "setItem");
+      const dispatch = vi.spyOn(window, "dispatchEvent");
+      const { result } = renderHook(() => usePromptStash(), { wrapper: StrictMode });
+      setItem.mockClear();
+      dispatch.mockClear();
+
+      act(() => {
+        result.current.stash("uma vez");
+      });
+
+      const syncEvents = dispatch.mock.calls.filter(
+        ([event]) => event instanceof CustomEvent && event.type === "rw:prompt-stash-changed"
+      );
+      expect(setItem).toHaveBeenCalledTimes(1);
+      expect(syncEvents).toHaveLength(1);
+      expect(result.current.entries.map((e) => e.text)).toEqual(["uma vez"]);
+    });
   });
 });
