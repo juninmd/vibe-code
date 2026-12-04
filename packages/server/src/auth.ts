@@ -282,7 +282,11 @@ export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
       return notConfigured(c, "Google OAuth is not configured on the server.");
     }
     const state = linkFlows.create({ accountId: row.account_id, provider });
-    if (provider === "github") return c.redirect(createLoginUrl(c, state));
+    if (provider === "github") {
+      // Binds the link callback to this browser, like the login state cookie.
+      setFlowCookie(c, STATE_COOKIE, state);
+      return c.redirect(createLoginUrl(c, state));
+    }
     const pkce = pkcePair();
     setFlowCookie(c, PKCE_COOKIE, pkce.verifier);
     return c.redirect(googleLoginUrl(c, state, pkce.challenge));
@@ -308,7 +312,7 @@ export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
     const link = linkFlows.take(c.req.query("state"));
     try {
       const code = c.req.query("code");
-      if (!connect && !link && !takeLoginState(c)) return loginError(c, "invalid_state");
+      if (!connect && !takeLoginState(c)) return loginError(c, "invalid_state");
       if (!code)
         return connect ? c.redirect("/?connect_error=github") : loginError(c, "invalid_state");
 
