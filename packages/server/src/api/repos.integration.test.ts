@@ -128,6 +128,17 @@ describe("POST /api/repos", () => {
     expect(res.status).toBe(400);
   });
 
+  it("returns 400 when the URL yields an unsafe repo name", async () => {
+    const res = await buildApp(makeDb()).request("/api/repos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: "https://github.com/org/.." }),
+    });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toBe("validation");
+  });
+
   it("accepts a local Git path as a repository source", async () => {
     const res = await buildApp(makeDb()).request("/api/repos", {
       method: "POST",
