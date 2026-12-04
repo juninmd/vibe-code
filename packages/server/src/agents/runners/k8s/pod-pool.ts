@@ -227,8 +227,8 @@ export class PodPool {
     const password = randomBytes(24).toString("base64url");
     const input = { name, workdir, gitCommonDir, env, password, owner };
     this.starting.add(name);
-    await api.createSecret(config.namespace, secretManifest(config, input));
     try {
+      await api.createSecret(config.namespace, secretManifest(config, input));
       const created = await api.createPod(config.namespace, podManifest(config, input));
       if (created.metadata.uid) {
         // Garbage-collect the Secret together with its pod.
