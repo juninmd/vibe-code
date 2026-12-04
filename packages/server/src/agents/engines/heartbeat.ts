@@ -60,22 +60,18 @@ export async function* withHeartbeat(
 
     // Wait up to intervalMs for the next event to arrive
     await new Promise<void>((resolve) => {
-      resolveWaiting = resolve;
-      const timer = setTimeout(() => {
-        if (resolveWaiting === resolve) {
-          resolveWaiting = null;
-          resolve();
-        }
-      }, intervalMs);
+      // Single exit for this wait: releases the timer and the abort listener.
+      const wake = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", wake);
+        if (resolveWaiting === wake) resolveWaiting = null;
+        resolve();
+      };
+      const timer = setTimeout(wake, intervalMs);
+      resolveWaiting = wake;
 
       // If signal fires, wake up immediately
-      signal?.addEventListener("abort", () => {
-        clearTimeout(timer);
-        if (resolveWaiting === resolve) {
-          resolveWaiting = null;
-          resolve();
-        }
-      });
+      signal?.addEventListener("abort", wake, { once: true });
     });
 
     // If we woke up because of a timeout (not a new event), emit heartbeat
