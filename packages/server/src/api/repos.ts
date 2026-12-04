@@ -11,7 +11,11 @@ import { RepoSkillsLoader } from "../skills/repo-loader";
 import type { BroadcastHub } from "../ws/broadcast";
 
 const createRepoSchema = z.object({
-  url: z.string().trim().min(1, "Repository URL or path is required"),
+  url: z
+    .string()
+    .trim()
+    .min(1, "Repository URL or path is required")
+    .refine((url) => !url.startsWith("-"), "Repository URL or path cannot start with '-'"),
 });
 
 const createRemoteRepoSchema = z.object({
