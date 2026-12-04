@@ -145,9 +145,13 @@ async function request<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const workspaceId = localStorage.getItem("vibe_workspace_id");
-  if (workspaceId) {
-    headers.set("x-workspace-id", workspaceId);
+  try {
+    const workspaceId = localStorage.getItem("vibe_workspace_id");
+    if (workspaceId) {
+      headers.set("x-workspace-id", workspaceId);
+    }
+  } catch {
+    /* storage unavailable: send the request without the workspace header */
   }
 
   // API-key auth for key-protected (public) deployments.
