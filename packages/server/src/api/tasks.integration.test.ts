@@ -544,9 +544,34 @@ describe("GET /api/tasks/:id/memory", () => {
     expect(body.data.memory.content).toBe("some memory content");
     expect(body.data.needsCompaction).toBe(false);
   });
+
+  it("returns 400 for a scope outside shared/task", async () => {
+    const db = makeDb();
+    const repo = seedRepo(db);
+    const task = db.tasks.create({ title: "Task", repoId: repo.id });
+
+    const res = await buildApp(db).request(`/api/tasks/${task.id}/memory?scope=bogus`);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("bad_request");
+  });
 });
 
 describe("PUT /api/tasks/:id/memory", () => {
+  it("returns 400 for a scope outside shared/task and stores nothing", async () => {
+    const db = makeDb();
+    const repo = seedRepo(db);
+    const task = db.tasks.create({ title: "Task", repoId: repo.id });
+
+    const res = await buildApp(db).request(`/api/tasks/${task.id}/memory`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope: "global; DROP TABLE tasks", content: "x" }),
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("bad_request");
+    expect(db.memories.getByTaskIdAndScope(task.id, "task")).toBeNull();
+  });
+
   it("returns 404 for unknown task", async () => {
     const res = await buildApp(makeDb()).request("/api/tasks/ghost/memory", {
       method: "PUT",
