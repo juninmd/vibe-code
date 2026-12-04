@@ -21,6 +21,7 @@ import { runAsAccount } from "./git/github-actor";
 import type { ConnectFlows } from "./integrations/connect-flows";
 import { finishGitLabConnect } from "./integrations/gitlab-oauth";
 import {
+  hashToken,
   isSecureCookie,
   PendingFlows,
   pkcePair,
@@ -242,7 +243,11 @@ function isGitHubIdentityAllowed(user: { login: string }, email: string | null):
   return true;
 }
 
-export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
+export function createAuthRouter(
+  db: Db,
+  connectFlows?: ConnectFlows,
+  onLogout?: (sessionHash: string) => void
+) {
   const app = new Hono();
   // Explicit provider linking: state minted by a signed-in session, consumed
   // once by the public callback. E-mails alone never link two accounts.
@@ -458,6 +463,8 @@ export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
       db.settings.set("github_username", "");
     }
     deleteSession(db, token);
+    // Grants made under this login (e.g. VS Code cookies) must not outlive it.
+    if (row && token) onLogout?.(hashToken(token));
     deleteCookie(c, SESSION_COOKIE, { path: "/" });
     return c.json({ data: { ok: true } });
   });

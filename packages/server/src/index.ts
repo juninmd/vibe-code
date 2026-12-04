@@ -67,6 +67,7 @@ import { LaneSyncService } from "./lanes/lane-sync";
 import { createPushService } from "./notifications/push-service";
 import { createTelegramNotifier } from "./notifications/telegram";
 import { isGitHubOAuthConfigured } from "./oauth/github";
+import { isLiveSessionHash, liveSessionHash } from "./oauth/sessions";
 import { enforceTaskAccess } from "./security/access-control";
 import { rotateAccountCredentials } from "./security/account-credentials";
 import { corsOriginFor } from "./security/cors";
@@ -319,7 +320,10 @@ const vscode = new VsCodeService({
   maxInstances: Number(process.env.VIBE_VSCODE_MAX) || 3,
   idleMs: Number(process.env.VIBE_VSCODE_IDLE_MS) || undefined,
 });
-const vscodeProxy = new VsCodeProxy(vscode, (req) => isRequestAuthenticated(db, req));
+const vscodeProxy = new VsCodeProxy(vscode, (req) => isRequestAuthenticated(db, req), {
+  sessionOf: (req) => liveSessionHash(db, req),
+  isLive: (sessionHash) => isLiveSessionHash(db, sessionHash),
+});
 process.once("exit", () => vscode.stopAll());
 
 const app = new Hono();
@@ -357,7 +361,9 @@ app.use("/api/auth/google/*", limitLogin);
 
 // auth routes are public (no middleware)
 const connectFlows = createConnectFlows();
-const authRouter = createAuthRouter(db, connectFlows);
+const authRouter = createAuthRouter(db, connectFlows, (sessionHash) =>
+  vscodeProxy.revokeSession(sessionHash)
+);
 app.route("/api/auth", authRouter);
 
 // all other /api/* routes require authentication
