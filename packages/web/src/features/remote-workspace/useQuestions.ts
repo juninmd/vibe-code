@@ -1,7 +1,7 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import type { PendingQuestion, QuestionAnswers } from "@vibe-code/shared";
 import { useState } from "react";
-import { api } from "../../api/client";
+import { ApiError, api } from "../../api/client";
 import type { Session } from "./model";
 
 const NONE: PendingQuestion[] = [];
@@ -33,6 +33,7 @@ export function useQuestions(sessions: Session[]) {
       await api.tasks.answerQuestion(question.taskId, question.id, reply);
     } catch (cause) {
       // A 404 means the turn already moved on; the refetch below clears the card.
+      if (cause instanceof ApiError && cause.status === 404) return;
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setAnswering(null);
