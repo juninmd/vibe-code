@@ -85,6 +85,29 @@ describe("Settings API - MCP integration", () => {
     const dbMcp = JSON.parse(dbMcpStr as string);
     expect(dbMcp.customServer.environment.SECRET_API_KEY).toBe("super_secret_value");
   });
+
+  it("PUT /api/settings rejects a masked secret with no stored original instead of persisting the mask", async () => {
+    const db = makeDb();
+    const app = buildApp(db);
+
+    const res = await app.request("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mcpServers: {
+          github: {
+            type: "local",
+            command: ["npx", "-y", "@modelcontextprotocol/server-github"],
+            enabled: true,
+            environment: { GITHUB_PERSONAL_ACCESS_TOKEN: "••••abcd" },
+          },
+        },
+      }),
+    });
+    expect(res.status).toBe(400);
+    // The mask must never reach the MCP config the server authenticates with.
+    expect(db.settings.get("mcp_servers")).toBeNull();
+  });
 });
 
 describe("Settings API - Additional coverage", () => {
