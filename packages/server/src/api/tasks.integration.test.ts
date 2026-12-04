@@ -570,6 +570,34 @@ describe("PUT /api/tasks/:id/memory", () => {
     expect((await res.json()).error).toBe("bad_request");
   });
 
+  it("returns 400 when scope is not a known memory scope", async () => {
+    const db = makeDb();
+    const repo = seedRepo(db);
+    const task = db.tasks.create({ title: "Task", repoId: repo.id });
+
+    const res = await buildApp(db).request(`/api/tasks/${task.id}/memory`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope: "x", content: "hello" }),
+    });
+    expect(res.status).toBe(400);
+    expect(db.memories.getByTaskIdAndScope(task.id, "task")).toBeNull();
+  });
+
+  it("returns 400 when content exceeds the size limit", async () => {
+    const db = makeDb();
+    const repo = seedRepo(db);
+    const task = db.tasks.create({ title: "Task", repoId: repo.id });
+
+    const res = await buildApp(db).request(`/api/tasks/${task.id}/memory`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope: "task", content: "a".repeat(100_001) }),
+    });
+    expect(res.status).toBe(400);
+    expect(db.memories.getByTaskIdAndScope(task.id, "task")).toBeNull();
+  });
+
   it("updates memory correctly", async () => {
     const db = makeDb();
     const repo = seedRepo(db);
