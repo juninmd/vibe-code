@@ -299,7 +299,13 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
       return c.json({ error: "validation", message: parsed.error.message }, 400);
     }
 
-    const repos = db.repos.list();
+    const access = await resolveAccessContext(c, db);
+    if (!access.ok || !access.context) {
+      const error = access.error;
+      if (error) return c.json(asForbiddenResponse(error), error.status);
+      return c.json({ error: "unauthorized", message: "Access denied" }, 403);
+    }
+    const repos = db.repos.list(access.context.workspaceId ?? undefined);
     let deleted = 0;
     let skipped = 0;
 
