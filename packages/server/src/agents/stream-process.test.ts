@@ -158,5 +158,20 @@ describe("streamProcess", () => {
       // Should resolve (not hang) after abort
       expect(Array.isArray(events)).toBe(true);
     });
+
+    it("kills the process when the signal is already aborted before streaming", async () => {
+      const controller = new AbortController();
+      controller.abort();
+      const proc = Bun.spawn(["sleep", "60"], { stdout: "pipe", stderr: "pipe", stdin: "pipe" });
+      try {
+        const finishedInTime = await Promise.race([
+          collect(proc, passthrough, controller.signal).then(() => true),
+          Bun.sleep(1000).then(() => false),
+        ]);
+        expect(finishedInTime).toBe(true);
+      } finally {
+        proc.kill();
+      }
+    });
   });
 });
