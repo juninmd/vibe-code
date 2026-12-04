@@ -64,7 +64,12 @@ export class ScheduleRunner {
       process.env.VIBE_CODE_AUTO_SWEEP !== "false" &&
       this.db.settings.get("auto_sweep") !== "false";
     if (autoSweepEnabled) {
-      await this.orchestrator.sweepBacklog();
+      try {
+        await this.orchestrator.sweepBacklog();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn(`  ⚠ Backlog sweep failed: ${msg}`);
+      }
     }
 
     // 3. Check for conflicting PRs and auto-create resolution tasks
@@ -78,11 +83,16 @@ export class ScheduleRunner {
     const HYGIENE_INTERVAL_MS = 15 * 60 * 1000;
     if (this.skillRegistry && Date.now() - this.lastHygieneAt >= HYGIENE_INTERVAL_MS) {
       this.lastHygieneAt = Date.now();
-      const report = await this.skillRegistry.generateHygieneReport(this.db);
-      this.db.settings.set("system_hygiene_report", JSON.stringify(report));
-      console.log(
-        `  ↻ Hygiene report updated pending=${report.pendingRegistryReviews} memories=${report.memoriesNeedingCompaction} blocked=${report.blockedByFailedDependencies}`
-      );
+      try {
+        const report = await this.skillRegistry.generateHygieneReport(this.db);
+        this.db.settings.set("system_hygiene_report", JSON.stringify(report));
+        console.log(
+          `  ↻ Hygiene report updated pending=${report.pendingRegistryReviews} memories=${report.memoriesNeedingCompaction} blocked=${report.blockedByFailedDependencies}`
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn(`  ⚠ Hygiene report failed: ${msg}`);
+      }
     }
   }
 }
