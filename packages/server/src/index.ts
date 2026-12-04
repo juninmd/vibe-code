@@ -589,7 +589,7 @@ const server = Bun.serve({
       const workspaceId = ownedWs ?? defaultWs;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const success = (server as any).upgrade(req, {
-        data: { workspaceId, authenticated, authEnabled },
+        data: { workspaceId, authenticated, authEnabled, accountScoped: Boolean(user?.accountId) },
       });
       if (success) return undefined;
     }
