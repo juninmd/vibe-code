@@ -997,6 +997,10 @@ export function createRunQueries(db: Database) {
     getLatestByTask: db.prepare<RunRow, [string]>(
       "SELECT * FROM agent_runs WHERE task_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1"
     ),
+    getLatestByRepo: db.prepare<RunRow, [string]>(
+      `SELECT r.* FROM agent_runs r JOIN tasks t ON t.id = r.task_id
+       WHERE t.repo_id = ? ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1`
+    ),
     insert: db.prepare<RunRow, [string, string]>(
       "INSERT INTO agent_runs (task_id, engine) VALUES (?, ?) RETURNING *"
     ),
@@ -1006,6 +1010,11 @@ export function createRunQueries(db: Database) {
     listByTask: (taskId: string): AgentRun[] => stmts.listByTask.all(taskId).map(mapRun),
     getById: (id: string): AgentRun | null => {
       const row = stmts.getById.get(id);
+      return row ? mapRun(row) : null;
+    },
+    /** Most recent run across all tasks of a repository. */
+    getLatestByRepo: (repoId: string): AgentRun | null => {
+      const row = stmts.getLatestByRepo.get(repoId);
       return row ? mapRun(row) : null;
     },
     listLatestByTaskIds: (taskIds: string[]): AgentRun[] => {
