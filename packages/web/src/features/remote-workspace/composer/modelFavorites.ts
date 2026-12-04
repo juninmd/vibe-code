@@ -1,5 +1,5 @@
 // Inspired by T3 Code ModelListRow & ModelPickerContent favorites
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export const FAVORITES_STORAGE_KEY = "rw.favorite-models";
 const FAVORITES_SYNC_EVENT = "rw:favorite-models-changed";
@@ -57,9 +57,16 @@ export function toggleFavoriteModel(ids: readonly string[], modelId: string): st
 /** Reactive localStorage-backed model favorites list, synced across open pickers. */
 export function useFavoriteModels() {
   const [favorites, setFavorites] = useState<string[]>(() => loadFavoriteModels());
+  // Mirrors the latest list so toggles compute from it outside the state updater.
+  const latest = useRef(favorites);
+
+  const apply = useCallback((next: string[]) => {
+    latest.current = next;
+    setFavorites(next);
+  }, []);
 
   useEffect(() => {
-    const sync = () => setFavorites(loadFavoriteModels());
+    const sync = () => apply(loadFavoriteModels());
     const onStorage = (event: StorageEvent) => {
       if (event.key === FAVORITES_STORAGE_KEY) sync();
     };
@@ -69,16 +76,17 @@ export function useFavoriteModels() {
       window.removeEventListener(FAVORITES_SYNC_EVENT, sync);
       window.removeEventListener("storage", onStorage);
     };
-  }, []);
+  }, [apply]);
 
-  const toggleFavorite = useCallback((modelId: string) => {
-    setFavorites((current) => {
-      const next = toggleFavoriteModel(current, modelId);
+  const toggleFavorite = useCallback(
+    (modelId: string) => {
+      const next = toggleFavoriteModel(latest.current, modelId);
+      apply(next);
       saveFavoriteModels(next);
       window.dispatchEvent(new CustomEvent(FAVORITES_SYNC_EVENT));
-      return next;
-    });
-  }, []);
+    },
+    [apply]
+  );
 
   const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
   const isFavorite = useCallback((modelId: string) => favoriteSet.has(modelId), [favoriteSet]);
