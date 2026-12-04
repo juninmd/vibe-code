@@ -16,6 +16,7 @@ import { createDb } from "../packages/server/src/db";
 import type { GitService } from "../packages/server/src/git/git-service";
 import { BroadcastHub } from "../packages/server/src/ws/broadcast";
 import { readConfig, type SidecarConfig } from "./sidecar";
+import { watchTask } from "./sidecar-client";
 import { initSidecarDb } from "./sidecar-db";
 import { buildTools } from "./sidecar-tools";
 
@@ -81,6 +82,32 @@ function makeOrchestratorFailing(hub: BroadcastHub, db: Db): Orchestrator {
     launch: async (task: { id: string }) => {
       setTimeout(() => {
         const updated = db.tasks.update(task.id, { status: "failed" });
+        if (updated) hub.broadcastAll({ type: "task_updated", task: updated });
+      }, 500);
+      return {
+        id: `run-${task.id}`,
+        taskId: task.id,
+        engine: "opencode",
+        status: "queued" as const,
+        currentStatus: null,
+        worktreePath: null,
+        startedAt: null,
+        finishedAt: null,
+        exitCode: null,
+        errorMessage: null,
+        createdAt: new Date().toISOString(),
+      };
+    },
+  } as unknown as Orchestrator;
+}
+
+// The executor parks a finished run in "review" (not "done"); watchTask must treat it as completed.
+function makeOrchestratorReview(hub: BroadcastHub, db: Db): Orchestrator {
+  return {
+    ...makeOrchestrator(hub, db),
+    launch: async (task: { id: string }) => {
+      setTimeout(() => {
+        const updated = db.tasks.update(task.id, { status: "review" });
         if (updated) hub.broadcastAll({ type: "task_updated", task: updated });
       }, 500);
       return {
@@ -281,6 +308,24 @@ describe("sidecar tools E2E", () => {
     );
 
     expect(watchResult).toEqual({ status: "failed" });
+  });
+
+  it("watchTask resolves completed when the run parks the task in review", async () => {
+    ctx.server.stop(true);
+    ctx = createTestServer(makeOrchestratorReview);
+
+    const repo = ctx.db.repos.create({ url: "https://github.com/test/review.git" });
+    ctx.db.repos.updateStatus(repo.id, "ready", "/tmp/test.git");
+
+    const launchResult = await ctx.tools.create_and_launch_task.execute(
+      { repo_url: "https://github.com/test/review.git", title: "Ends in review", description: "d" },
+      { messages: [], toolCallId: "tc1", abortSignal: new AbortController().signal }
+    );
+    const { task_id } = launchResult as { task_id: string };
+
+    // Short deadline: before the fix this resolves "timeout" after 3s instead of "completed".
+    const status = await watchTask(ctx.url, task_id, 3_000);
+    expect(status).toBe("completed");
   });
 
   it("get_run_history: retorna runs inseridos no sidecar DB", async () => {
