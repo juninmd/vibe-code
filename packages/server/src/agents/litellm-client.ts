@@ -70,21 +70,28 @@ export async function generateVirtualKey(
  * Called in the `finally` block of every agent run to prevent key leakage.
  */
 export async function deleteVirtualKey(tokenId: string, baseUrl: string): Promise<void> {
-  const masterKey = getMasterKey();
+  try {
+    const masterKey = getMasterKey();
 
-  const res = await fetch(`${baseUrl}/key/delete`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${masterKey}`,
-    },
-    body: JSON.stringify({ keys: [tokenId] }),
-  });
+    // Bounded so a hung proxy cannot stall the agent run's cleanup.
+    const res = await fetch(`${baseUrl}/key/delete`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${masterKey}`,
+      },
+      body: JSON.stringify({ keys: [tokenId] }),
+      signal: AbortSignal.timeout(10_000),
+    });
 
-  if (!res.ok) {
-    // Log but don't throw — best effort, key will eventually expire
-    const text = await res.text().catch(() => "");
-    console.warn(`[litellm] Failed to delete key ${tokenId.slice(0, 8)}…: ${text}`);
+    if (!res.ok) {
+      // Log but don't throw — best effort, key will eventually expire
+      const text = await res.text().catch(() => "");
+      console.warn(`[litellm] Failed to delete key ${tokenId.slice(0, 8)}…: ${text}`);
+    }
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    console.warn(`[litellm] Failed to delete key ${tokenId.slice(0, 8)}…: ${reason}`);
   }
 }
 
