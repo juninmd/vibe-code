@@ -239,7 +239,8 @@ const importIssuesSchema = z.object({
         url: z.string(),
       })
     )
-    .min(1),
+    .min(1)
+    .max(200),
   autoLabel: z.string().optional(),
 });
 
@@ -549,6 +550,14 @@ export function createTasksRouter(
     if (!repo) {
       return c.json({ error: "not_found", message: "Repository not found" }, 404);
     }
+    const access = await resolveAccessContext(c, db);
+    if (!access.ok || !access.context) {
+      const error = access.error;
+      if (error) return c.json(asForbiddenResponse(error), error.status);
+      return c.json({ error: "unauthorized", message: "Access denied" }, 403);
+    }
+    const decision = enforceRepoAccess(db, access.context, repo.id);
+    if (decision) return c.json(asForbiddenResponse(decision), decision.status);
 
     const created: { id: string; title: string; number: number }[] = [];
     for (const issue of parsed.data.issues) {
