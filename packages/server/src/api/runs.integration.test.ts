@@ -52,6 +52,19 @@ describe("GET /api/runs/:id/logs", () => {
     expect(body.data[0].content).toBe("second");
   });
 
+  it("bounds the response when after is missing or non-numeric", async () => {
+    const db = makeDb();
+    const { run } = seedRunWithLogs(db);
+    for (let i = 0; i < 5000; i++) db.logs.create(run.id, "stdout", `line ${i}`);
+    const app = buildApp(db);
+
+    const unbounded = await (await app.request(`/api/runs/${run.id}/logs`)).json();
+    expect(unbounded.data.length).toBeLessThanOrEqual(300);
+
+    const garbage = await (await app.request(`/api/runs/${run.id}/logs?limit=abc`)).json();
+    expect(garbage.data).toHaveLength(300);
+  });
+
   it("returns not_found when run does not exist", async () => {
     const db = makeDb();
 

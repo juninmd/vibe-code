@@ -7,6 +7,20 @@ export interface WsClient {
   ws: ServerWebSocket<any>;
   subscribedTasks: Set<string>;
   workspaceId: string | null;
+  /** Signed-in account socket: a null workspace means no access, not "all". */
+  accountScoped: boolean;
+}
+
+/**
+ * Whether a client may receive a message tagged with `msgWorkspaceId` (null when
+ * untagged). An account socket whose workspace does not exist yet has no scope,
+ * so it gets nothing; operator sockets (null workspace, not account-scoped) see all.
+ */
+function canReceive(client: WsClient, msgWorkspaceId: string | null): boolean {
+  if (client.accountScoped && client.workspaceId === null) return false;
+  return (
+    msgWorkspaceId === null || client.workspaceId === null || client.workspaceId === msgWorkspaceId
+  );
 }
 
 /** How long to accumulate log events before flushing to clients (ms). */
@@ -74,7 +88,8 @@ export class BroadcastHub {
 
   addClient(ws: ServerWebSocket<any>): WsClient {
     const workspaceId = (ws.data as any)?.workspaceId || null;
-    const client: WsClient = { ws, subscribedTasks: new Set(), workspaceId };
+    const accountScoped = Boolean((ws.data as any)?.accountScoped);
+    const client: WsClient = { ws, subscribedTasks: new Set(), workspaceId, accountScoped };
     this.clients.add(client);
     return client;
   }
@@ -186,11 +201,7 @@ export class BroadcastHub {
     const msgWorkspaceId = this.getWorkspaceIdForMessage(message);
     const data = redactSecrets(JSON.stringify(message));
     for (const client of this.clients) {
-      if (
-        msgWorkspaceId === null ||
-        client.workspaceId === null ||
-        client.workspaceId === msgWorkspaceId
-      ) {
+      if (canReceive(client, msgWorkspaceId)) {
         try {
           client.ws.send(data);
         } catch {
@@ -207,17 +218,11 @@ export class BroadcastHub {
     const msgWorkspaceId = this.getWorkspaceIdForMessage(message);
     const data = redactSecrets(JSON.stringify(message));
     for (const client of this.clients) {
-      if (client.subscribedTasks.has(taskId)) {
-        if (
-          msgWorkspaceId === null ||
-          client.workspaceId === null ||
-          client.workspaceId === msgWorkspaceId
-        ) {
-          try {
-            client.ws.send(data);
-          } catch {
-            this.clients.delete(client);
-          }
+      if (client.subscribedTasks.has(taskId) && canReceive(client, msgWorkspaceId)) {
+        try {
+          client.ws.send(data);
+        } catch {
+          this.clients.delete(client);
         }
       }
     }

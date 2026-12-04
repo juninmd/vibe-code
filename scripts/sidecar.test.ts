@@ -4,6 +4,9 @@
  * Calls tool handlers directly (no LLM) to verify the full client→server cycle.
  */
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Server } from "bun";
 import { Hono } from "hono";
 import type { Orchestrator } from "../packages/server/src/agents/orchestrator";
@@ -12,7 +15,8 @@ import { createTasksRouter } from "../packages/server/src/api/tasks";
 import { createDb } from "../packages/server/src/db";
 import type { GitService } from "../packages/server/src/git/git-service";
 import { BroadcastHub } from "../packages/server/src/ws/broadcast";
-import type { SidecarConfig } from "./sidecar";
+import { readConfig, type SidecarConfig } from "./sidecar";
+import { watchTask } from "./sidecar-client";
 import { initSidecarDb } from "./sidecar-db";
 import { buildTools } from "./sidecar-tools";
 
@@ -78,6 +82,32 @@ function makeOrchestratorFailing(hub: BroadcastHub, db: Db): Orchestrator {
     launch: async (task: { id: string }) => {
       setTimeout(() => {
         const updated = db.tasks.update(task.id, { status: "failed" });
+        if (updated) hub.broadcastAll({ type: "task_updated", task: updated });
+      }, 500);
+      return {
+        id: `run-${task.id}`,
+        taskId: task.id,
+        engine: "opencode",
+        status: "queued" as const,
+        currentStatus: null,
+        worktreePath: null,
+        startedAt: null,
+        finishedAt: null,
+        exitCode: null,
+        errorMessage: null,
+        createdAt: new Date().toISOString(),
+      };
+    },
+  } as unknown as Orchestrator;
+}
+
+// The executor parks a finished run in "review" (not "done"); watchTask must treat it as completed.
+function makeOrchestratorReview(hub: BroadcastHub, db: Db): Orchestrator {
+  return {
+    ...makeOrchestrator(hub, db),
+    launch: async (task: { id: string }) => {
+      setTimeout(() => {
+        const updated = db.tasks.update(task.id, { status: "review" });
         if (updated) hub.broadcastAll({ type: "task_updated", task: updated });
       }, 500);
       return {
@@ -280,6 +310,24 @@ describe("sidecar tools E2E", () => {
     expect(watchResult).toEqual({ status: "failed" });
   });
 
+  it("watchTask resolves completed when the run parks the task in review", async () => {
+    ctx.server.stop(true);
+    ctx = createTestServer(makeOrchestratorReview);
+
+    const repo = ctx.db.repos.create({ url: "https://github.com/test/review.git" });
+    ctx.db.repos.updateStatus(repo.id, "ready", "/tmp/test.git");
+
+    const launchResult = await ctx.tools.create_and_launch_task.execute(
+      { repo_url: "https://github.com/test/review.git", title: "Ends in review", description: "d" },
+      { messages: [], toolCallId: "tc1", abortSignal: new AbortController().signal }
+    );
+    const { task_id } = launchResult as { task_id: string };
+
+    // Short deadline: before the fix this resolves "timeout" after 3s instead of "completed".
+    const status = await watchTask(ctx.url, task_id, 3_000);
+    expect(status).toBe("completed");
+  });
+
   it("get_run_history: retorna runs inseridos no sidecar DB", async () => {
     ctx.sidecarDb.insertRun({
       id: "r1",
@@ -314,4 +362,42 @@ describe("sidecar tools E2E", () => {
     expect(repos.length).toBe(2);
     expect(repos.map((r) => r.url)).toContain("https://github.com/org/one.git");
   });
+});
+
+describe("readConfig SIDECAR_INTERVAL_MINUTES validation", () => {
+  let dir: string;
+  let configPath: string;
+  const original = process.env.SIDECAR_INTERVAL_MINUTES;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "sidecar-config-"));
+    configPath = join(dir, "sidecar.config.json");
+    writeFileSync(
+      configPath,
+      JSON.stringify({ serverUrl: "http://x", intervalMinutes: 20, provider: "ollama", repos: [] })
+    );
+  });
+
+  afterEach(() => {
+    if (original === undefined) delete process.env.SIDECAR_INTERVAL_MINUTES;
+    else process.env.SIDECAR_INTERVAL_MINUTES = original;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("accepts a positive finite number and uses it", () => {
+    process.env.SIDECAR_INTERVAL_MINUTES = "5";
+    expect(readConfig(configPath).intervalMinutes).toBe(5);
+  });
+
+  it("keeps the file value when the env var is unset", () => {
+    delete process.env.SIDECAR_INTERVAL_MINUTES;
+    expect(readConfig(configPath).intervalMinutes).toBe(20);
+  });
+
+  for (const bad of ["abc", "12abc", "0", "-1", "Infinity", "NaN"]) {
+    it(`rejects SIDECAR_INTERVAL_MINUTES=${JSON.stringify(bad)} at startup instead of yielding NaN/0/negative`, () => {
+      process.env.SIDECAR_INTERVAL_MINUTES = bad;
+      expect(() => readConfig(configPath)).toThrow(/SIDECAR_INTERVAL_MINUTES/);
+    });
+  }
 });

@@ -121,7 +121,8 @@ export async function watchTask(
         };
         if (msg.type === "task_updated" && msg.task?.id === taskId) {
           const s = msg.task.status;
-          if (s === "done" || s === "completed") {
+          // "review" is where the executor parks a finished run (awaiting human review/PR).
+          if (s === "done" || s === "review" || s === "completed") {
             clearTimeout(timer);
             ws.close();
             resolve("completed");

@@ -161,6 +161,16 @@ describe("PodPool", () => {
     expect(kube.pods.size).toBe(1);
   });
 
+  it("stops tracking a pod as starting when its Secret cannot be created", async () => {
+    const { kube, pool, start } = setup();
+    kube.createSecret = async () => {
+      throw new Error("POST secrets: 500 etcd timeout");
+    };
+    await expect(start()).rejects.toThrow("etcd timeout");
+    // A leaked name would shield future orphans from the sweep forever.
+    expect((pool as unknown as { starting: Set<string> }).starting.size).toBe(0);
+  });
+
   it("does not reap a pod while a new turn is checking it out", async () => {
     const { kube, pool, start, tick } = setup();
     (await start()).close();

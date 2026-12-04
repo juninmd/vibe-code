@@ -8,6 +8,7 @@
   .rw-source-badge { justify-content: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; }
   .rw-source-badge > .rw-status-dot { display: inline-block; width: 8px; height: 8px; flex-basis: 8px; }
   .rw-source-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .rw-tabs button { min-height: 44px; padding-inline: 6px; }
   .rw-tabs button > svg { display: none; }
   /* The session title needs the room; the avatar is decorative and logout stays a button. */
   .rw-topbar-user { display: none; }

@@ -21,6 +21,11 @@ const TOKEN_PATTERNS: RegExp[] = [
   /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/g,
   /\bAIza[0-9A-Za-z_-]{35}\b/g,
   /(\bBearer\s+)[A-Za-z0-9._~+/=-]{16,}/gi,
+  // Anchored to the header: a bare "Basic <word>" is ordinary prose.
+  /(\bAuthorization:\s*Basic\s+)[A-Za-z0-9+/]+={0,2}/gi,
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*/g,
+  // URL userinfo; lookbehind/lookahead keep scheme and host: https://[REDACTED]@host
+  /(?<=\b[a-z][a-z0-9+.-]*:\/\/)[^\s/:@]*:[^\s/@]+(?=@)/gi,
 ];
 
 /** Env names whose values count as secrets even when agents may see them. */

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import { createDb } from "../db";
 import { GitService } from "../git/git-service";
+import { RepoSkillsLoader } from "../skills/repo-loader";
 import type { BroadcastHub } from "../ws/broadcast";
 import { createReposRouter } from "./repos";
 
@@ -137,6 +138,15 @@ describe("POST /api/repos", () => {
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error).toBe("validation");
+  });
+
+  it("returns 400 for a url that would be parsed as a git option", async () => {
+    const res = await buildApp(makeDb()).request("/api/repos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: "--upload-pack=touch /tmp/pwned" }),
+    });
+    expect(res.status).toBe(400);
   });
 
   it("accepts a local Git path as a repository source", async () => {
@@ -751,5 +761,64 @@ describe("PATCH /api/repos/:id (project defaults)", () => {
       (await app.request(`/api/repos/${repo.id}`, patch({ defaultModel: "$(curl x)" }))).status
     ).toBe(400);
     expect((await app.request("/api/repos/nope", patch({ defaultModel: null }))).status).toBe(404);
+  });
+});
+
+describe("GET /api/repos/:id/manifests", () => {
+  it("merges worktree manifests from the repo's latest run with a worktree", async () => {
+    const db = makeDb();
+    const repo = db.repos.create({ url: "https://github.com/org/manifests.git" });
+    const task = db.tasks.create({
+      repoId: repo.id,
+      title: "t",
+      description: "d",
+      engine: "opencode",
+    });
+    const run = db.runs.create(task.id, "opencode");
+    db.runs.updateStatus(run.id, "completed", { worktree_path: "/wt/manifests" });
+
+    const gitLoad = spyOn(RepoSkillsLoader.prototype, "loadManifestsFromGit").mockResolvedValue({
+      "AGENTS.md": "bare",
+    });
+    const wtLoad = spyOn(RepoSkillsLoader.prototype, "loadWorktreeManifests").mockResolvedValue({
+      ".agents/AGENTS.md": "worktree",
+    });
+    try {
+      const git = makeGit({ getBarePath: () => "/tmp/manifests.git" } as never);
+      const res = await buildApp(db, git).request(`/api/repos/${repo.id}/manifests`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { data: Record<string, string> };
+      expect(wtLoad).toHaveBeenCalledWith("/wt/manifests");
+      expect(body.data).toEqual({ "AGENTS.md": "bare", ".agents/AGENTS.md": "worktree" });
+    } finally {
+      gitLoad.mockRestore();
+      wtLoad.mockRestore();
+    }
+  });
+
+  it("ignores worktrees of runs that belong to other repositories", async () => {
+    const db = makeDb();
+    const repo = db.repos.create({ url: "https://github.com/org/mine.git" });
+    const other = db.repos.create({ url: "https://github.com/org/theirs.git" });
+    const otherTask = db.tasks.create({
+      repoId: other.id,
+      title: "o",
+      description: "d",
+      engine: "opencode",
+    });
+    const run = db.runs.create(otherTask.id, "opencode");
+    db.runs.updateStatus(run.id, "completed", { worktree_path: "/wt/theirs" });
+
+    const gitLoad = spyOn(RepoSkillsLoader.prototype, "loadManifestsFromGit").mockResolvedValue({});
+    const wtLoad = spyOn(RepoSkillsLoader.prototype, "loadWorktreeManifests").mockResolvedValue({});
+    try {
+      const git = makeGit({ getBarePath: () => "/tmp/mine.git" } as never);
+      const res = await buildApp(db, git).request(`/api/repos/${repo.id}/manifests`);
+      expect(res.status).toBe(200);
+      expect(wtLoad).not.toHaveBeenCalled();
+    } finally {
+      gitLoad.mockRestore();
+      wtLoad.mockRestore();
+    }
   });
 });

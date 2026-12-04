@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Unifica as paletas clara e escura do login e do workspace, com foco visual na sessão, na aba ativa e no arquivo em revisão.
+- Preserva o texto do OpenCode quando o evento final chega sem uma cópia da resposta, evita reabrir partes concluídas e filtra mensagens do usuário pelo papel informado no protocolo.
+
 ## Unreleased (UX: 13 melhorias comparadas com t3code e Orca)
 
 - **Fila:** ⌥↑ edita a última mensagem enfileirada; ⌘/Ctrl+⇧+Enter para o turno

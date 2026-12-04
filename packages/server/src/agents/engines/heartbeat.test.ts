@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import type { AgentEvent } from "../engine";
 import { getHeartbeatIntervalMs, withHeartbeat } from "./heartbeat";
 
@@ -100,6 +100,42 @@ describe("heartbeat", () => {
 
       expect(events.some((e) => e.content === "first")).toBe(true);
       expect(events.some((e) => e.content === "never")).toBe(false);
+    });
+
+    it("does not accumulate abort listeners or timers across many events", async () => {
+      const ac = new AbortController();
+      const addSpy = spyOn(ac.signal, "addEventListener");
+      const removeSpy = spyOn(ac.signal, "removeEventListener");
+      const setSpy = spyOn(globalThis, "setTimeout");
+      const clearSpy = spyOn(globalThis, "clearTimeout");
+
+      try {
+        async function* source(): AsyncGenerator<AgentEvent> {
+          for (let i = 0; i < 200; i++) {
+            await Promise.resolve();
+            yield { type: "log", content: `e${i}` };
+          }
+        }
+
+        const events: AgentEvent[] = [];
+        // Long interval: every wait must end by event, not by timer.
+        for await (const ev of withHeartbeat(source(), 60_000, ac.signal)) {
+          events.push(ev);
+        }
+
+        const abortAdds = addSpy.mock.calls.filter((c) => c[0] === "abort").length;
+        const abortRemoves = removeSpy.mock.calls.filter((c) => c[0] === "abort").length;
+        expect(events).toHaveLength(200);
+        // Listeners are released as each wait ends: none may outlive the loop.
+        expect(abortAdds - abortRemoves).toBe(0);
+        // Every timer armed for a wait must be cleared when that wait ends.
+        expect(clearSpy.mock.calls.length).toBeGreaterThanOrEqual(setSpy.mock.calls.length);
+      } finally {
+        addSpy.mockRestore();
+        removeSpy.mockRestore();
+        setSpy.mockRestore();
+        clearSpy.mockRestore();
+      }
     });
   });
 });

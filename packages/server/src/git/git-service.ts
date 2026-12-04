@@ -107,6 +107,7 @@ export class GitService {
         "git",
         "ls-remote",
         "--symref",
+        "--",
         this.injectToken(url),
         "HEAD",
       ]);
@@ -128,8 +129,10 @@ export class GitService {
   }
 
   async isRepoSource(source: string): Promise<boolean> {
+    // A leading "-" would be parsed by git as an option (e.g. --upload-pack=<cmd>).
+    if (source.startsWith("-")) return false;
     try {
-      await this.execRead(["git", "ls-remote", this.injectToken(source), "HEAD"]);
+      await this.execRead(["git", "ls-remote", "--", this.injectToken(source), "HEAD"]);
       return true;
     } catch {
       return false;
@@ -160,7 +163,7 @@ export class GitService {
     const safeName = this.getCollisionSafeName(url, name);
     const barePath = join(this.reposDir, `${safeName}.git`);
     await GitService.withRepoLock(barePath, () =>
-      this.exec(["git", "clone", "--bare", this.injectToken(url), barePath])
+      this.exec(["git", "clone", "--bare", "--", this.injectToken(url), barePath])
     );
     return barePath;
   }
@@ -247,15 +250,12 @@ export class GitService {
   }
 
   async hasCommitsAhead(wtPath: string, baseBranch: string): Promise<boolean> {
-    try {
-      // Bare-cloned repos don't have origin/<branch> tracking refs, only local branch refs.
-      const result = await this.exec(["git", "log", `${baseBranch}..HEAD`, "--oneline"], {
-        cwd: wtPath,
-      });
-      return result.stdout.trim().length > 0;
-    } catch {
-      return false;
-    }
+    // Bare-cloned repos don't have origin/<branch> tracking refs, only local branch refs.
+    // Empty range exits 0; any other failure must reach the caller, not read as "no commits".
+    const result = await this.exec(["git", "log", `${baseBranch}..HEAD`, "--oneline"], {
+      cwd: wtPath,
+    });
+    return result.stdout.trim().length > 0;
   }
 
   async commitAll(wtPath: string, message: string): Promise<void> {

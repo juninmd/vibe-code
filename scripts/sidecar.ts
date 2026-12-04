@@ -15,7 +15,16 @@ export interface SidecarConfig {
   repos: Array<{ url: string; enabled: boolean }>;
 }
 
-function readConfig(path?: string): SidecarConfig {
+// Fail at startup: NaN or <= 0 would make setInterval fire continuously
+function parseIntervalMinutes(raw: string): number {
+  const minutes = Number(raw);
+  if (!Number.isFinite(minutes) || minutes <= 0) {
+    throw new Error(`[sidecar] SIDECAR_INTERVAL_MINUTES must be a positive number, got "${raw}"`);
+  }
+  return minutes;
+}
+
+export function readConfig(path?: string): SidecarConfig {
   const configPath = path ?? join(import.meta.dir, "sidecar.config.json");
   const raw = readFileSync(configPath, "utf-8");
   const base = JSON.parse(raw) as SidecarConfig;
@@ -23,7 +32,7 @@ function readConfig(path?: string): SidecarConfig {
   // Env vars override file config — allows cluster/Docker deployment without rebuilding image
   if (process.env.VIBE_SERVER_URL) base.serverUrl = process.env.VIBE_SERVER_URL;
   if (process.env.SIDECAR_INTERVAL_MINUTES)
-    base.intervalMinutes = Number(process.env.SIDECAR_INTERVAL_MINUTES);
+    base.intervalMinutes = parseIntervalMinutes(process.env.SIDECAR_INTERVAL_MINUTES);
   if (process.env.SIDECAR_PROVIDER)
     base.provider = process.env.SIDECAR_PROVIDER as SidecarConfig["provider"];
   if (process.env.SIDECAR_MODEL) base.model = process.env.SIDECAR_MODEL;
@@ -75,7 +84,9 @@ async function main(): Promise<void> {
   setInterval(() => runCycle(config, db), intervalMs);
 }
 
-main().catch((err) => {
-  console.error("[sidecar] Fatal:", err);
-  process.exit(1);
-});
+if (import.meta.main) {
+  main().catch((err) => {
+    console.error("[sidecar] Fatal:", err);
+    process.exit(1);
+  });
+}

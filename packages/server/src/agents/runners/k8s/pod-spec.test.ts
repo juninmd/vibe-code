@@ -82,6 +82,16 @@ describe("subPathOf", () => {
     expect(() => subPathOf("/data", "/data")).toThrow("outside");
     expect(() => subPathOf("/data", "/data/../etc")).toThrow("outside");
   });
+
+  it("keeps names that merely start with '..' inside the data dir", () => {
+    expect(subPathOf("/data", "/data/..foo/run-1")).toBe("..foo/run-1");
+    expect(subPathOf("/data", "/data/..cache")).toBe("..cache");
+  });
+
+  it("still refuses real parent traversal segments", () => {
+    expect(() => subPathOf("/data", "/data/..")).toThrow("outside");
+    expect(() => subPathOf("/data", "/data/x/../../etc")).toThrow("outside");
+  });
 });
 
 describe("podManifest", () => {

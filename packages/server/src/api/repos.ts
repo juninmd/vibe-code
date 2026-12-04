@@ -12,7 +12,11 @@ import { RepoSkillsLoader } from "../skills/repo-loader";
 import type { BroadcastHub } from "../ws/broadcast";
 
 const createRepoSchema = z.object({
-  url: z.string().trim().min(1, "Repository URL or path is required"),
+  url: z
+    .string()
+    .trim()
+    .min(1, "Repository URL or path is required")
+    .refine((url) => !url.startsWith("-"), "Repository URL or path cannot start with '-'"),
 });
 
 const createRemoteRepoSchema = z.object({
@@ -418,7 +422,7 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
       const manifests = await loader.loadManifestsFromGit(barePath);
 
       // Also load worktree manifests if there's a recent run with worktreePath
-      const recentRun = db.runs.listByTask(c.req.param("id"))[0];
+      const recentRun = db.runs.getLatestByRepo(repo.id);
       if (recentRun?.worktreePath) {
         try {
           const worktreeManifests = await loader.loadWorktreeManifests(recentRun.worktreePath);

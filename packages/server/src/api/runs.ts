@@ -24,13 +24,17 @@ export function createRunsRouter(db: Db) {
     const run = db.runs.getById(runId);
     if (!run) return c.json({ error: "not_found", message: "Run not found" }, 404);
 
-    const afterParam = c.req.query("after");
-    const limitParam = c.req.query("limit");
-    const limit = limitParam ? Math.min(Math.max(1, Number(limitParam)), 1000) : 300;
+    // Non-numeric input must not reach SQL as NaN; fall back to the defaults.
+    const limitNum = Number(c.req.query("limit"));
+    const limit =
+      Number.isFinite(limitNum) && limitNum >= 1 ? Math.min(Math.floor(limitNum), 1000) : 300;
+    const afterNum = Number(c.req.query("after"));
+    const afterId = Number.isFinite(afterNum) && afterNum >= 0 ? afterNum : null;
 
-    const logs = afterParam
-      ? db.logs.listByRunAfter(run.id, Number(afterParam), limit)
-      : db.logs.listByRun(run.id);
+    const logs =
+      afterId !== null
+        ? db.logs.listByRunAfter(run.id, afterId, limit)
+        : db.logs.listByRunLatest(run.id, limit);
 
     return c.json({ data: logs });
   });
