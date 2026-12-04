@@ -6,6 +6,8 @@ const GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
 const GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token";
 const GITHUB_USER_URL = "https://api.github.com/user";
 const GITHUB_EMAILS_URL = "https://api.github.com/user/emails";
+// Bounds the login request when GitHub hangs; same budget as the Google calls.
+const GITHUB_TIMEOUT_MS = 15_000;
 
 export interface GitHubUserResponse {
   id: number;
@@ -42,6 +44,7 @@ export async function exchangeCodeForToken(c: Context, code: string): Promise<st
       code,
       redirect_uri: redirectUri(c),
     }),
+    signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
   });
   const json = (await res.json()) as {
     access_token?: string;
@@ -62,6 +65,7 @@ export async function fetchGitHubUser(accessToken: string): Promise<GitHubUserRe
       "X-GitHub-Api-Version": "2022-11-28",
       "User-Agent": "vibe-code",
     },
+    signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`GitHub user lookup failed: ${res.status}`);
   return (await res.json()) as GitHubUserResponse;
@@ -80,6 +84,7 @@ export async function fetchVerifiedGitHubEmail(accessToken: string): Promise<str
       "X-GitHub-Api-Version": "2022-11-28",
       "User-Agent": "vibe-code",
     },
+    signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`GitHub e-mail lookup failed: ${res.status}`);
   const emails = (await res.json()) as GitHubEmail[];

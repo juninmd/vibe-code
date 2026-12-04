@@ -235,15 +235,12 @@ export class GitService {
   }
 
   async hasCommitsAhead(wtPath: string, baseBranch: string): Promise<boolean> {
-    try {
-      // Bare-cloned repos don't have origin/<branch> tracking refs, only local branch refs.
-      const result = await this.exec(["git", "log", `${baseBranch}..HEAD`, "--oneline"], {
-        cwd: wtPath,
-      });
-      return result.stdout.trim().length > 0;
-    } catch {
-      return false;
-    }
+    // Bare-cloned repos don't have origin/<branch> tracking refs, only local branch refs.
+    // Empty range exits 0; any other failure must reach the caller, not read as "no commits".
+    const result = await this.exec(["git", "log", `${baseBranch}..HEAD`, "--oneline"], {
+      cwd: wtPath,
+    });
+    return result.stdout.trim().length > 0;
   }
 
   async commitAll(wtPath: string, message: string): Promise<void> {

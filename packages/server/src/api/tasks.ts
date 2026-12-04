@@ -63,6 +63,9 @@ const gitRef = z
   .string()
   .refine((v) => !v.trim().startsWith("-"), { message: "Invalid branch name" });
 
+// Mirrors the workflow_memories CHECK(scope IN ('shared','task')) constraint.
+const memoryScopeSchema = z.enum(["shared", "task"]);
+
 const createTaskSchema = z.object({
   // Title is optional in the remote-control flow: the harness derives a session
   // name from the prompt when the operator does not provide one.
@@ -388,18 +391,37 @@ export function createTasksRouter(
     });
   });
 
-  router.post("/archive-done", (c) => {
+  router.post("/archive-done", async (c) => {
+    const access = await resolveAccessContext(c, db);
+    if (!access.ok || !access.context) {
+      const decision = access.error;
+      if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+      return c.json({ error: "unauthorized", message: "Access denied" }, 403);
+    }
     const repoId = c.req.query("repo_id");
-    const count = db.tasks.archiveDone(repoId);
+    if (repoId) {
+      const decision = enforceRepoAccess(db, access.context, repoId);
+      if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+    }
+    const count = db.tasks.archiveDone(repoId, access.context.workspaceId);
     return c.json({ data: { archived: count } });
   });
 
-  router.post("/clear-failed", (c) => {
-    const repoId = c.req.query("repo_id");
-    for (const task of db.tasks.list(repoId)) {
-      if (task.status === "failed") void lanes?.forget(task);
+  router.post("/clear-failed", async (c) => {
+    const access = await resolveAccessContext(c, db);
+    if (!access.ok || !access.context) {
+      const decision = access.error;
+      if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+      return c.json({ error: "unauthorized", message: "Access denied" }, 403);
     }
-    const count = db.tasks.clearFailed(repoId);
+    const repoId = c.req.query("repo_id");
+    if (repoId) {
+      const decision = enforceRepoAccess(db, access.context, repoId);
+      if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+    }
+    const workspaceId = access.context.workspaceId;
+    for (const task of db.tasks.listFailed(repoId, workspaceId)) void lanes?.forget(task);
+    const count = db.tasks.clearFailed(repoId, workspaceId);
     return c.json({ data: { deleted: count } });
   });
 
@@ -1090,7 +1112,10 @@ export function createTasksRouter(
   // M3.2: Workflow Memory — Two-Tier (shared/task scope)
   router.get("/:id/memory", (c) => {
     const taskId = c.req.param("id");
-    const scope = (c.req.query("scope") as "shared" | "task") || "task";
+    const scopeParsed = memoryScopeSchema.safeParse(c.req.query("scope") || "task");
+    if (!scopeParsed.success)
+      return c.json({ error: "bad_request", message: "scope must be shared or task" }, 400);
+    const scope = scopeParsed.data;
 
     const task = db.tasks.getById(taskId);
     if (!task) return c.json({ error: "not_found", message: "Task not found" }, 404);
@@ -1405,6 +1430,8 @@ export function createTasksRouter(
     const run = parsed.data.runId
       ? db.runs.getById(parsed.data.runId)
       : db.runs.listByTask(id).find((candidate) => !!candidate.worktreePath);
+    if (run && run.taskId !== id)
+      return c.json({ error: "not_found", message: "Run not found" }, 404);
     if (!run?.worktreePath) {
       return c.json({ error: "invalid_state", message: "Session has no workspace yet" }, 409);
     }
