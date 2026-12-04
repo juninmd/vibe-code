@@ -1,5 +1,5 @@
 import type { SessionBoardResponse, SessionSource } from "@vibe-code/shared";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 
 const EMPTY: SessionBoardResponse = { cards: [], sources: [], scannedAt: "" };
@@ -13,14 +13,27 @@ export function useSessions(enabled = true, refreshIntervalMs = 10_000) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Polls can resolve out of order; a response older than the last applied one is dropped.
+  const issued = useRef(0);
+  const applied = useRef(0);
   const load = useCallback((refresh = false) => {
+    const seq = ++issued.current;
+    const claim = () => {
+      if (seq < applied.current) return false;
+      applied.current = seq;
+      return true;
+    };
     api.sessions
       .list({ refresh })
       .then((next) => {
+        if (!claim()) return;
         setBoard(next);
         setError(null);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)))
+      .catch((err) => {
+        if (!claim()) return;
+        setError(err instanceof Error ? err.message : String(err));
+      })
       .finally(() => setLoading(false));
   }, []);
 
