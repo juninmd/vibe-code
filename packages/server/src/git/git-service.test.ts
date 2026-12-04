@@ -217,6 +217,19 @@ describe("GitService.hasCommitsAhead", () => {
     const result = await git.hasCommitsAhead(workDir, baseBranch);
     expect(result).toBe(false);
   });
+
+  it("surfaces git errors instead of reporting no commits", async () => {
+    // A missing base branch is a real failure; it must not look like an empty range.
+    await expect(git.hasCommitsAhead(workDir, "branch-that-does-not-exist")).rejects.toThrow(
+      /Command failed/
+    );
+  });
+
+  it("surfaces spawn failures instead of reporting no commits", async () => {
+    await expect(
+      git.hasCommitsAhead(join(tmpDir, "missing-worktree"), baseBranch)
+    ).rejects.toThrow();
+  });
 });
 
 // ─── hasChanges ──────────────────────────────────────────────────────────────
