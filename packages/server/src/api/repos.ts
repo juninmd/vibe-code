@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { Db } from "../db";
 import type { GitService } from "../git/git-service";
@@ -48,6 +48,19 @@ export function clampLimit(raw: string | undefined, fallback = 50, max = 100): n
 
 export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
   const router = new Hono();
+
+  /** Response to send when the caller may not touch this repo; null when allowed. */
+  async function repoAccessDenial(c: Context, repoId: string) {
+    const access = await resolveAccessContext(c, db);
+    if (!access.ok || !access.context) {
+      const error = access.error;
+      if (error) return c.json(asForbiddenResponse(error), error.status);
+      return c.json({ error: "unauthorized", message: "Access denied" }, 403);
+    }
+    const decision = enforceRepoAccess(db, access.context, repoId);
+    if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+    return null;
+  }
 
   function adoptLegacyRepos(workspaceId: string): void {
     db.raw
@@ -218,9 +231,11 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
     }
   });
 
-  router.get("/:id", (c) => {
+  router.get("/:id", async (c) => {
     const repo = db.repos.getById(c.req.param("id"));
     if (!repo) return c.json({ error: "not_found", message: "Repository not found" }, 404);
+    const denied = await repoAccessDenial(c, repo.id);
+    if (denied) return denied;
     return c.json({ data: repo });
   });
 
@@ -261,6 +276,8 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
   router.get("/:id/branches", async (c) => {
     const repo = db.repos.getById(c.req.param("id"));
     if (!repo) return c.json({ error: "not_found", message: "Repository not found" }, 404);
+    const denied = await repoAccessDenial(c, repo.id);
+    if (denied) return denied;
 
     try {
       const branches = await git.listRemoteBranches(repo);
@@ -274,6 +291,8 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
   router.delete("/:id/local-clone", async (c) => {
     const repo = db.repos.getById(c.req.param("id"));
     if (!repo) return c.json({ error: "not_found", message: "Repository not found" }, 404);
+    const denied = await repoAccessDenial(c, repo.id);
+    if (denied) return denied;
     if (!repo.localPath) {
       return c.json({ error: "invalid_state", message: "Repository has no local clone" }, 400);
     }
@@ -354,9 +373,11 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
     });
   });
 
-  router.post("/:id/refresh", (c) => {
+  router.post("/:id/refresh", async (c) => {
     const repo = db.repos.getById(c.req.param("id"));
     if (!repo) return c.json({ error: "not_found", message: "Repository not found" }, 404);
+    const denied = await repoAccessDenial(c, repo.id);
+    if (denied) return denied;
     db.repos.updateStatus(repo.id, "pending");
     return c.json({ data: { ok: true } });
   });
@@ -365,6 +386,8 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
   router.get("/:id/issues", async (c) => {
     const repo = db.repos.getById(c.req.param("id"));
     if (!repo) return c.json({ error: "not_found", message: "Repository not found" }, 404);
+    const denied = await repoAccessDenial(c, repo.id);
+    if (denied) return denied;
 
     const state = c.req.query("state") as "open" | "closed" | "all" | undefined;
     const labelsParam = c.req.query("labels");
@@ -381,9 +404,11 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
   });
 
   // M4.5: Review findings for a repository
-  router.get("/:id/findings", (c) => {
+  router.get("/:id/findings", async (c) => {
     const repo = db.repos.getById(c.req.param("id"));
     if (!repo) return c.json({ error: "not_found", message: "Repository not found" }, 404);
+    const denied = await repoAccessDenial(c, repo.id);
+    if (denied) return denied;
     const limit = clampLimit(c.req.query("limit"));
     const findings = db.findings.listByRepo(repo.id, limit);
     return c.json({ data: findings });
@@ -393,6 +418,8 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
   router.get("/:id/skills", async (c) => {
     const repo = db.repos.getById(c.req.param("id"));
     if (!repo) return c.json({ error: "not_found", message: "Repository not found" }, 404);
+    const denied = await repoAccessDenial(c, repo.id);
+    if (denied) return denied;
     if (!repo.localPath)
       return c.json({ data: { skills: [], rules: [], agents: [], workflows: [] } });
     try {
@@ -408,6 +435,8 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
   router.get("/:id/manifests", async (c) => {
     const repo = db.repos.getById(c.req.param("id"));
     if (!repo) return c.json({ error: "not_found", message: "Repository not found" }, 404);
+    const denied = await repoAccessDenial(c, repo.id);
+    if (denied) return denied;
     try {
       const barePath = git.getBarePath(repo.name, repo.url);
       const loader = new RepoSkillsLoader(repo.localPath ?? barePath);
