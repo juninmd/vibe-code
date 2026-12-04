@@ -1,5 +1,5 @@
 import type { TerminalLiveSession } from "@vibe-code/shared";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 
 export interface UseTerminals {
@@ -20,14 +20,27 @@ export function useTerminals(enabled = true, intervalMs = 3_000): UseTerminals {
   const [sessions, setSessions] = useState<TerminalLiveSession[]>([]);
   const [error, setError] = useState<string | null>(null);
 
+  // Polls can resolve out of order; a response older than the last applied one is dropped.
+  const issued = useRef(0);
+  const applied = useRef(0);
   const load = useCallback(() => {
+    const seq = ++issued.current;
+    const claim = () => {
+      if (seq < applied.current) return false;
+      applied.current = seq;
+      return true;
+    };
     api.terminal
       .list()
       .then((next) => {
+        if (!claim()) return;
         setSessions(next);
         setError(null);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+      .catch((err) => {
+        if (!claim()) return;
+        setError(err instanceof Error ? err.message : String(err));
+      });
   }, []);
 
   useEffect(() => {
