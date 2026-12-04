@@ -388,18 +388,37 @@ export function createTasksRouter(
     });
   });
 
-  router.post("/archive-done", (c) => {
+  router.post("/archive-done", async (c) => {
+    const access = await resolveAccessContext(c, db);
+    if (!access.ok || !access.context) {
+      const decision = access.error;
+      if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+      return c.json({ error: "unauthorized", message: "Access denied" }, 403);
+    }
     const repoId = c.req.query("repo_id");
-    const count = db.tasks.archiveDone(repoId);
+    if (repoId) {
+      const decision = enforceRepoAccess(db, access.context, repoId);
+      if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+    }
+    const count = db.tasks.archiveDone(repoId, access.context.workspaceId);
     return c.json({ data: { archived: count } });
   });
 
-  router.post("/clear-failed", (c) => {
-    const repoId = c.req.query("repo_id");
-    for (const task of db.tasks.list(repoId)) {
-      if (task.status === "failed") void lanes?.forget(task);
+  router.post("/clear-failed", async (c) => {
+    const access = await resolveAccessContext(c, db);
+    if (!access.ok || !access.context) {
+      const decision = access.error;
+      if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+      return c.json({ error: "unauthorized", message: "Access denied" }, 403);
     }
-    const count = db.tasks.clearFailed(repoId);
+    const repoId = c.req.query("repo_id");
+    if (repoId) {
+      const decision = enforceRepoAccess(db, access.context, repoId);
+      if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+    }
+    const workspaceId = access.context.workspaceId;
+    for (const task of db.tasks.listFailed(repoId, workspaceId)) void lanes?.forget(task);
+    const count = db.tasks.clearFailed(repoId, workspaceId);
     return c.json({ data: { deleted: count } });
   });
 
