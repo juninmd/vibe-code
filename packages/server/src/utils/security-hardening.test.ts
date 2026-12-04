@@ -79,6 +79,28 @@ describe("redactSecrets", () => {
       else process.env.VIBE_TEST_SERVICE_TOKEN = before;
     }
   });
+
+  it("redacts Basic auth values, JWTs and URL userinfo", () => {
+    const jwt =
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
+    const out = redactSecrets(
+      [
+        "Authorization: Basic dXNlcjpwYXNz",
+        `jwt ${jwt}`,
+        "clone https://u:p@host.example.com/repo.git",
+      ].join("\n")
+    );
+    expect(out).not.toContain("dXNlcjpwYXNz");
+    expect(out).not.toContain("eyJzdWIi");
+    expect(out).not.toContain("u:p@");
+    expect(out).toContain("Authorization: Basic [REDACTED]");
+    expect(out).toContain("https://[REDACTED]@host.example.com/repo.git");
+  });
+
+  it("leaves ordinary prose with Basic words, ports and paths untouched", () => {
+    const text = "Basic information for https://example.com:8080/path and a.b.c";
+    expect(redactSecrets(text)).toBe(text);
+  });
 });
 
 describe("network guard", () => {
