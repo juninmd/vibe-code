@@ -2,6 +2,7 @@
 import type { AuthUser } from "@vibe-code/shared";
 import type { Context } from "hono";
 import { setCookie } from "hono/cookie";
+import { parse as parseCookie } from "hono/utils/cookie";
 import type { Db } from "../db";
 import { sealOAuthToken } from "../security/oauth-token";
 import { hashToken, isSecureCookie, randomToken } from "./common";
@@ -58,6 +59,23 @@ export function getSession(db: Db, token: string | undefined): SessionRow | null
     )
     .get(hashToken(token), new Date().toISOString());
   return row ?? null;
+}
+
+/** Hash of the live login session a request carries, identifying it after logout. */
+export function liveSessionHash(db: Db, req: Request): string | undefined {
+  const token = parseCookie(req.headers.get("cookie") ?? "")[SESSION_COOKIE];
+  return getSession(db, token) ? hashToken(token) : undefined;
+}
+
+/** Whether a hash from `liveSessionHash` still names an unexpired login. */
+export function isLiveSessionHash(db: Db, sessionHash: string): boolean {
+  return Boolean(
+    db.raw
+      .query<{ id: string }, [string, string]>(
+        "SELECT id FROM auth_sessions WHERE id = ? AND expires_at > ?"
+      )
+      .get(sessionHash, new Date().toISOString())
+  );
 }
 
 export function deleteSession(db: Db, token: string | undefined): void {
