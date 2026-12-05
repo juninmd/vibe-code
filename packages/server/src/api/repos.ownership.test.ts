@@ -46,4 +46,38 @@ describe("repository ownership", () => {
     expect(db.repos.getById(mine.id)).toBeFalsy();
     db.close();
   });
+
+  it("guards repo sub-routes against requests from another workspace", async () => {
+    const db = createDb(":memory:");
+    db.raw.prepare("INSERT INTO accounts (id) VALUES ('acc-a'), ('acc-b')").run();
+    db.workspaces.create({ id: "ws-a", name: "a", slug: "a", ownerAccountId: "acc-a" });
+    db.workspaces.create({ id: "ws-b", name: "b", slug: "b", ownerAccountId: "acc-b" });
+    const mine = db.repos.create({ url: "https://github.com/o/a", workspaceId: "ws-a" });
+    const theirs = db.repos.create({ url: "https://github.com/o/b", workspaceId: "ws-b" });
+    db.raw
+      .prepare(
+        `INSERT INTO auth_sessions
+         (id, github_id, username, access_token, expires_at, account_id, provider)
+         VALUES (?, 'a', 'a', 'token-a', '9999-01-01T00:00:00.000Z', 'acc-a', 'github')`
+      )
+      .run(createHash("sha256").update("cookie-a").digest("hex"));
+    const app = new Hono();
+    app.route("/api/repos", createReposRouter(db, {} as never, {} as never));
+    const call = (method: string, path: string) =>
+      app.request(`/api/repos/${path}`, {
+        method,
+        headers: { Cookie: "vibe_session=cookie-a" },
+      });
+
+    db.repos.updateStatus(theirs.id, "ready");
+    expect((await call("GET", theirs.id)).status).toBe(403);
+    expect((await call("GET", `${theirs.id}/findings`)).status).toBe(403);
+    expect((await call("POST", `${theirs.id}/refresh`)).status).toBe(403);
+    expect((await call("DELETE", `${theirs.id}/local-clone`)).status).toBe(403);
+    expect(db.repos.getById(theirs.id)?.status).toBe("ready");
+
+    expect((await call("GET", mine.id)).status).toBe(200);
+    expect((await call("GET", `${mine.id}/findings`)).status).toBe(200);
+    db.close();
+  });
 });
