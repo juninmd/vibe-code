@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { lstat, mkdir, readFile, realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runnerDataDir } from "../agents/runners/k8s/pod-spec";
 import { assertSafeRef, parseNameStatusZ, parseNumstatZ } from "./diff-z";
 import { gitHubGitConfigEnv } from "./github-credentials";
@@ -180,8 +180,9 @@ export class GitService {
     base: string = "main",
     isNewBranch: boolean = true
   ): Promise<string> {
-    const wtPath = join(this.workspacesDir, repoName, runId);
-    await mkdir(join(this.workspacesDir, repoName), { recursive: true });
+    const repoDir = this.workspaceRepoDir(repoName);
+    const wtPath = join(repoDir, runId);
+    await mkdir(repoDir, { recursive: true });
 
     await GitService.withRepoLock(barePath, async () => {
       // Fetch + worktree-add must be atomic vs other tasks on the same bare.
@@ -227,8 +228,19 @@ export class GitService {
     await rm(runnerDataDir(this.basePath, wtPath), { recursive: true, force: true });
   }
 
+  /** Per-repo workspace dir; throws unless it sits strictly inside workspacesDir. */
+  private workspaceRepoDir(repoName: string): string {
+    // Guards rm -rf: a name of ".." or "." would resolve to the data dir or workspaces root.
+    const dir = resolve(this.workspacesDir, repoName);
+    const rel = relative(this.workspacesDir, dir);
+    if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+      throw new Error(`Refusing repo path outside workspaces: ${repoName}`);
+    }
+    return dir;
+  }
+
   async deleteLocalRepo(barePath: string, repoName: string): Promise<void> {
-    await rm(join(this.workspacesDir, repoName), { recursive: true, force: true });
+    await rm(this.workspaceRepoDir(repoName), { recursive: true, force: true });
     await rm(barePath, { recursive: true, force: true });
   }
 

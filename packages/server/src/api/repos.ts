@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { Db } from "../db";
+import { UnsafeRepoNameError } from "../db/queries";
 import type { GitService } from "../git/git-service";
 import {
   asForbiddenResponse,
@@ -129,6 +130,9 @@ export function createReposRouter(db: Db, git: GitService, hub: BroadcastHub) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg?.includes("UNIQUE")) {
         return c.json({ error: "conflict", message: "Repository already exists" }, 409);
+      }
+      if (err instanceof UnsafeRepoNameError) {
+        return c.json({ error: "validation", message: err.message }, 400);
       }
       throw err as Error;
     }
