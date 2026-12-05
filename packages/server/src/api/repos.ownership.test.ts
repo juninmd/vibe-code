@@ -47,6 +47,48 @@ describe("repository ownership", () => {
     db.close();
   });
 
+  it("purges local clones only within the requester's workspace", async () => {
+    const db = createDb(":memory:");
+    db.raw.prepare("INSERT INTO accounts (id) VALUES ('acc-a'), ('acc-b')").run();
+    db.workspaces.create({ id: "ws-a", name: "a", slug: "a", ownerAccountId: "acc-a" });
+    db.workspaces.create({ id: "ws-b", name: "b", slug: "b", ownerAccountId: "acc-b" });
+    const mine = db.repos.create({ url: "https://github.com/o/a", workspaceId: "ws-a" });
+    const theirs = db.repos.create({ url: "https://github.com/o/b", workspaceId: "ws-b" });
+    db.repos.updateStatus(mine.id, "ready", "/clones/a.git");
+    db.repos.updateStatus(theirs.id, "ready", "/clones/b.git");
+    db.raw
+      .prepare(
+        `INSERT INTO auth_sessions
+         (id, github_id, username, access_token, expires_at, account_id, provider)
+         VALUES (?, 'a', 'a', 'token-a', '9999-01-01T00:00:00.000Z', 'acc-a', 'github')`
+      )
+      .run(createHash("sha256").update("cookie-a").digest("hex"));
+    const deletedPaths: string[] = [];
+    const git = {
+      deleteLocalRepo: async (barePath: string) => {
+        deletedPaths.push(barePath);
+      },
+    };
+    const app = new Hono();
+    const hub = { broadcastAll: () => {} };
+    app.route("/api/repos", createReposRouter(db, git as never, hub as never));
+    const purge = (headers: Record<string, string>) =>
+      app.request("/api/repos/local-clones/purge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify({ confirm: true }),
+      });
+
+    expect((await purge({})).status).toBe(401);
+    expect(deletedPaths).toEqual([]);
+
+    const res = await purge({ Cookie: "vibe_session=cookie-a" });
+    expect(res.status).toBe(200);
+    expect(deletedPaths).toEqual(["/clones/a.git"]);
+    expect(db.repos.getById(theirs.id)?.localPath).toBe("/clones/b.git");
+    db.close();
+  });
+
   it("guards repo sub-routes against requests from another workspace", async () => {
     const db = createDb(":memory:");
     db.raw.prepare("INSERT INTO accounts (id) VALUES ('acc-a'), ('acc-b')").run();
