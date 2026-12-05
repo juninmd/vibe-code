@@ -1872,17 +1872,20 @@ export async function executeAgent(
       }
     }
 
-    // Best-effort cleanup of the per-task LiteLLM virtual key.
-    if (litellmTokenId) {
-      const baseUrl = getLiteLLMBaseUrl(db.settings.get("litellm_base_url"));
-      await deleteVirtualKey(litellmTokenId, baseUrl);
+    try {
+      // Best-effort cleanup of the per-task LiteLLM virtual key.
+      if (litellmTokenId) {
+        const baseUrl = getLiteLLMBaseUrl(db.settings.get("litellm_base_url"));
+        await deleteVirtualKey(litellmTokenId, baseUrl);
+      }
+    } finally {
+      // Worktree removal and onFinish must run even if key cleanup throws, or the activeRuns slot leaks.
+      if (wtPath && !isRemoteSession) {
+        try {
+          await git.removeWorktree(barePath, wtPath);
+        } catch {}
+      }
+      onFinish();
     }
-
-    if (wtPath && !isRemoteSession) {
-      try {
-        await git.removeWorktree(barePath, wtPath);
-      } catch {}
-    }
-    onFinish();
   }
 }

@@ -269,3 +269,40 @@ describe("Litellm Client", () => {
     });
   });
 });
+
+describe("deleteVirtualKey", () => {
+  const originalFetch = global.fetch;
+  const originalWarn = console.warn;
+
+  beforeEach(() => {
+    process.env.LITELLM_MASTER_KEY = "master-key";
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    console.warn = originalWarn;
+  });
+
+  it("resolves and warns when the network call fails, so run cleanup can continue", async () => {
+    const warn = mock();
+    console.warn = warn as any;
+    global.fetch = Object.assign(mock().mockRejectedValue(new Error("ECONNRESET")), {
+      preconnect: () => {},
+    }) as any;
+
+    await expect(deleteVirtualKey("tid-123", "http://test-url")).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("bounds the request with a timeout signal so a hung proxy cannot block the run", async () => {
+    global.fetch = Object.assign(mock().mockResolvedValue({ ok: true }), {
+      preconnect: () => {},
+    }) as any;
+
+    await deleteVirtualKey("tid-123", "http://test-url");
+    expect(global.fetch).toHaveBeenCalledWith(
+      "http://test-url/key/delete",
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+  });
+});

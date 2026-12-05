@@ -520,3 +520,78 @@ describe("executor additional coverage", () => {
     expect(prompt).not.toContain("Here are the memories");
   });
 });
+
+describe("executeAgent cleanup when LiteLLM key deletion fails", () => {
+  it("still removes the worktree and calls onFinish once", async () => {
+    const { executeAgent } = await import("./executor");
+    const originalFetch = global.fetch;
+    const originalMasterKey = process.env.LITELLM_MASTER_KEY;
+    process.env.LITELLM_MASTER_KEY = "master-key";
+    global.fetch = Object.assign(
+      mock(async (url: string) => {
+        if (String(url).endsWith("/key/generate")) {
+          return { ok: true, json: async () => ({ key: "vk", token_id: "tid" }) } as any;
+        }
+        throw new Error("network down");
+      }),
+      { preconnect: () => {} }
+    ) as any;
+
+    const fakeEngine = {
+      name: "test-engine",
+      execute: async function* () {},
+    } as any;
+    const removeWorktree = mock(async () => {});
+    const fakeDb = {
+      runs: {
+        updateStateSnapshot: mock(),
+        updateStatus: mock(),
+        updateTokenUsage: mock(),
+        getById: mock().mockReturnValue({ status: "completed" }),
+      },
+      runPhases: { switch: mock(), finish: mock() },
+      tasks: { update: mock(), getById: mock() },
+      settings: { get: mock(() => undefined) },
+      artifacts: { upsert: mock(), listByTask: mock().mockReturnValue([]) },
+      memories: {
+        getByTaskIdAndScope: mock().mockReturnValue(null),
+        append: mock(),
+        appendRunSummary: mock(),
+      },
+      workflow: { getGlobalWorkflow: mock().mockReturnValue(null) },
+    } as any;
+    const fakeGit = {
+      getBarePath: async () => "/tmp",
+      createWorktree: async () => "/tmp/wt",
+      hasChanges: async () => false,
+      hasCommitsAhead: async () => false,
+      removeWorktree,
+      syncWithBase: async () => ({ ok: true }),
+      hasMergeConflict: async () => false,
+      getCurrentBranch: async () => "main",
+    } as any;
+    const fakeHub = { broadcastToTask: mock(), flushLogs: mock(), broadcastAll: mock() } as any;
+    const onFinish = mock();
+
+    try {
+      await executeAgent(
+        { id: "t1", title: "test", description: "test" } as any,
+        { id: "r1" } as any,
+        fakeEngine,
+        { name: "repo", url: "url", localPath: "/tmp" } as any,
+        new AbortController(),
+        fakeDb,
+        fakeGit,
+        fakeHub,
+        mock(),
+        onFinish
+      );
+    } finally {
+      global.fetch = originalFetch;
+      process.env.LITELLM_MASTER_KEY = originalMasterKey;
+    }
+
+    expect(removeWorktree).toHaveBeenCalledTimes(1);
+    expect(onFinish).toHaveBeenCalledTimes(1);
+  }, 15_000);
+});
