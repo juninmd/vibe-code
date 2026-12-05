@@ -185,4 +185,22 @@ describe("projects", () => {
     expect(db.projects.listByWorkspace(mine.id)).toHaveLength(2);
     db.close();
   });
+
+  it("returns 404 for a nonexistent workspace instead of creating an orphan project", async () => {
+    const { db, app } = setup();
+    db.workspaces.create({ name: "Mine", slug: "mine" });
+    const ghost = "ws-does-not-exist";
+
+    const list = await app.request(`/api/projects?workspace_id=${ghost}`);
+    expect(list.status).toBe(404);
+
+    const created = await app.request(`/api/projects?workspace_id=${ghost}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Orphan" }),
+    });
+    expect(created.status).toBe(404);
+    expect(db.projects.listByWorkspace(ghost)).toHaveLength(0);
+    db.close();
+  });
 });
