@@ -25,16 +25,36 @@ function maskToken(token: string | null | undefined): string {
   return "•".repeat(token.length - 4) + token.slice(-4);
 }
 
+// Returns "server.KEY" for the first masked env value with no stored original to restore.
+function findUnrestorableMaskedEnv(
+  storedJson: string | null,
+  updated: Record<string, any>
+): string | null {
+  let stored: Record<string, any> = {};
+  try {
+    stored = JSON.parse(storedJson || "{}") ?? {};
+  } catch {}
+  for (const [name, server] of Object.entries(updated)) {
+    const env = server?.environment;
+    if (!env || typeof env !== "object") continue;
+    for (const [key, val] of Object.entries(env)) {
+      if (typeof val === "string" && val.includes("•") && !stored[name]?.environment?.[key]) {
+        return `${name}.${key}`;
+      }
+    }
+  }
+  return null;
+}
+
+function isRecord(value: unknown): value is Record<string, any> {
+  return !!value && typeof value === "object";
+}
+
 function maskMcpSecrets(mcpServers: Record<string, any>): Record<string, any> {
   const masked = JSON.parse(JSON.stringify(mcpServers));
   for (const serverName of Object.keys(masked)) {
     const server = masked[serverName];
-    if (
-      server &&
-      typeof server === "object" &&
-      server.environment &&
-      typeof server.environment === "object"
-    ) {
+    if (isRecord(server) && isRecord(server.environment)) {
       for (const envKey of Object.keys(server.environment)) {
         const lowerKey = envKey.toLowerCase();
         if (
@@ -47,8 +67,32 @@ function maskMcpSecrets(mcpServers: Record<string, any>): Record<string, any> {
         }
       }
     }
+    // Remote servers carry credentials in headers (e.g. Authorization); mask every value.
+    if (isRecord(server) && isRecord(server.headers)) {
+      for (const headerName of Object.keys(server.headers)) {
+        const value = server.headers[headerName];
+        server.headers[headerName] = typeof value === "string" ? maskToken(value) : "";
+      }
+    }
   }
   return masked;
+}
+
+// Puts back the stored value wherever the client echoed a masked placeholder.
+function restoreMaskedFields(
+  updated: unknown,
+  existing: unknown,
+  field: "environment" | "headers"
+): void {
+  if (!isRecord(updated) || !isRecord(updated[field])) return;
+  if (!isRecord(existing) || !isRecord(existing[field])) return;
+  for (const key of Object.keys(updated[field])) {
+    const val = updated[field][key];
+    if (typeof val === "string" && (val.includes("•") || val === "")) {
+      const originalVal = existing[field][key];
+      if (originalVal) updated[field][key] = originalVal;
+    }
+  }
 }
 
 const updateSettingsSchema = z.object({
@@ -181,6 +225,17 @@ export function createSettingsRouter(
     if (parsed.data.githubToken && isGitHubOAuthConfigured()) {
       return c.json({ error: "managed_by_login", message: "GitHub access comes from login" }, 400);
     }
+    if (parsed.data.mcpServers !== undefined) {
+      // Checked before any write so a rejected PUT stores nothing.
+      const unrestorable = findUnrestorableMaskedEnv(
+        db.settings.get("mcp_servers"),
+        parsed.data.mcpServers
+      );
+      if (unrestorable) {
+        const message = `Re-enter ${unrestorable}: no stored value to restore`;
+        return c.json({ error: "masked_secret", message }, 400);
+      }
+    }
     if (parsed.data.githubToken !== undefined) {
       db.settings.set("github_token", parsed.data.githubToken);
       // Auto-fetch username if token is set
@@ -299,28 +354,8 @@ export function createSettingsRouter(
 
       const updated = parsed.data.mcpServers;
       for (const serverName of Object.keys(updated)) {
-        const updatedServer = updated[serverName];
-        const existingServer = existing[serverName];
-        if (
-          updatedServer &&
-          typeof updatedServer === "object" &&
-          updatedServer.environment &&
-          typeof updatedServer.environment === "object" &&
-          existingServer &&
-          typeof existingServer === "object" &&
-          existingServer.environment &&
-          typeof existingServer.environment === "object"
-        ) {
-          for (const envKey of Object.keys(updatedServer.environment)) {
-            const val = updatedServer.environment[envKey];
-            if (typeof val === "string" && (val.includes("•") || val === "")) {
-              const originalVal = existingServer.environment[envKey];
-              if (originalVal) {
-                updatedServer.environment[envKey] = originalVal;
-              }
-            }
-          }
-        }
+        restoreMaskedFields(updated[serverName], existing[serverName], "environment");
+        restoreMaskedFields(updated[serverName], existing[serverName], "headers");
       }
       db.settings.set("mcp_servers", JSON.stringify(updated, null, 2));
     }

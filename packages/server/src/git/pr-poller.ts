@@ -8,6 +8,8 @@ const POLL_INTERVAL_MS = 60_000; // 1 minute
 export class PrPoller {
   private timer: ReturnType<typeof setInterval> | null = null;
   private providerRegistry: ProviderRegistry | null = null;
+  // A sweep slower than the interval must not overlap the next tick.
+  private inFlight = false;
 
   constructor(
     private db: Db,
@@ -28,6 +30,16 @@ export class PrPoller {
   }
 
   private async poll(): Promise<void> {
+    if (this.inFlight) return;
+    this.inFlight = true;
+    try {
+      await this.sweep();
+    } finally {
+      this.inFlight = false;
+    }
+  }
+
+  private async sweep(): Promise<void> {
     const tasks = this.db.tasks.list().filter((t) => t.status === "review" && t.prUrl);
     if (tasks.length === 0) return;
 
@@ -54,10 +66,7 @@ export class PrPoller {
     if (!this.providerRegistry) return false;
     const resolved = this.providerRegistry.resolve(prUrl);
     if (!resolved) return false;
-    try {
-      return await resolved.adapter.isPrMerged(resolved.token, prUrl);
-    } catch {
-      return false;
-    }
+    // Rejections reach sweep(), which logs them with the task context.
+    return resolved.adapter.isPrMerged(resolved.token, prUrl);
   }
 }

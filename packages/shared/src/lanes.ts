@@ -110,19 +110,26 @@ export function labelChange(labels: string[], map: LaneLabelMap, lane: LaneStatu
   return { add, remove };
 }
 
-/** An error message when the labels cannot work as lanes, otherwise null. */
-export function validateLaneLabels(labels: Partial<LaneLabelMap>): string | null {
-  const seen = new Map<string, LaneStatus>();
+/**
+ * An error message when the labels cannot work as lanes on `provider`, otherwise null.
+ * Clashes are checked on the resolved map: a blank lane keeps its default label.
+ */
+export function validateLaneLabels(
+  labels: Partial<LaneLabelMap>,
+  provider: GitProvider
+): string | null {
   for (const lane of LANE_STATUSES) {
-    const value = labels[lane];
-    if (value === undefined) continue;
-    const label = value.trim();
+    const label = labels[lane]?.trim();
     if (!label) continue;
     if (label.length > MAX_LANE_LABEL_LENGTH) {
       return `Label for ${lane} is longer than ${MAX_LANE_LABEL_LENGTH} characters`;
     }
     if (label.includes(",")) return `Label for ${lane} cannot contain a comma`;
-    const key = label.toLowerCase();
+  }
+  const resolved = resolveLaneLabels(provider, labels);
+  const seen = new Map<string, LaneStatus>();
+  for (const lane of LANE_STATUSES) {
+    const key = resolved[lane].toLowerCase();
     const clash = seen.get(key);
     if (clash) return `${clash} and ${lane} cannot use the same label`;
     seen.set(key, lane);

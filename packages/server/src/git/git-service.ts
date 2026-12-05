@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { lstat, mkdir, readFile, realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runnerDataDir } from "../agents/runners/k8s/pod-spec";
 import { assertSafeRef, parseNameStatusZ, parseNumstatZ } from "./diff-z";
 import { gitHubGitConfigEnv } from "./github-credentials";
@@ -107,6 +107,7 @@ export class GitService {
         "git",
         "ls-remote",
         "--symref",
+        "--",
         this.injectToken(url),
         "HEAD",
       ]);
@@ -128,8 +129,10 @@ export class GitService {
   }
 
   async isRepoSource(source: string): Promise<boolean> {
+    // A leading "-" would be parsed by git as an option (e.g. --upload-pack=<cmd>).
+    if (source.startsWith("-")) return false;
     try {
-      await this.execRead(["git", "ls-remote", this.injectToken(source), "HEAD"]);
+      await this.execRead(["git", "ls-remote", "--", this.injectToken(source), "HEAD"]);
       return true;
     } catch {
       return false;
@@ -160,7 +163,7 @@ export class GitService {
     const safeName = this.getCollisionSafeName(url, name);
     const barePath = join(this.reposDir, `${safeName}.git`);
     await GitService.withRepoLock(barePath, () =>
-      this.exec(["git", "clone", "--bare", this.injectToken(url), barePath])
+      this.exec(["git", "clone", "--bare", "--", this.injectToken(url), barePath])
     );
     return barePath;
   }
@@ -177,8 +180,9 @@ export class GitService {
     base: string = "main",
     isNewBranch: boolean = true
   ): Promise<string> {
-    const wtPath = join(this.workspacesDir, repoName, runId);
-    await mkdir(join(this.workspacesDir, repoName), { recursive: true });
+    const repoDir = this.workspaceRepoDir(repoName);
+    const wtPath = join(repoDir, runId);
+    await mkdir(repoDir, { recursive: true });
 
     await GitService.withRepoLock(barePath, async () => {
       // Fetch + worktree-add must be atomic vs other tasks on the same bare.
@@ -224,8 +228,19 @@ export class GitService {
     await rm(runnerDataDir(this.basePath, wtPath), { recursive: true, force: true });
   }
 
+  /** Per-repo workspace dir; throws unless it sits strictly inside workspacesDir. */
+  private workspaceRepoDir(repoName: string): string {
+    // Guards rm -rf: a name of ".." or "." would resolve to the data dir or workspaces root.
+    const dir = resolve(this.workspacesDir, repoName);
+    const rel = relative(this.workspacesDir, dir);
+    if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+      throw new Error(`Refusing repo path outside workspaces: ${repoName}`);
+    }
+    return dir;
+  }
+
   async deleteLocalRepo(barePath: string, repoName: string): Promise<void> {
-    await rm(join(this.workspacesDir, repoName), { recursive: true, force: true });
+    await rm(this.workspaceRepoDir(repoName), { recursive: true, force: true });
     await rm(barePath, { recursive: true, force: true });
   }
 
@@ -235,15 +250,12 @@ export class GitService {
   }
 
   async hasCommitsAhead(wtPath: string, baseBranch: string): Promise<boolean> {
-    try {
-      // Bare-cloned repos don't have origin/<branch> tracking refs, only local branch refs.
-      const result = await this.exec(["git", "log", `${baseBranch}..HEAD`, "--oneline"], {
-        cwd: wtPath,
-      });
-      return result.stdout.trim().length > 0;
-    } catch {
-      return false;
-    }
+    // Bare-cloned repos don't have origin/<branch> tracking refs, only local branch refs.
+    // Empty range exits 0; any other failure must reach the caller, not read as "no commits".
+    const result = await this.exec(["git", "log", `${baseBranch}..HEAD`, "--oneline"], {
+      cwd: wtPath,
+    });
+    return result.stdout.trim().length > 0;
   }
 
   async commitAll(wtPath: string, message: string): Promise<void> {

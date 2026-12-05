@@ -43,14 +43,18 @@ export async function* streamProcess(
     wake();
   };
 
+  const onAbort = () => {
+    aborted = true;
+    proc.kill();
+    void stdoutReader?.cancel().catch(() => {});
+    void stderrReader?.cancel().catch(() => {});
+    wake();
+  };
+
   if (signal) {
-    signal.addEventListener("abort", () => {
-      aborted = true;
-      proc.kill();
-      void stdoutReader?.cancel().catch(() => {});
-      void stderrReader?.cancel().catch(() => {});
-      wake();
-    });
+    // A pre-aborted signal never fires "abort", so handle it up front.
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort);
   }
 
   // Stream stderr in parallel

@@ -80,8 +80,10 @@ export function useWebSocket(onMessage: MessageHandler) {
       };
 
       ws.onclose = (_evt) => {
-        // A stale socket (e.g. React StrictMode's discarded first connection) must not
-        // clobber the live one, or later sends would be lost.
+        // A stale socket (e.g. React StrictMode's discarded first connection, or one still
+        // closing after retryNow opened a replacement) must not clobber the live one, or
+        // clear its keepalive and spawn a duplicate connection.
+        if (wsRef.current && wsRef.current !== ws) return;
         if (wsRef.current === ws) {
           setConnected(false);
           wsRef.current = null;

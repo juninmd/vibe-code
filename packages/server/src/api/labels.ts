@@ -1,6 +1,24 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { Db } from "../db";
+import {
+  asForbiddenResponse,
+  enforceTaskAccess,
+  resolveAccessContext,
+} from "../security/access-control";
+
+/** Task-scoped label routes: same gate as the task API; returns the error response, or null when allowed. */
+async function taskAccessDenied(c: Context, db: Db, taskId: string): Promise<Response | null> {
+  const access = await resolveAccessContext(c, db);
+  if (!access.ok || !access.context) {
+    const error = access.error;
+    if (error) return c.json(asForbiddenResponse(error), error.status);
+    return c.json({ error: "unauthorized", message: "Access denied" }, 403);
+  }
+  const decision = enforceTaskAccess(db, access.context, taskId);
+  if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+  return null;
+}
 
 const createLabelSchema = z.object({
   name: z.string().min(1).max(50),
@@ -80,8 +98,10 @@ export function createLabelsRouter(db: Db) {
   });
 
   // Get labels for a task
-  app.get("/tasks/:taskId", (c) => {
+  app.get("/tasks/:taskId", async (c) => {
     const taskId = c.req.param("taskId");
+    const denied = await taskAccessDenied(c, db, taskId);
+    if (denied) return denied;
     const labels = db.labels.getTaskLabels(taskId);
     return c.json(labels);
   });
@@ -89,6 +109,8 @@ export function createLabelsRouter(db: Db) {
   // Replace all labels for a task
   app.put("/tasks/:taskId", async (c) => {
     const taskId = c.req.param("taskId");
+    const denied = await taskAccessDenied(c, db, taskId);
+    if (denied) return denied;
     const body = await c.req.json().catch(() => null);
     const parsed = taskLabelsSchema.safeParse(body);
     if (!parsed.success)
@@ -100,8 +122,10 @@ export function createLabelsRouter(db: Db) {
   });
 
   // Add a single label to a task
-  app.post("/tasks/:taskId/:labelId", (c) => {
+  app.post("/tasks/:taskId/:labelId", async (c) => {
     const { taskId, labelId } = c.req.param();
+    const denied = await taskAccessDenied(c, db, taskId);
+    if (denied) return denied;
     const label = db.labels.getById(labelId);
     if (!label) return c.json({ error: "Label not found" }, 404);
     db.labels.addTaskLabel(taskId, labelId);
@@ -109,8 +133,10 @@ export function createLabelsRouter(db: Db) {
   });
 
   // Remove a single label from a task
-  app.delete("/tasks/:taskId/:labelId", (c) => {
+  app.delete("/tasks/:taskId/:labelId", async (c) => {
     const { taskId, labelId } = c.req.param();
+    const denied = await taskAccessDenied(c, db, taskId);
+    if (denied) return denied;
     db.labels.removeTaskLabel(taskId, labelId);
     return c.json({ success: true });
   });

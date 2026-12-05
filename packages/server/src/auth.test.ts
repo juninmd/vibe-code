@@ -10,6 +10,8 @@ import {
   isRequestAuthenticated,
 } from "./auth";
 import { createDb } from "./db";
+import { hashToken } from "./oauth/common";
+import { SESSION_COOKIE } from "./oauth/sessions";
 
 function createMockContext(headers: Record<string, string> = {}, url = "http://localhost/api") {
   return {
@@ -493,6 +495,106 @@ describe("createAuthRouter", () => {
 afterAll(() => {
   delete process.env.GITHUB_OAUTH_CLIENT_ID;
   delete process.env.GITHUB_OAUTH_CLIENT_SECRET;
+});
+
+describe("GitHub account link flow", () => {
+  const ATTACKER_SESSION = "attacker-session-token";
+  const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+  function seedAttackerSession(db: ReturnType<typeof createDb>) {
+    db.raw.prepare("INSERT INTO accounts (id, email) VALUES (?, ?)").run("acc-attacker", null);
+    db.raw
+      .prepare(
+        "INSERT INTO auth_sessions (id, github_id, username, access_token, expires_at, account_id, provider) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      )
+      .run(
+        hashToken(ATTACKER_SESSION),
+        "99",
+        "attacker",
+        "unused",
+        future,
+        "acc-attacker",
+        "github"
+      );
+  }
+
+  function mockGitHubVictim() {
+    const victimFetch = async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("/login/oauth/access_token")) {
+        return new Response(JSON.stringify({ access_token: "victim-token" }), { status: 200 });
+      }
+      if (url.endsWith("/user")) {
+        return new Response(
+          JSON.stringify({ id: 1, login: "victim", name: "Victim", avatar_url: "url" }),
+          { status: 200 }
+        );
+      }
+      return new Response("not mocked", { status: 500 });
+    };
+    return spyOn(globalThis, "fetch").mockImplementation(victimFetch as typeof fetch);
+  }
+
+  function githubIdentitySubjects(db: ReturnType<typeof createDb>): string[] {
+    return db.raw
+      .query<{ subject: string }, []>(
+        "SELECT subject FROM account_identities WHERE provider = 'github'"
+      )
+      .all()
+      .map((row) => row.subject);
+  }
+
+  beforeEach(() => {
+    process.env.GITHUB_OAUTH_CLIENT_ID = "client_id";
+    process.env.GITHUB_OAUTH_CLIENT_SECRET = "client_secret";
+    process.env.GITHUB_ALLOWED_USERS = "victim";
+  });
+  afterEach(() => {
+    delete process.env.GITHUB_OAUTH_CLIENT_ID;
+    delete process.env.GITHUB_OAUTH_CLIENT_SECRET;
+    delete process.env.GITHUB_ALLOWED_USERS;
+    mock.restore();
+  });
+
+  it("does not link a victim identity when the callback lacks the browser's state cookie", async () => {
+    const db = createDb(":memory:");
+    seedAttackerSession(db);
+    const router = createAuthRouter(db);
+    mockGitHubVictim();
+
+    // Attacker starts a link flow and forwards the callback URL to the victim.
+    const start = await router.request("http://localhost/link/github/start", {
+      headers: { cookie: `${SESSION_COOKIE}=${ATTACKER_SESSION}` },
+    });
+    const state = new URL(start.headers.get("location") ?? "").searchParams.get("state");
+
+    // Victim's browser never received the attacker's state cookie.
+    const res = await router.request(
+      `http://localhost/github/callback?code=victim-code&state=${state}`
+    );
+    expect(res.headers.get("location")).toBe("/?auth_error=invalid_state");
+    expect(githubIdentitySubjects(db)).toEqual([]);
+  });
+
+  it("links the identity when the callback carries the state cookie from the same browser", async () => {
+    const db = createDb(":memory:");
+    seedAttackerSession(db);
+    const router = createAuthRouter(db);
+    mockGitHubVictim();
+
+    const start = await router.request("http://localhost/link/github/start", {
+      headers: { cookie: `${SESSION_COOKIE}=${ATTACKER_SESSION}` },
+    });
+    const state = new URL(start.headers.get("location") ?? "").searchParams.get("state");
+    const stateCookie = /vibe_oauth_state=([^;]+)/.exec(start.headers.get("set-cookie") ?? "");
+
+    const res = await router.request(
+      `http://localhost/github/callback?code=victim-code&state=${state}`,
+      { headers: { cookie: `vibe_oauth_state=${stateCookie?.[1]}` } }
+    );
+    expect(res.headers.get("location")).toBe("/?linked=github");
+    expect(githubIdentitySubjects(db)).toEqual(["1"]);
+  });
 });
 
 describe("operator key toggle", () => {

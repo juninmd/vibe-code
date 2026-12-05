@@ -21,6 +21,7 @@ import { runAsAccount } from "./git/github-actor";
 import type { ConnectFlows } from "./integrations/connect-flows";
 import { finishGitLabConnect } from "./integrations/gitlab-oauth";
 import {
+  hashToken,
   isSecureCookie,
   PendingFlows,
   pkcePair,
@@ -242,7 +243,11 @@ function isGitHubIdentityAllowed(user: { login: string }, email: string | null):
   return true;
 }
 
-export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
+export function createAuthRouter(
+  db: Db,
+  connectFlows?: ConnectFlows,
+  onLogout?: (sessionHash: string) => void
+) {
   const app = new Hono();
   // Explicit provider linking: state minted by a signed-in session, consumed
   // once by the public callback. E-mails alone never link two accounts.
@@ -282,7 +287,11 @@ export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
       return notConfigured(c, "Google OAuth is not configured on the server.");
     }
     const state = linkFlows.create({ accountId: row.account_id, provider });
-    if (provider === "github") return c.redirect(createLoginUrl(c, state));
+    if (provider === "github") {
+      // Binds the link callback to this browser, like the login state cookie.
+      setFlowCookie(c, STATE_COOKIE, state);
+      return c.redirect(createLoginUrl(c, state));
+    }
     const pkce = pkcePair();
     setFlowCookie(c, PKCE_COOKIE, pkce.verifier);
     return c.redirect(googleLoginUrl(c, state, pkce.challenge));
@@ -308,7 +317,7 @@ export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
     const link = linkFlows.take(c.req.query("state"));
     try {
       const code = c.req.query("code");
-      if (!connect && !link && !takeLoginState(c)) return loginError(c, "invalid_state");
+      if (!connect && !takeLoginState(c)) return loginError(c, "invalid_state");
       if (!code)
         return connect ? c.redirect("/?connect_error=github") : loginError(c, "invalid_state");
 
@@ -458,6 +467,8 @@ export function createAuthRouter(db: Db, connectFlows?: ConnectFlows) {
       db.settings.set("github_username", "");
     }
     deleteSession(db, token);
+    // Grants made under this login (e.g. VS Code cookies) must not outlive it.
+    if (row && token) onLogout?.(hashToken(token));
     deleteCookie(c, SESSION_COOKIE, { path: "/" });
     return c.json({ data: { ok: true } });
   });

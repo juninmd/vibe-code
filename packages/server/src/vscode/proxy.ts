@@ -29,7 +29,17 @@ export interface VsCodeSocketData {
 interface Grant {
   taskId: string;
   expiresAt: number;
+  /** Login session that redeemed the ticket; the grant dies with it. */
+  session?: string;
 }
+
+/** Login-session lookups, injected so the proxy stays free of the auth store. */
+export interface LoginSessions {
+  sessionOf(req: Request): string | undefined;
+  isLive(sessionHash: string): boolean;
+}
+
+const NO_LOGIN_SESSIONS: LoginSessions = { sessionOf: () => undefined, isLive: () => false };
 
 export class VsCodeProxy {
   private tickets = new Map<string, Grant>();
@@ -38,8 +48,16 @@ export class VsCodeProxy {
   constructor(
     private service: VsCodeService,
     private isAuthenticated: (req: Request) => boolean,
+    private sessions: LoginSessions = NO_LOGIN_SESSIONS,
     private now: () => number = Date.now
   ) {}
+
+  /** Drop the access granted under a login session that just ended. */
+  revokeSession(sessionHash: string): void {
+    for (const [token, grant] of this.access) {
+      if (grant.session === sessionHash) this.access.delete(token);
+    }
+  }
 
   /** One-time ticket the browser exchanges for the session cookie. */
   issueTicket(taskId: string): string {
@@ -53,7 +71,12 @@ export class VsCodeProxy {
     if (!token) return false;
     const grant = map.get(token);
     if (once) map.delete(token);
-    return Boolean(grant && grant.taskId === taskId && grant.expiresAt > this.now());
+    return Boolean(
+      grant &&
+        grant.taskId === taskId &&
+        grant.expiresAt > this.now() &&
+        (grant.session === undefined || this.sessions.isLive(grant.session))
+    );
   }
 
   private prune(): void {
@@ -89,7 +112,11 @@ export class VsCodeProxy {
         return new Response("Link do VS Code expirado. Abra de novo pelo app.", { status: 401 });
       }
       const token = randomToken();
-      this.access.set(token, { taskId, expiresAt: this.now() + ACCESS_TTL_MS });
+      this.access.set(token, {
+        taskId,
+        expiresAt: this.now() + ACCESS_TTL_MS,
+        session: this.sessions.sessionOf(req),
+      });
       url.searchParams.delete("ticket");
       const secure = url.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
       return new Response(null, {

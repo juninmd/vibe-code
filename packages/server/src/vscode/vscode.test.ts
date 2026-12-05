@@ -2,6 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createAuthRouter } from "../auth";
+import { createDb } from "../db";
+import { hashToken } from "../oauth/common";
+import { isLiveSessionHash, liveSessionHash } from "../oauth/sessions";
 import { isVsCodeSocket, VsCodeProxy, type VsCodeSocketData } from "./proxy";
 import { codeServerArgs, codeServerEnv, VsCodeService } from "./service";
 
@@ -109,5 +113,69 @@ describe("VS Code reverse proxy", () => {
     const res = await fetch(`${base}/vscode/t-stop/`, { redirect: "manual" });
     loggedIn = false;
     expect(res.status).toBe(404);
+  });
+});
+
+describe("VS Code access ends with the login session", () => {
+  it("refuses the VS Code cookie replayed after logout", async () => {
+    const db = createDb(join(mkdtempSync(join(tmpdir(), "vscode-logout-")), "vibe.db"));
+    const session = "login-session-token";
+    db.raw
+      .prepare(
+        `INSERT INTO auth_sessions
+         (id, github_id, username, display_name, avatar_url, access_token, expires_at, account_id, provider)
+         VALUES (?, '1', 'u', NULL, NULL, '', ?, NULL, NULL)`
+      )
+      .run(hashToken(session), new Date(Date.now() + 3_600_000).toISOString());
+    const folder = mkdtempSync(join(tmpdir(), "vscode-logout-folder-"));
+    const service = new VsCodeService({
+      dataDir: mkdtempSync(join(tmpdir(), "vscode-logout-data-")),
+      binary: FAKE,
+      maxInstances: 1,
+    });
+    const proxy = new VsCodeProxy(service, (req) => Boolean(liveSessionHash(db, req)), {
+      sessionOf: (req) => liveSessionHash(db, req),
+      isLive: (sessionHash) => isLiveSessionHash(db, sessionHash),
+    });
+    const server = Bun.serve<VsCodeSocketData>({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: (req, srv) => proxy.handle(req, srv as never),
+      websocket: {
+        open: (ws) => (isVsCodeSocket(ws.data) ? proxy.open(ws) : undefined),
+        message: (ws, msg) => proxy.message(ws, msg),
+        close: (ws) => proxy.close(ws),
+      },
+    });
+    const base = `http://127.0.0.1:${server.port}`;
+    try {
+      await service.ensure("t-logout", folder);
+      const ticket = proxy.issueTicket("t-logout");
+      const login = await fetch(`${base}/vscode/t-logout/?ticket=${ticket}`, {
+        redirect: "manual",
+        headers: { cookie: `vibe_session=${session}` },
+      });
+      const access = (login.headers.get("set-cookie") ?? "").split(";")[0];
+      expect(access.startsWith("vibe_vscode=")).toBe(true);
+
+      const logout = createAuthRouter(db as never, undefined, (h) => proxy.revokeSession(h));
+      const out = await logout.request(
+        new Request("http://localhost/logout", {
+          method: "POST",
+          headers: { cookie: `vibe_session=${session}` },
+        })
+      );
+      expect(out.status).toBe(200);
+
+      const replay = await fetch(`${base}/vscode/t-logout/`, {
+        headers: { cookie: access },
+        redirect: "manual",
+      });
+      expect(replay.status).toBe(401);
+    } finally {
+      service.stopAll();
+      server.stop(true);
+      db.close();
+    }
   });
 });

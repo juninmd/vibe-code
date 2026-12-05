@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -216,6 +216,19 @@ describe("GitService.hasCommitsAhead", () => {
     }).exited;
     const result = await git.hasCommitsAhead(workDir, baseBranch);
     expect(result).toBe(false);
+  });
+
+  it("surfaces git errors instead of reporting no commits", async () => {
+    // A missing base branch is a real failure; it must not look like an empty range.
+    await expect(git.hasCommitsAhead(workDir, "branch-that-does-not-exist")).rejects.toThrow(
+      /Command failed/
+    );
+  });
+
+  it("surfaces spawn failures instead of reporting no commits", async () => {
+    await expect(
+      git.hasCommitsAhead(join(tmpDir, "missing-worktree"), baseBranch)
+    ).rejects.toThrow();
   });
 });
 
@@ -485,5 +498,74 @@ describe("Git integration operations", () => {
     const fs = await import("node:fs/promises");
     await expect(fs.stat(barePath)).rejects.toThrow();
     await expect(fs.stat(join(git.workspacesDir, "my-repo"))).rejects.toThrow();
+  });
+});
+
+describe("GitService repo name containment", () => {
+  let baseDir: string;
+  let git: GitService;
+  let sentinel: string;
+
+  beforeAll(async () => {
+    baseDir = await mkdtemp(join(tmpdir(), "vibe-git-contain-test-"));
+    git = new GitService(baseDir);
+    sentinel = join(baseDir, "sentinel.txt");
+    await writeFile(sentinel, "keep");
+  });
+
+  afterAll(async () => {
+    await rm(baseDir, { recursive: true, force: true });
+  });
+
+  it("deleteLocalRepo() refuses a '..' name and leaves the data dir intact", async () => {
+    const barePath = join(git.reposDir, "victim.git");
+    await expect(git.deleteLocalRepo(barePath, "..")).rejects.toThrow(/outside workspaces/);
+    expect(await Bun.file(sentinel).exists()).toBe(true);
+  });
+
+  it("deleteLocalRepo() refuses a '.' name (would wipe all workspaces)", async () => {
+    const barePath = join(git.reposDir, "victim.git");
+    await expect(git.deleteLocalRepo(barePath, ".")).rejects.toThrow(/outside workspaces/);
+    expect(await Bun.file(sentinel).exists()).toBe(true);
+  });
+
+  it("createWorktree() refuses a '..' name before touching the filesystem", async () => {
+    await expect(
+      git.createWorktree(join(git.reposDir, "victim.git"), "b", "..", "run-1")
+    ).rejects.toThrow(/outside workspaces/);
+    expect(await Bun.file(sentinel).exists()).toBe(true);
+  });
+});
+
+// ─── Option injection: user URLs must never be parsed as git options ─────────
+
+describe("GitService option injection guard", () => {
+  const stubExec = (git: GitService) =>
+    spyOn(
+      git as unknown as { exec: (...args: unknown[]) => Promise<unknown> },
+      "exec"
+    ).mockResolvedValue({ stdout: "", stderr: "", exitCode: 0 });
+
+  it("isRepoSource() rejects a source that starts with '-' without running git", async () => {
+    const git = new GitService(tmpdir());
+    const spy = stubExec(git);
+    expect(await git.isRepoSource("--upload-pack=touch /tmp/pwned")).toBe(false);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("isRepoSource() passes '--' before the source to ls-remote", async () => {
+    const git = new GitService(tmpdir());
+    const spy = stubExec(git);
+    await git.isRepoSource("https://example.com/org/repo.git");
+    const argv = spy.mock.calls[0][0] as string[];
+    expect(argv[argv.indexOf("--") + 1]).toBe("https://example.com/org/repo.git");
+  });
+
+  it("cloneRepo() passes '--' before the url to git clone", async () => {
+    const git = new GitService(tmpdir());
+    const spy = stubExec(git);
+    await git.cloneRepo("https://example.com/org/repo.git", "repo");
+    const argv = spy.mock.calls[0][0] as string[];
+    expect(argv[argv.indexOf("--") + 1]).toBe("https://example.com/org/repo.git");
   });
 });

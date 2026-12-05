@@ -39,6 +39,25 @@ function getChanges(info: RunResult): number {
   return info.changes;
 }
 
+// Bulk task actions must never reach outside the caller's workspace, even when
+// no repo_id is given (the route resolves the workspace; the SQL enforces it).
+function taskScopeSql(
+  repoId?: string,
+  workspaceId?: string | null
+): { sql: string; params: string[] } {
+  const sql: string[] = [];
+  const params: string[] = [];
+  if (repoId) {
+    sql.push("repo_id = ?");
+    params.push(repoId);
+  }
+  if (workspaceId) {
+    sql.push("repo_id IN (SELECT id FROM repositories WHERE workspace_id = ?)");
+    params.push(workspaceId);
+  }
+  return { sql: sql.map((clause) => ` AND ${clause}`).join(""), params };
+}
+
 // ─── Priority helpers (int ↔ semantic) ───────────────────────────────────────
 
 const INT_TO_PRIORITY: TaskPriority[] = ["none", "low", "medium", "high", "urgent"];
@@ -923,18 +942,27 @@ export function createTaskQueries(db: Database) {
     remove: (id: string): void => {
       stmts.remove.run(id);
     },
-    archiveDone: (repoId?: string): number => {
-      const sql = repoId
-        ? "UPDATE tasks SET status = 'archived', updated_at = datetime('now') WHERE status = 'done' AND repo_id = ?"
-        : "UPDATE tasks SET status = 'archived', updated_at = datetime('now') WHERE status = 'done'";
-      const info = db.prepare(sql).run(...(repoId ? [repoId] : []));
+    archiveDone: (repoId?: string, workspaceId?: string | null): number => {
+      const scope = taskScopeSql(repoId, workspaceId);
+      const info = db
+        .prepare(
+          `UPDATE tasks SET status = 'archived', updated_at = datetime('now') WHERE status = 'done'${scope.sql}`
+        )
+        .run(...scope.params);
       return getChanges(info);
     },
-    clearFailed: (repoId?: string): number => {
-      const sql = repoId
-        ? "DELETE FROM tasks WHERE status = 'failed' AND repo_id = ?"
-        : "DELETE FROM tasks WHERE status = 'failed'";
-      const info = db.prepare(sql).run(...(repoId ? [repoId] : []));
+    listFailed: (repoId?: string, workspaceId?: string | null): Task[] => {
+      const scope = taskScopeSql(repoId, workspaceId);
+      return db
+        .prepare<TaskRow, string[]>(`SELECT * FROM tasks WHERE status = 'failed'${scope.sql}`)
+        .all(...scope.params)
+        .map(mapTask);
+    },
+    clearFailed: (repoId?: string, workspaceId?: string | null): number => {
+      const scope = taskScopeSql(repoId, workspaceId);
+      const info = db
+        .prepare(`DELETE FROM tasks WHERE status = 'failed'${scope.sql}`)
+        .run(...scope.params);
       return getChanges(info);
     },
     retryFailed: (repoId?: string): number => {
@@ -969,6 +997,10 @@ export function createRunQueries(db: Database) {
     getLatestByTask: db.prepare<RunRow, [string]>(
       "SELECT * FROM agent_runs WHERE task_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1"
     ),
+    getLatestByRepo: db.prepare<RunRow, [string]>(
+      `SELECT r.* FROM agent_runs r JOIN tasks t ON t.id = r.task_id
+       WHERE t.repo_id = ? ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1`
+    ),
     insert: db.prepare<RunRow, [string, string]>(
       "INSERT INTO agent_runs (task_id, engine) VALUES (?, ?) RETURNING *"
     ),
@@ -978,6 +1010,11 @@ export function createRunQueries(db: Database) {
     listByTask: (taskId: string): AgentRun[] => stmts.listByTask.all(taskId).map(mapRun),
     getById: (id: string): AgentRun | null => {
       const row = stmts.getById.get(id);
+      return row ? mapRun(row) : null;
+    },
+    /** Most recent run across all tasks of a repository. */
+    getLatestByRepo: (repoId: string): AgentRun | null => {
+      const row = stmts.getLatestByRepo.get(repoId);
       return row ? mapRun(row) : null;
     },
     listLatestByTaskIds: (taskIds: string[]): AgentRun[] => {
@@ -1799,10 +1836,17 @@ export function createScheduleQueries(db: Database) {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
+export class UnsafeRepoNameError extends Error {}
+
 function extractRepoName(url: string): string {
   // Handle GitHub URLs like https://github.com/user/repo or git@github.com:user/repo.git
   const match = url.match(/([^/\\:]+?)(?:\.git)?$/);
-  return match?.[1] ?? url;
+  const name = match?.[1] ?? url;
+  // Names become path segments under workspaces/; dot segments and separators must never pass.
+  if (name === "." || name === ".." || /[/\\:]/.test(name)) {
+    throw new UnsafeRepoNameError(`Cannot derive a safe repository name from URL: ${url}`);
+  }
+  return name;
 }
 
 function detectProviderFromUrl(url: string): GitProvider {

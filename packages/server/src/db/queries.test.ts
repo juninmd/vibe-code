@@ -46,6 +46,13 @@ describe("Repository queries", () => {
     expect(repo.name).toBe("my-bare-project");
   });
 
+  it("rejects a URL whose derived repo name is a dot segment", () => {
+    const db = makeDb();
+    // A name of ".." would resolve to the data dir when joined under workspaces/.
+    expect(() => db.repos.create({ url: "https://github.com/acme/.." })).toThrow();
+    expect(() => db.repos.create({ url: "https://github.com/acme/." })).toThrow();
+  });
+
   it("extracts repo name from URL", () => {
     const db = makeDb();
     const repo = db.repos.create({ url: "https://github.com/owner/my-project.git" });

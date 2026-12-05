@@ -67,11 +67,21 @@ describe("lane labels", () => {
   });
 
   it("rejects labels that cannot work as lanes", () => {
-    expect(validateLaneLabels({ review: "a", done: "A" })).toContain("cannot use the same label");
-    expect(validateLaneLabels({ review: "a,b" })).toContain("comma");
-    expect(validateLaneLabels({ review: "x".repeat(51) })).toContain("longer");
-    expect(validateLaneLabels({ review: "QA", done: "Shipped" })).toBeNull();
-    expect(validateLaneLabels({ review: "", done: "" })).toBeNull();
+    expect(validateLaneLabels({ review: "a", done: "A" }, "github")).toContain(
+      "cannot use the same label"
+    );
+    expect(validateLaneLabels({ review: "a,b" }, "github")).toContain("comma");
+    expect(validateLaneLabels({ review: "x".repeat(51) }, "github")).toContain("longer");
+    expect(validateLaneLabels({ review: "QA", done: "Shipped" }, "github")).toBeNull();
+    expect(validateLaneLabels({ review: "", done: "" }, "github")).toBeNull();
+  });
+
+  it("rejects an override that clashes with a default lane label it leaves in place", () => {
+    // backlog keeps its default `status:todo`, so review must not reuse it
+    expect(validateLaneLabels({ review: "status:todo" }, "github")).toContain(
+      "cannot use the same label"
+    );
+    expect(validateLaneLabels({ review: "status:todo" }, "gitlab")).toBeNull();
   });
 
   it("finds the issue number in GitHub and GitLab URLs", () => {

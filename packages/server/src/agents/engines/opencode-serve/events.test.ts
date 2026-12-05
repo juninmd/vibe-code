@@ -342,6 +342,29 @@ describe("ServeEventMapper turn endings", () => {
       });
     });
 
+    it("persists delta-only text on completion and ignores replayed updates", () => {
+      const mapper = new ServeEventMapper(SID);
+      mapper.map(withDelta({ type: "text", time: { start: 1 } }, "Resposta"));
+      const end = withDelta({ type: "text", time: { start: 1, end: 2 } });
+      expect(mapper.map(end)).toMatchObject([
+        { kind: "stream", text: "Resposta", done: true },
+        { kind: "line", line: { part: { text: "Resposta" } } },
+      ]);
+      expect(mapper.map(end)).toEqual([]);
+      expect(mapper.map(withDelta({ type: "text", time: { start: 1 } }, "replay"))).toEqual([]);
+    });
+
+    it("uses the message role to exclude timed prompt echoes", () => {
+      const mapper = new ServeEventMapper(SID);
+      mapper.map({
+        type: "message.updated",
+        properties: { info: { id: "prompt", sessionID: SID, role: "user" } },
+      });
+      expect(
+        mapper.map(withDelta({ type: "text", messageID: "prompt", text: "echo", time: { end: 2 } }))
+      ).toEqual([]);
+    });
+
     it("never streams the prompt echo or a part with nothing new", () => {
       const mapper = new ServeEventMapper(SID);
       expect(mapper.map(withDelta({ type: "text", text: "Create it" }, "Create it"))).toEqual([]);

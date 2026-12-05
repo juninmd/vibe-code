@@ -1,7 +1,13 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
+import { isAuthEnabled } from "../auth";
 import type { Db } from "../db";
 import type { ReviewIssue } from "../db/queries";
+import {
+  asForbiddenResponse,
+  enforceTaskAccess,
+  resolveAccessContext,
+} from "../security/access-control";
 
 const createReviewRoundSchema = z.object({
   roundNumber: z.number().int().positive(),
@@ -22,8 +28,30 @@ const updateReviewIssueSchema = z.object({
   severity: z.enum(["info", "warning", "blocker"]).optional(),
 });
 
+/** Same task gate as tasks.ts: returns the error response, or null when allowed. */
+async function taskAccessDenied(c: Context, db: Db, taskId: string): Promise<Response | null> {
+  const access = await resolveAccessContext(c, db);
+  if (!access.ok || !access.context) {
+    const error = access.error;
+    if (error) return c.json(asForbiddenResponse(error), error.status);
+    return c.json({ error: "unauthorized", message: "Access denied" }, 403);
+  }
+  const decision = enforceTaskAccess(db, access.context, taskId);
+  if (decision) return c.json(asForbiddenResponse(decision), decision.status);
+  return null;
+}
+
 export function createReviewsRouter(db: Db) {
   const router = new Hono();
+
+  // Review data belongs to the task's workspace: gate every route that names a task.
+  const guardTask = async (c: Context, next: () => Promise<void>) => {
+    const taskId = c.req.param("taskId");
+    const denied = isAuthEnabled() && taskId ? await taskAccessDenied(c, db, taskId) : null;
+    if (denied) return denied;
+    await next();
+  };
+  router.use("/:taskId/*", guardTask);
 
   // ── List review rounds for a task ──────────────────────────────────────────
   router.get("/:taskId/rounds", (c) => {
@@ -71,9 +99,12 @@ export function createReviewsRouter(db: Db) {
 
   // ── List review issues for a round ────────────────────────────────────────
   router.get("/:taskId/rounds/:roundId/issues", (c) => {
+    const taskId = c.req.param("taskId");
     const roundId = c.req.param("roundId");
     const round = db.reviewRounds.getById(roundId);
-    if (!round) return c.json({ error: "not_found", message: "Review round not found" }, 404);
+    if (!round || round.taskId !== taskId) {
+      return c.json({ error: "not_found", message: "Review round not found" }, 404);
+    }
 
     const issues = db.reviewIssues.listByRoundId(roundId);
     return c.json({ data: { issues } });
