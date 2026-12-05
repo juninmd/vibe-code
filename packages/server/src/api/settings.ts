@@ -25,6 +25,27 @@ function maskToken(token: string | null | undefined): string {
   return "•".repeat(token.length - 4) + token.slice(-4);
 }
 
+// Returns "server.KEY" for the first masked env value with no stored original to restore.
+function findUnrestorableMaskedEnv(
+  storedJson: string | null,
+  updated: Record<string, any>
+): string | null {
+  let stored: Record<string, any> = {};
+  try {
+    stored = JSON.parse(storedJson || "{}") ?? {};
+  } catch {}
+  for (const [name, server] of Object.entries(updated)) {
+    const env = server?.environment;
+    if (!env || typeof env !== "object") continue;
+    for (const [key, val] of Object.entries(env)) {
+      if (typeof val === "string" && val.includes("•") && !stored[name]?.environment?.[key]) {
+        return `${name}.${key}`;
+      }
+    }
+  }
+  return null;
+}
+
 function isRecord(value: unknown): value is Record<string, any> {
   return !!value && typeof value === "object";
 }
@@ -203,6 +224,17 @@ export function createSettingsRouter(
     }
     if (parsed.data.githubToken && isGitHubOAuthConfigured()) {
       return c.json({ error: "managed_by_login", message: "GitHub access comes from login" }, 400);
+    }
+    if (parsed.data.mcpServers !== undefined) {
+      // Checked before any write so a rejected PUT stores nothing.
+      const unrestorable = findUnrestorableMaskedEnv(
+        db.settings.get("mcp_servers"),
+        parsed.data.mcpServers
+      );
+      if (unrestorable) {
+        const message = `Re-enter ${unrestorable}: no stored value to restore`;
+        return c.json({ error: "masked_secret", message }, 400);
+      }
     }
     if (parsed.data.githubToken !== undefined) {
       db.settings.set("github_token", parsed.data.githubToken);
