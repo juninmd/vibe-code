@@ -38,7 +38,16 @@ async function resolveWorkspace(
 
   // Operator/API-key scope: explicit workspace, otherwise the oldest one.
   const requested = c.req.query("workspace_id");
-  if (requested) return { workspaceId: requested };
+  if (requested) {
+    // Unknown ids must 404 here: a project row would otherwise hit the FK and 500.
+    if (!db.workspaces.get(requested)) {
+      return {
+        workspaceId: null,
+        error: c.json({ error: "not_found", message: "Workspace not found" }, 404),
+      };
+    }
+    return { workspaceId: requested };
+  }
   const first = db.workspaces.list().sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
   if (first) return { workspaceId: first.id };
   const created = db.workspaces.create({
