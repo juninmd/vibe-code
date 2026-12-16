@@ -29,8 +29,7 @@ export function sniffImage(bytes: Uint8Array): "png" | "jpg" | "gif" | "webp" | 
 }
 
 export type SavedAttachment =
-  | { ok: true; path: string }
-  | { ok: false; error: "too_large" | "not_an_image" };
+  { ok: true; path: string } | { ok: false; error: "too_large" | "not_an_image" };
 
 export async function saveImageAttachment(
   worktree: string,

@@ -135,7 +135,11 @@ export function createSkillsRouter(
 
   // POST /api/skills/registry/install — install from GitHub
   app.post("/registry/install", async (c) => {
-    const { repoPath, ref, assetPath } = await c.req.json();
+    const { repoPath, ref, assetPath } = await c.req.json<{
+      repoPath?: string;
+      ref?: string;
+      assetPath?: string;
+    }>();
     if (!repoPath) {
       return c.json({ error: "Missing repoPath" }, 400);
     }

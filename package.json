@@ -28,30 +28,30 @@
     ]
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.2",
-    "@commitlint/cli": "^21.2.0",
-    "@commitlint/config-conventional": "^21.2.0",
-    "@playwright/test": "^1.61.1",
+    "@biomejs/biome": "^2.6.11",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@playwright/test": "^1.66.0",
     "axe-core": "^4.14.1",
-    "fast-check": "^4.9.0",
+    "fast-check": "^4.11.0",
     "husky": "^9.1.7",
-    "lint-staged": "^16.4.0",
-    "playwright": "^1.62.1",
-    "typescript": "^5.8.3"
+    "lint-staged": "^17.7.0",
+    "playwright": "^1.66.0",
+    "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.7",
-    "@openrouter/ai-sdk-provider": "^2.9.0",
-    "ai": "^6.0.219",
-    "hono": "^4.13.5",
-    "nanoid": "^5.1.16",
+    "@ai-sdk/openai": "^4.0.136",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
+    "ai": "^7.1.7",
+    "hono": "^5.0.3",
+    "nanoid": "^6.0.2",
     "ollama-ai-provider": "^1.2.0",
     "zod": "4.6.7"
   },
   "overrides": {
     "cross-spawn": "7.1.2",
-    "tar": "8.1.0",
-    "minimatch": "11.0.10",
-    "glob": "15.0.0"
+    "tar": "8.1.9",
+    "minimatch": "11.0.13",
+    "glob": "15.0.5"
   }
 }

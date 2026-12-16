@@ -1,10 +1,6 @@
 /** Reaction policy: what to do when a PR/run event happens (CI failed, changes requested, …). */
 export type ReactionEvent =
-  | "ci_failed"
-  | "changes_requested"
-  | "approved"
-  | "agent_stuck"
-  | "validation_failed";
+  "ci_failed" | "changes_requested" | "approved" | "agent_stuck" | "validation_failed";
 export type ReactionAction = "reinvoke" | "notify" | "skip";
 
 export interface ReactionConfig {

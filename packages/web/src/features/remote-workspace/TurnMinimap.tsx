@@ -27,7 +27,7 @@ export function TurnMinimap({ entries, activeIndex, onSelect }: TurnMinimapProps
     const step = (delta: -1 | 1) => {
       const { entries: list, clampedActive: current, onSelect: select } = latestRef.current;
       if (list.length === 0) return;
-      const next = Math.max(0, Math.min(list.length - 1, (current < 0 ? 0 : current) + delta));
+      const next = Math.max(0, Math.min(list.length - 1, Math.max(current, 0) + delta));
       const target = list[next];
       if (target) select(target);
     };

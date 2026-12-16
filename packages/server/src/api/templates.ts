@@ -40,7 +40,7 @@ export function createTemplatesRouter(_db: Db, skillsLoader: SkillsLoader) {
   // POST /api/templates/export — Bundle current skills/rules into a template
   app.post("/export", async (c) => {
     try {
-      const { name } = await c.req.json();
+      const { name } = await c.req.json<{ name?: string }>();
       if (!name) return c.json({ error: "Name is required" }, 400);
       if (!safeName.safeParse(name).success) return c.json({ error: "Invalid template name" }, 400);
 
@@ -89,7 +89,7 @@ export function createTemplatesRouter(_db: Db, skillsLoader: SkillsLoader) {
   // POST /api/templates/import — Restore a template into ~/.agents
   app.post("/import", async (c) => {
     try {
-      const { name } = await c.req.json();
+      const { name } = await c.req.json<{ name?: string }>();
       if (!name) return c.json({ error: "Name is required" }, 400);
       if (!safeName.safeParse(name).success) return c.json({ error: "Invalid template name" }, 400);
 

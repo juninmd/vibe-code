@@ -38,12 +38,7 @@ const MIME_BY_EXT: Record<string, string> = {
 };
 
 export type ArtifactErrorCode =
-  | "not_found"
-  | "forbidden"
-  | "too_large"
-  | "quota_exceeded"
-  | "expired"
-  | "invalid";
+  "not_found" | "forbidden" | "too_large" | "quota_exceeded" | "expired" | "invalid";
 
 export class ArtifactError extends Error {
   constructor(

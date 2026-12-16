@@ -9,6 +9,7 @@ import { RepoSkillsLoader } from "./repo-loader";
 
 const originalReaddir = actualFs.readdir;
 const originalReadFile = actualFs.readFile;
+type ReadFilePath = Parameters<typeof actualFs.readFile>[0];
 const normalizePath = (path: string) => path.replace(/\\/g, "/");
 
 beforeEach(() => {
@@ -37,7 +38,7 @@ beforeEach(() => {
     return originalReaddir(path, options as never);
   }) as typeof actualFs.readdir);
 
-  spyOn(actualFs, "readFile").mockImplementation((async (path, options) => {
+  spyOn(actualFs, "readFile").mockImplementation((async (path: ReadFilePath, options?: unknown) => {
     const filePath = path;
     if (typeof filePath !== "string") {
       return originalReadFile(path, options as never);
@@ -316,7 +317,10 @@ describe("RepoSkillsLoader", () => {
         return [];
       }) as typeof actualFs.readdir);
 
-      spyOn(actualFs, "readFile").mockImplementation((async (path, _options) => {
+      spyOn(actualFs, "readFile").mockImplementation((async (
+        path: ReadFilePath,
+        _options?: unknown
+      ) => {
         const normalized = normalizePath(path as string);
         if (normalized.endsWith("no-frontmatter.prompt.md")) {
           return "just text without frontmatter";
@@ -351,7 +355,10 @@ describe("RepoSkillsLoader", () => {
         return [];
       }) as typeof actualFs.readdir);
 
-      spyOn(actualFs, "readFile").mockImplementation((async (path, _options) => {
+      spyOn(actualFs, "readFile").mockImplementation((async (
+        path: ReadFilePath,
+        _options?: unknown
+      ) => {
         if (normalizePath(path as string).endsWith("quotes.prompt.md")) {
           return "---\nname: 'Single Quotes'\ndescription: \"Double Quotes\"\n---\nbody";
         }
