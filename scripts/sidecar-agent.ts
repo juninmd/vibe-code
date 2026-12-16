@@ -72,7 +72,7 @@ export async function runAgentCycle(
 
   if (finishStep) {
     const finishCall = finishStep.toolCalls?.find((tc) => tc.toolName === "finish");
-    const summary = (finishCall?.args as { summary?: string })?.summary ?? "cycle complete";
+    const summary = (finishCall?.input as { summary?: string })?.summary ?? "cycle complete";
     console.log(`[sidecar] Cycle finished: ${summary}`);
   } else {
     console.log(`[sidecar] Cycle ended after ${result.steps.length} steps (no finish call)`);

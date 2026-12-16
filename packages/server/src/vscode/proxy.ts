@@ -23,7 +23,7 @@ export interface VsCodeSocketData {
   origin: string;
   protocols: string[];
   upstream?: WebSocket;
-  queue?: (string | ArrayBufferLike | Uint8Array)[];
+  queue?: (string | ArrayBuffer | Uint8Array<ArrayBuffer>)[];
 }
 
 interface Grant {
@@ -203,8 +203,10 @@ export class VsCodeProxy {
   message(ws: ServerWebSocket<VsCodeSocketData>, message: string | Buffer): void {
     const { upstream, queue } = ws.data;
     this.service.target(ws.data.taskId);
-    if (queue) queue.push(message);
-    else if (upstream?.readyState === WebSocket.OPEN) upstream.send(message);
+    // Bun hands each frame over in its own (non-shared) buffer.
+    const frame = message as string | Uint8Array<ArrayBuffer>;
+    if (queue) queue.push(frame);
+    else if (upstream?.readyState === WebSocket.OPEN) upstream.send(frame);
   }
 
   close(ws: ServerWebSocket<VsCodeSocketData>): void {

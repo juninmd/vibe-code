@@ -4,14 +4,7 @@ import type { LaneLabelMap } from "./lanes";
 // ─── Enums ───────────────────────────────────────────────────────────────────
 
 export type TaskStatus =
-  | "scheduled"
-  | "backlog"
-  | "in_progress"
-  | "blocked"
-  | "review"
-  | "done"
-  | "failed"
-  | "archived";
+  "scheduled" | "backlog" | "in_progress" | "blocked" | "review" | "done" | "failed" | "archived";
 export type RepoStatus = "pending" | "cloning" | "ready" | "error";
 
 export type TaskPriority = "none" | "low" | "medium" | "high" | "urgent";
@@ -655,14 +648,7 @@ export interface DiffSummary {
 }
 
 export type ExecutionEventType =
-  | "log"
-  | "phase"
-  | "tool_use"
-  | "tool_result"
-  | "cost"
-  | "approval"
-  | "blocked"
-  | "status";
+  "log" | "phase" | "tool_use" | "tool_result" | "cost" | "approval" | "blocked" | "status";
 
 export interface ExecutionTimelineEvent {
   id: string;

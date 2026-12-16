@@ -1175,7 +1175,7 @@ export function createTasksRouter(
 
   router.post("/:id/approve/request", async (c) => {
     const taskId = c.req.param("id");
-    const { message, command } = await c.req.json();
+    const { message, command } = await c.req.json<{ message: string; command?: string }>();
     const details = JSON.stringify({ message, command, requestedAt: new Date().toISOString() });
 
     db.tasks.update(taskId, { pendingApproval: true, notes: details });
@@ -1558,7 +1558,9 @@ export function createTasksRouter(
   });
 
   router.post("/:id/schedule/toggle", async (c) => {
-    const body = await c.req.json().catch(() => ({}));
+    const body = await c.req
+      .json<{ enabled?: unknown }>()
+      .catch(() => ({}) as { enabled?: unknown });
     const enabled = typeof body?.enabled === "boolean" ? body.enabled : true;
     const schedule = db.schedules.setEnabled(c.req.param("id"), enabled);
     if (!schedule) return c.json({ error: "not_found", message: "No schedule found" }, 404);

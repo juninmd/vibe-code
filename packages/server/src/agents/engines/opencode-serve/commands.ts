@@ -6,9 +6,7 @@ import type { ModelSlug } from "./catalog";
 export const COMMAND_LIST_TIMEOUT_MS = 10_000;
 
 export type ParsedSlashPrompt =
-  | { kind: "compact" }
-  | { kind: "command"; name: string; args: string }
-  | { kind: "prompt" };
+  { kind: "compact" } | { kind: "command"; name: string; args: string } | { kind: "prompt" };
 
 export interface DispatchServePromptInput {
   client: OpencodeClient;

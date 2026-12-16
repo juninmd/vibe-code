@@ -85,42 +85,48 @@ describe.skipIf(!BIN)("OpenCode e2e with a LiteLLM gateway", () => {
     if (root) await rm(root, { recursive: true, force: true });
   });
 
-  it.each(["cli", "serve"])("runs a LiteLLM model and exposes skills (%s)", async (transport) => {
-    process.env.VIBE_OPENCODE_TRANSPORT = transport;
-    requests.length = 0;
-    class E2EEngine extends OpenCodeEngine {
-      protected override buildCommandArgs(model: string, workdir: string, resume?: string) {
-        const args = super.buildCommandArgs(model, workdir, resume);
-        args[0] = BIN as string;
-        return args;
+  it.each(["cli", "serve"])(
+    "runs a LiteLLM model and exposes skills (%s)",
+    async (transport) => {
+      process.env.VIBE_OPENCODE_TRANSPORT = transport;
+      requests.length = 0;
+      class E2EEngine extends OpenCodeEngine {
+        protected override buildCommandArgs(model: string, workdir: string, resume?: string) {
+          const args = super.buildCommandArgs(model, workdir, resume);
+          args[0] = BIN as string;
+          return args;
+        }
+        protected override runServe(input: ServeTurnInput) {
+          return super.runServe({ ...input, binary: BIN as string });
+        }
       }
-      protected override runServe(input: ServeTurnInput) {
-        return super.runServe({ ...input, binary: BIN as string });
+      const events: AgentEvent[] = [];
+      for await (const event of new E2EEngine().execute("ping", join(root, "repo"), {
+        runId: "e2e",
+        model: "litellm/e2e-model",
+        skillDirs: [join(root, "catalog", "skills")],
+        env: {
+          XDG_DATA_HOME: join(root, "data"),
+        },
+      })) {
+        events.push(event);
       }
-    }
-    const events: AgentEvent[] = [];
-    for await (const event of new E2EEngine().execute("ping", join(root, "repo"), {
-      runId: "e2e",
-      model: "litellm/e2e-model",
-      skillDirs: [join(root, "catalog", "skills")],
-      env: {
-        XDG_DATA_HOME: join(root, "data"),
-      },
-    })) {
-      events.push(event);
-    }
-    const text = events
-      .filter((e) => e.type === "log" && e.stream === "stdout")
-      .map((e) => (e as { content: string }).content)
-      .join("\n");
-    expect(text).toContain("pong from litellm");
-    expect(events.some((e) => e.type === "session")).toBe(true);
-    expect(events.at(-1)).toEqual({ type: "complete", exitCode: 0 });
+      const text = events
+        .filter((e) => e.type === "log" && e.stream === "stdout")
+        .map((e) => (e as { content: string }).content)
+        .join("\n");
+      expect(text).toContain("pong from litellm");
+      expect(events.some((e) => e.type === "session")).toBe(true);
+      expect(events.at(-1)).toEqual({ type: "complete", exitCode: 0 });
 
-    const main = requests.find((r) => Array.isArray(r.body.tools) && r.body.tools.length > 0);
-    expect(main?.body.model).toBe("e2e-model");
-    expect(main?.auth).toBe("Bearer sk-e2e");
-    expect(JSON.stringify(main?.body)).toContain("Write release notes for the e2e repo");
-    expect(JSON.stringify(main?.body)).toContain("Triage incoming bugs from the vibe-code catalog");
-  }, 180_000);
+      const main = requests.find((r) => Array.isArray(r.body.tools) && r.body.tools.length > 0);
+      expect(main?.body.model).toBe("e2e-model");
+      expect(main?.auth).toBe("Bearer sk-e2e");
+      expect(JSON.stringify(main?.body)).toContain("Write release notes for the e2e repo");
+      expect(JSON.stringify(main?.body)).toContain(
+        "Triage incoming bugs from the vibe-code catalog"
+      );
+    },
+    180_000
+  );
 });

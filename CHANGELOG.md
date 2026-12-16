@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dependências: atualiza todas as bibliotecas do workspace para as versões estáveis mais recentes (TypeScript 7, Hono 5, AI SDK 7, OpenRouter provider 3, nanoid 6, croner 11, dotenv 18, Vitest 5, jsdom 31, jest-dom 8, lint-staged 17, Biome 2.6, Vite 8.4, React 19.3) e o `Cargo.lock` do desktop. Capacitor fica no 7.x até a migração do projeto Android.
 - Imagem Docker: o runtime copia só as dependências de produção (novo estágio `prod-deps`), sem vite, vitest, biome e typescript. O `node_modules` cai de 491MB para 127MB.
 - Unifica as paletas clara e escura do login e do workspace, com foco visual na sessão, na aba ativa e no arquivo em revisão.
 - Preserva o texto do OpenCode quando o evento final chega sem uma cópia da resposta, evita reabrir partes concluídas e filtra mensagens do usuário pelo papel informado no protocolo.

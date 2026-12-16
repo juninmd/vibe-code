@@ -192,11 +192,7 @@ export function authMiddleware(db: Db): MiddlewareHandler {
 }
 
 export type LoginErrorCode =
-  | "invalid_state"
-  | "not_allowed"
-  | "github_failed"
-  | "google_failed"
-  | "google_not_allowed";
+  "invalid_state" | "not_allowed" | "github_failed" | "google_failed" | "google_not_allowed";
 
 /**
  * A failed OAuth callback goes back to the app's login screen with a short
@@ -425,7 +421,7 @@ export function createAuthRouter(
   });
 
   // Public route: the connected token is saved for the account behind the session cookie.
-  app.get("/gitlab/callback", (c: Context) => {
+  app.get("/gitlab/callback", async (c: Context) => {
     const accountId = getSession(db, getCookie(c, SESSION_COOKIE))?.account_id;
     // Refuse before exchanging the code: there would be nowhere to keep the token.
     if (isPerUserMode() && !accountId) return c.redirect("/?connect_error=gitlab");
