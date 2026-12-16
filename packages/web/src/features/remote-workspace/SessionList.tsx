@@ -1,5 +1,5 @@
 // Inspired by T3 Code SidebarThreadUndoNotice / Sidebar.shiftGuard
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type AgentSignals, agentState, byAttention, STATE_GROUPS } from "./agentStatus";
 import { Icon } from "./Icon";
 import type { Session } from "./model";
@@ -61,7 +61,9 @@ export function SessionList(props: SessionListProps) {
   const modifiers = useModifierState(true);
   const showJumpHints =
     modifiers.altKey && !modifiers.ctrlKey && !modifiers.metaKey && !modifiers.shiftKey;
-  const now = Date.now();
+  // Minute resolution: the activity windows are minutes long, and a fresh timestamp on every render
+  // would defeat the memo below (each re-render re-derived and re-sorted every session).
+  const now = Math.floor(Date.now() / 60_000) * 60_000;
 
   const sections = useMemo<Section[]>(() => {
     const rows = sessions
@@ -88,9 +90,11 @@ export function SessionList(props: SessionListProps) {
     return out;
   }, [sessions, signals, filters, prefs.pinned, prefs.groupBy, now]);
 
-  const visibleIds = sections
-    .filter((s) => !folded.has(s.id))
-    .flatMap((s) => s.items.map((i) => i.session.id));
+  const visibleIds = useMemo(
+    () =>
+      sections.filter((s) => !folded.has(s.id)).flatMap((s) => s.items.map((i) => i.session.id)),
+    [sections, folded]
+  );
   const jumpIndexById = useMemo(() => {
     const map = new Map<string, number>();
     for (let index = 0; index < Math.min(visibleIds.length, 9); index += 1) {
@@ -99,7 +103,7 @@ export function SessionList(props: SessionListProps) {
     return map;
   }, [visibleIds]);
 
-  const orderKey = visibleIds.join(",");
+  const orderKey = useMemo(() => visibleIds.join(","), [visibleIds]);
 
   useEffect(() => {
     const node = listRef.current;
@@ -141,6 +145,25 @@ export function SessionList(props: SessionListProps) {
     setLastClicked(id);
     props.onOpen(id);
   };
+  // Row handlers read the latest props and state through a ref, so they keep one identity and
+  // the memoized rows skip re-rendering when only another row (or the parent) changed.
+  const latest = useRef({ props, activate });
+  latest.current = { props, activate };
+  const onActivateRow = useCallback(
+    (id: string, event: React.MouseEvent | React.KeyboardEvent) =>
+      latest.current.activate(id, event),
+    []
+  );
+  const onTogglePinRow = useCallback(
+    (id: string) => prefs.setPins([id], !prefs.pinned.has(id)),
+    [prefs.setPins, prefs.pinned]
+  );
+  const onArchiveRow = useCallback((id: string) => latest.current.props.onArchive(id), []);
+  const onRetryRow = useCallback((id: string) => latest.current.props.onRetry?.(id), []);
+  const onRenameRow = useCallback(
+    (id: string, title: string) => latest.current.props.onRename?.(id, title),
+    []
+  );
   // Only what is on screen: filters and folded sections must not widen a bulk action.
   const visibleSet = new Set(visibleIds);
   const ids = [...checked].filter((id) => visibleSet.has(id));
@@ -211,14 +234,12 @@ export function SessionList(props: SessionListProps) {
                   archiving={props.archivingId === session.id}
                   jumpIndex={jumpIndexById.get(session.id)}
                   showJumpHint={showJumpHints}
-                  onActivate={(event) => activate(session.id, event)}
-                  onTogglePin={() => prefs.setPins([session.id], !prefs.pinned.has(session.id))}
-                  onArchive={() => props.onArchive(session.id)}
+                  onActivate={onActivateRow}
+                  onTogglePin={onTogglePinRow}
+                  onArchive={onArchiveRow}
                   launchError={signals?.launchErrors?.get(session.id)}
-                  onRetry={props.onRetry ? () => props.onRetry?.(session.id) : undefined}
-                  onRename={
-                    props.onRename ? (title) => props.onRename?.(session.id, title) : undefined
-                  }
+                  onRetry={props.onRetry ? onRetryRow : undefined}
+                  onRename={props.onRename ? onRenameRow : undefined}
                 />
               ))}
           </section>

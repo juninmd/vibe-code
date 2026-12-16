@@ -1,5 +1,14 @@
 import type { AuthUser } from "@vibe-code/shared";
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useTheme } from "../../theme/ThemeProvider";
 import { Button } from "../../ui/Button";
@@ -43,7 +52,7 @@ const ChangesView = lazy(() =>
 const ManagementViews = lazy(() =>
   import("./ManagementViews").then((m) => ({ default: m.ManagementViews }))
 );
-// xterm (~80 KB gzip) only matters once the Terminal tab is open; it loads after the first paint.
+// xterm (~80 KB gzip) loads after the conversation paints instead of with it.
 const HarnessTerminal = lazy(() =>
   import("./HarnessTerminal").then((m) => ({ default: m.HarnessTerminal }))
 );
@@ -150,10 +159,32 @@ export default function RemoteWorkspace({
     document.querySelector<HTMLTextAreaElement>(".rw-composer textarea")?.focus();
   const active = workspace.sessions.filter((s) => s.status === "working");
   const selected = workspace.selected;
-  const filtered = workspace.sessions.filter((s) =>
-    `${s.title} ${workspace.projects.find((p) => p.id === s.projectId)?.name}`
-      .toLowerCase()
-      .includes(search.toLowerCase())
+  // Memoized so the sidebar list (and its memoized rows) only re-derive when the data changes.
+  const filtered = useMemo(() => {
+    const needle = search.toLowerCase();
+    return workspace.sessions.filter((s) =>
+      `${s.title} ${workspace.projects.find((p) => p.id === s.projectId)?.name}`
+        .toLowerCase()
+        .includes(needle)
+    );
+  }, [workspace.sessions, workspace.projects, search]);
+  const projectNameOf = useCallback(
+    (id: string) => workspace.projects.find((p) => p.id === id)?.name ?? "",
+    [workspace.projects]
+  );
+  const sessionSignals = useMemo(
+    () => ({
+      approvals: workspace.approvals.awaiting,
+      questions: workspace.questions.awaiting,
+      creating: workspace.creating,
+      launchErrors: workspace.launchErrors,
+    }),
+    [
+      workspace.approvals.awaiting,
+      workspace.questions.awaiting,
+      workspace.creating,
+      workspace.launchErrors,
+    ]
   );
   const openSession = (id: string) => {
     workspace.selectSession(id);
@@ -716,7 +747,7 @@ export default function RemoteWorkspace({
           {workspace.projects.length > 0 && (
             <SessionList
               sessions={filtered}
-              projectName={(id) => workspace.projects.find((p) => p.id === id)?.name ?? ""}
+              projectName={projectNameOf}
               selectedId={view === "session" ? (selected?.id ?? null) : null}
               unseen={attention.unseen}
               archivingId={workspace.archivingId}
@@ -724,12 +755,7 @@ export default function RemoteWorkspace({
               onOpen={openSession}
               onArchive={archiveWithUndo}
               undoArchive={undoArchive}
-              signals={{
-                approvals: workspace.approvals.awaiting,
-                questions: workspace.questions.awaiting,
-                creating: workspace.creating,
-                launchErrors: workspace.launchErrors,
-              }}
+              signals={sessionSignals}
               onRetry={(id) => void workspace.retryLaunch(id)}
               onRename={(id, title) => void workspace.renameSession(id, title)}
               onArchiveMany={(ids) => void workspace.archiveSessions(ids)}

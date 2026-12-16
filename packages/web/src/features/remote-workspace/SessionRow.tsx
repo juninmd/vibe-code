@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { memo, useId, useRef, useState } from "react";
 import { AGENT_STATE_LABEL, type AgentState, needsYou } from "./agentStatus";
 import { relativeTime } from "./chatView";
 import { Icon } from "./Icon";
@@ -14,13 +14,14 @@ export interface SessionRowProps {
   pinned: boolean;
   checked: boolean;
   archiving: boolean;
-  onActivate: (event: React.MouseEvent | React.KeyboardEvent) => void;
-  onTogglePin: () => void;
-  onArchive: () => void;
-  onRename?: (title: string) => void;
+  /** Handlers receive the session id, so the list can pass one stable function to every row. */
+  onActivate: (id: string, event: React.MouseEvent | React.KeyboardEvent) => void;
+  onTogglePin: (id: string) => void;
+  onArchive: (id: string) => void;
+  onRename?: (id: string, title: string) => void;
   /** Launch failure shown under the title, with Retry. */
   launchError?: string;
-  onRetry?: () => void;
+  onRetry?: (id: string) => void;
   /** 1-based jump shortcut index (1–9) shown when the jump modifier is held. */
   jumpIndex?: number;
   showJumpHint?: boolean;
@@ -30,14 +31,14 @@ const SHOWS_STATE_LINE = (state: AgentState) =>
   needsYou(state) || state === "failed" || state === "unconfirmed";
 
 /** One session: glyph, title (bold when unseen, double-click to rename), age and hover actions. */
-export function SessionRow(props: SessionRowProps) {
+export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const { session, state, current, unseen, pinned, checked, jumpIndex, showJumpHint } = props;
   const [renaming, setRenaming] = useState(false);
   const cancelled = useRef(false);
   const commit = (value: string) => {
     setRenaming(false);
     const title = value.trim();
-    if (!cancelled.current && title && title !== session.title) props.onRename?.(title);
+    if (!cancelled.current && title && title !== session.title) props.onRename?.(session.id, title);
     cancelled.current = false;
   };
   const canRename = !!props.onRename;
@@ -71,7 +72,7 @@ export function SessionRow(props: SessionRowProps) {
       ) : (
         <button
           type="button"
-          onClick={props.onActivate}
+          onClick={(event) => props.onActivate(session.id, event)}
           onDoubleClick={canRename ? () => setRenaming(true) : undefined}
           onKeyDown={(event) => {
             if (event.key === "F2" && canRename) setRenaming(true);
@@ -125,7 +126,11 @@ export function SessionRow(props: SessionRowProps) {
         <div className="rw-session-progress">
           {creating && <span className="rw-progress-bar" aria-hidden="true" />}
           {props.launchError && props.onRetry && (
-            <button type="button" className="rw-list-link" onClick={props.onRetry}>
+            <button
+              type="button"
+              className="rw-list-link"
+              onClick={() => props.onRetry?.(session.id)}
+            >
               Tentar de novo
             </button>
           )}
@@ -141,7 +146,7 @@ export function SessionRow(props: SessionRowProps) {
         aria-label={`${pinned ? "Desafixar" : "Fixar"} ${session.title}`}
         aria-pressed={pinned}
         title={pinned ? "Desafixar" : "Fixar no topo"}
-        onClick={props.onTogglePin}
+        onClick={() => props.onTogglePin(session.id)}
       >
         <Icon name="pin" size={12} />
       </button>
@@ -151,10 +156,10 @@ export function SessionRow(props: SessionRowProps) {
         aria-label={`Arquivar ${session.title}`}
         title="Arquivar sessão"
         disabled={props.archiving}
-        onClick={props.onArchive}
+        onClick={() => props.onArchive(session.id)}
       >
         <Icon name="archive" size={12} />
       </button>
     </div>
   );
-}
+});
