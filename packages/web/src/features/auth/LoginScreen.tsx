@@ -92,10 +92,21 @@ export function LoginScreen({
         <p className="rw-login-lead">
           Seus agentes trabalham no servidor. Acompanhe, responda e abra o PR de qualquer aparelho.
         </p>
-        {(error || oauthError) && (
+        {oauthError && (
           <p role="alert" className="rw-login-error">
-            {oauthError ?? error}
+            {oauthError}
           </p>
+        )}
+        {error && !oauthError && (
+          <div role="alert" className="rw-login-error rw-login-offline">
+            <p>
+              <strong>Não consegui falar com o servidor.</strong> Confira a conexão e tente de novo.
+            </p>
+            <code>{error}</code>
+            <button type="button" className="rw-login-retry" onClick={onRetry} disabled={loading}>
+              <Icon name="refresh" size={14} /> Tentar de novo
+            </button>
+          </div>
         )}
 
         {github && (
@@ -176,11 +187,6 @@ export function LoginScreen({
           </form>
         )}
 
-        {error && (
-          <button type="button" className="rw-login-retry" onClick={onRetry}>
-            <Icon name="refresh" size={14} /> Tentar de novo
-          </button>
-        )}
         {status?.enabled === false && (
           <p className="rw-login-help">Autenticação não configurada no servidor.</p>
         )}
