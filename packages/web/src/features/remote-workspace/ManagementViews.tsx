@@ -16,7 +16,6 @@ import type { useRemoteWorkspace } from "./useRemoteWorkspace";
 
 type Workspace = ReturnType<typeof useRemoteWorkspace>;
 export type ManagementPage = "skills" | "plugins" | "agents" | "settings";
-export { ErrorNotice };
 
 const LABELS = { skill: "Skill", agent: "Agente", rule: "Regra", workflow: "Workflow" };
 export function ManagementViews({

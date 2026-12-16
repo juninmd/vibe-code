@@ -17,7 +17,6 @@ import {
 } from "./commands";
 import { Composer } from "./composer/Composer";
 import { draftStore, promptHistory, recordPrompt } from "./composerHistory";
-import { HarnessTerminal } from "./HarnessTerminal";
 import { Icon } from "./Icon";
 import type { ManagementPage } from "./ManagementViews";
 import { MCP_LABELS, takeConnectResult, useMcpConnections } from "./McpConnections";
@@ -43,6 +42,10 @@ const ChangesView = lazy(() =>
 );
 const ManagementViews = lazy(() =>
   import("./ManagementViews").then((m) => ({ default: m.ManagementViews }))
+);
+// xterm (~80 KB gzip) only matters once the Terminal tab is open; it loads after the first paint.
+const HarnessTerminal = lazy(() =>
+  import("./HarnessTerminal").then((m) => ({ default: m.HarnessTerminal }))
 );
 
 type Tab = "conversation" | "terminal" | "changes";
@@ -1038,7 +1041,9 @@ export default function RemoteWorkspace({
                       aria-labelledby="rw-tab-terminal"
                       hidden={tab !== "terminal"}
                     >
-                      <HarnessTerminal key={selected.id} workspace={workspace} />
+                      <Suspense fallback={<Skeleton label="Carregando terminal." rows={3} />}>
+                        <HarnessTerminal key={selected.id} workspace={workspace} />
+                      </Suspense>
                     </div>
                     <div
                       className="rw-tab-panel"

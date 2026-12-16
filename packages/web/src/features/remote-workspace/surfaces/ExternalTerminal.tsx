@@ -6,7 +6,7 @@ import { useExternalTerminal } from "../../../hooks/useExternalTerminal";
 import { useTerminalSocket } from "../../../hooks/useTerminalSocket";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../Icon";
-import { ErrorNotice } from "../ManagementViews";
+import { ErrorNotice } from "../settings/feedback";
 
 /** Terminal that resumes a CLI session started outside vibe-code, in its own directory. */
 export function ExternalTerminal({ card, onBack }: { card: SessionCard; onBack: () => void }) {

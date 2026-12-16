@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useSessions } from "../../../hooks/useSessions";
 import { useTerminals } from "../../../hooks/useTerminals";
 import { formatRelativeTime } from "../../../utils/relative-time";
-import { ErrorNotice } from "../ManagementViews";
+import { ErrorNotice } from "../settings/feedback";
 import type { Workspace } from "../WorkspaceViews";
 import { appSessionCards } from "./appSessions";
 import { ExternalTerminal } from "./ExternalTerminal";

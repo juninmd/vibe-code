@@ -1,11 +1,14 @@
 import { lazy, Suspense } from "react";
 import type { Workspace } from "../WorkspaceViews";
 import { BoardView } from "./BoardView";
-import { TerminalsView } from "./TerminalsView";
 import "./surfaces.css";
 
 // three.js is heavy: load the office only when someone opens it.
 const OfficeView = lazy(() => import("./OfficeView").then((m) => ({ default: m.OfficeView })));
+// The terminals surface pulls in xterm: load it when someone opens it.
+const TerminalsView = lazy(() =>
+  import("./TerminalsView").then((m) => ({ default: m.TerminalsView }))
+);
 
 export type SurfacePage = "board" | "terminals" | "office";
 
@@ -33,7 +36,11 @@ export function SurfaceViews({
 }) {
   if (page === "board") return <BoardView workspace={workspace} onOpen={onOpen} />;
   if (page === "terminals")
-    return <TerminalsView workspace={workspace} onOpenTerminal={onOpenTerminal} />;
+    return (
+      <Suspense fallback={<p className="rw-inline-state">Carregando terminais…</p>}>
+        <TerminalsView workspace={workspace} onOpenTerminal={onOpenTerminal} />
+      </Suspense>
+    );
   return (
     <Suspense fallback={<p className="rw-inline-state">Carregando escritório 3D…</p>}>
       <OfficeView workspace={workspace} />
