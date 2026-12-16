@@ -2,7 +2,7 @@
 ARG BUN_VERSION=1.3
 
 # ─── Stage 1: build ──────────────────────────────────────────────────────────
-FROM oven/bun:${BUN_VERSION}-debian AS builder
+FROM oven/bun:${BUN_VERSION}-slim AS builder
 WORKDIR /app
 
 COPY package.json bun.lock tsconfig.json ./
@@ -14,7 +14,7 @@ RUN bun install --frozen-lockfile
 RUN bun run build
 
 # ─── Stage 2: runtime ────────────────────────────────────────────────────────
-FROM oven/bun:${BUN_VERSION}-debian AS runtime
+FROM oven/bun:${BUN_VERSION}-slim AS runtime
 ENV DEBIAN_FRONTEND=noninteractive
 
 # OS deps: git (worktrees), curl/ca (CLI installers + healthcheck), openssh (git@), tini (PID 1),
