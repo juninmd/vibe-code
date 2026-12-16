@@ -1,0 +1,1 @@
+import{a as e,w as t}from"./vendor-D0EUXOxh.js";var n=t();function r({children:t,tone:r=`neutral`,...i}){return(0,n.jsx)(e,{appearance:`count`,tone:r,...i,children:t})}export{r as t};
