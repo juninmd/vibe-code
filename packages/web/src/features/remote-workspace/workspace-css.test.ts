@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import surfacesCss from "./surfaces/surfaces.css?raw";
 import css from "./workspace.css?raw";
+import consoleCss from "./workspace-console.css?raw";
 import mobileCss from "./workspace-mobile.css?raw";
 
 describe("workspace.css readability guards", () => {
@@ -8,6 +10,16 @@ describe("workspace.css readability guards", () => {
       .map((m) => Number(m[1]))
       .filter((px) => px > 0 && px < 13);
     expect(tiny).toEqual([]);
+  });
+
+  it("keeps the sidebar, queue, diff and board sheets at the same 13px floor", () => {
+    for (const sheet of [consoleCss, surfacesCss]) {
+      const tiny = [...sheet.matchAll(/font(?:-size)?:\s*(\d*\.?\d+)(px|rem)/g)]
+        .map((m) => Number(m[1]) * (m[2] === "rem" ? 16 : 1))
+        .filter((px) => px > 0 && px < 13);
+      expect(tiny).toEqual([]);
+      expect(sheet).not.toMatch(/text-transform: uppercase|!important/);
+    }
   });
 
   it("sizes body text from the three-step scale instead of ad hoc pixel values", () => {

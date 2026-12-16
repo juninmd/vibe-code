@@ -82,8 +82,8 @@ export default defineConfig(({ mode }) => {
       pool: "forks",
       environment: "jsdom",
       setupFiles: ["./src/test/setup.ts"],
-      // Process workspace.css so its readability guard test can read it via `?raw`.
-      css: { include: [/workspace(-mobile)?\.css/] },
+      // Process the workspace sheets so their readability guard test can read them via `?raw`.
+      css: { include: [/(workspace(-mobile|-console)?|surfaces)\.css/] },
       globals: true,
       exclude: ["node_modules/**", "dist/**"],
       coverage: {

@@ -3,7 +3,6 @@
 @media (max-width: 480px) {
   .rw-session-row-main { min-height: 44px; }
   .rw-session-row-action { width: 36px; height: 36px; }
-  .rw-list-tool, .rw-bulk-bar button { min-height: 36px; }
   .rw-session-age { display: none; }
   .rw-source-badge { justify-content: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; }
   .rw-source-badge > .rw-status-dot { display: inline-block; width: 8px; height: 8px; flex-basis: 8px; }
@@ -33,7 +32,8 @@
   .rw-live-stream-tag { display: none; }
 }
 @media (pointer: coarse) {
-  .rw-root :is(.rw-management-nav button, .rw-inline-button, .rw-composer-model select, .rw-model-trigger, .rw-default-toggle, .rw-branch select, .rw-sidebar-search, .rw-text-button, .rw-kanban-foot button, .rw-terminal-mode-toggle button, .rw-live-follow-btn, .rw-live-copy-btn) { min-height: 44px; }
+  .rw-root :is(.rw-management-nav button, .rw-inline-button, .rw-composer-model select, .rw-model-trigger, .rw-default-toggle, .rw-branch select, .rw-sidebar-search, .rw-text-button, .rw-kanban-foot button, .rw-terminal-mode-toggle button, .rw-live-follow-btn, .rw-live-copy-btn, .rw-list-tool, .rw-bulk-bar button, .rw-queue-card button, .rw-board-chip, .rw-dl-note button, .rw-dl-editor-actions button, .rw-send-notes) { min-height: 44px; }
+  .rw-root :is(.rw-queue-card button, .rw-session-row-action) { min-width: 44px; }
   .rw-root :is(input[type="checkbox"], input[type="radio"]) { width: 22px; height: 22px; }
 }
 /* Composer on phones: the text box is the last thing above the safe area; harness, model and permission fold into one chip. */

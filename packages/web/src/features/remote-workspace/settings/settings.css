@@ -30,7 +30,7 @@
 .rw-market-pkg { font-size: var(--rw-text-sm); color: var(--rw-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rw-market-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px; }
 .rw-market-foot small, .rw-market-foot a { font-size: var(--rw-text-sm); color: var(--rw-muted); }
-.rw-market-installed { color: var(--rw-accent) !important; }
+.rw-market-foot .rw-market-installed { color: var(--rw-accent); }
 .rw-market-form { gap: 10px; }
 .rw-market-form label { display: grid; gap: 5px; font-size: var(--rw-text-sm); color: var(--rw-secondary); }
 .rw-market-form label small { color: var(--rw-muted); }
