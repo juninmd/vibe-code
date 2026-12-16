@@ -1,0 +1,1 @@
+import{t as e}from"./RemoteWorkspace-CprSy3Am.js";export{e as ManagementViews};

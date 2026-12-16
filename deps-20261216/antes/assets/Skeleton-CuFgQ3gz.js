@@ -1,0 +1,1 @@
+import{g as e,i as t}from"./vendor-hBkpniab.js";var n=e();function r({label:e,rows:r=3}){return(0,n.jsx)(t,{label:e,rows:r})}export{r as t};

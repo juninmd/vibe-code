@@ -1,0 +1,1 @@
+import{i as e,w as t}from"./vendor-SuO8z9n8.js";var n=t();function r({label:t,rows:r=3}){return(0,n.jsx)(e,{label:t,rows:r})}export{r as t};
