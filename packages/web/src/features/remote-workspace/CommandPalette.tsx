@@ -1,5 +1,6 @@
 // Inspired by T3 Code CommandPaletteContent
 import { CommandPalette as SonidoCommandPalette } from "@juninmd/sonido";
+import "@juninmd/sonido/css/CommandPalette.css";
 import { Kbd } from "../../ui/Kbd";
 import { type Command, filterCommands, formatShortcut } from "./commands";
 import "./workspace-diff-sidebar.css";

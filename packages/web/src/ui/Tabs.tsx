@@ -1,4 +1,5 @@
 import { Tabs as SonidoTabs } from "@juninmd/sonido";
+import "@juninmd/sonido/css/Tabs.css";
 
 export interface AppTab {
   key: string;

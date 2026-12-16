@@ -1,4 +1,5 @@
 import { type ButtonProps, Button as SonidoButton } from "@juninmd/sonido";
+import "@juninmd/sonido/css/Button.css";
 
 /** The app's own vocabulary for the weights it used in `workspace.css`. */
 export type AppButtonVariant = "primary" | "default" | "subtle" | "danger";
