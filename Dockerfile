@@ -13,6 +13,19 @@ COPY migrations ./migrations
 RUN bun install --frozen-lockfile
 RUN bun run build
 
+# ─── Stage 1b: prod-deps ─────────────────────────────────────────────────────
+# Só as dependências de produção para a imagem final. O builder instala tudo
+# (vite, vitest, biome, typescript...) para gerar o dist do web; o runtime roda
+# o server direto do TypeScript e serve o dist estático, então não precisa delas.
+# --ignore-scripts: o "prepare" da raiz chama o husky, que é devDependency, e
+# nenhuma dependência de produção tem script de instalação.
+FROM oven/bun:${BUN_VERSION}-slim AS prod-deps
+WORKDIR /app
+COPY package.json bun.lock tsconfig.json ./
+COPY bunfig.toml* ./
+COPY packages ./packages
+RUN bun install --frozen-lockfile --production --ignore-scripts
+
 # ─── Stage 2: runtime ────────────────────────────────────────────────────────
 FROM oven/bun:${BUN_VERSION}-slim AS runtime
 ENV DEBIAN_FRONTEND=noninteractive
@@ -145,7 +158,7 @@ RUN git config --system core.quotepath false \
 RUN groupadd -g 10001 vibe && useradd -m -u 10001 -g vibe -s /bin/bash vibe
 
 WORKDIR /app
-COPY --from=builder --chown=vibe:vibe /app/node_modules ./node_modules
+COPY --from=prod-deps --chown=vibe:vibe /app/node_modules ./node_modules
 COPY --from=builder --chown=vibe:vibe /app/packages ./packages
 COPY --from=builder --chown=vibe:vibe /app/migrations ./migrations
 COPY --from=builder --chown=vibe:vibe /app/package.json /app/bun.lock /app/tsconfig.json ./

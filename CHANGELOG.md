@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Imagem Docker: o runtime copia só as dependências de produção (novo estágio `prod-deps`), sem vite, vitest, biome e typescript. O `node_modules` cai de 491MB para 127MB.
 - Unifica as paletas clara e escura do login e do workspace, com foco visual na sessão, na aba ativa e no arquivo em revisão.
 - Preserva o texto do OpenCode quando o evento final chega sem uma cópia da resposta, evita reabrir partes concluídas e filtra mensagens do usuário pelo papel informado no protocolo.
 
