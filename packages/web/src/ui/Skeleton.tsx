@@ -1,4 +1,5 @@
 import { Skeleton as SonidoSkeleton } from "@juninmd/sonido";
+import "@juninmd/sonido/css/Skeleton.css";
 
 /**
  * Placeholder while a slow source answers. The shimmer and the live-region announcement are

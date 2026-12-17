@@ -1,4 +1,5 @@
 import { EmptyState as SonidoEmptyState } from "@juninmd/sonido";
+import "@juninmd/sonido/css/EmptyState.css";
 import type { ReactNode } from "react";
 
 /**

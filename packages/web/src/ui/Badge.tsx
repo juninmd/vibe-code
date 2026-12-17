@@ -1,4 +1,5 @@
 import { type BadgeProps, Badge as SonidoBadge } from "@juninmd/sonido";
+import "@juninmd/sonido/css/Badge.css";
 import type { HTMLAttributes, ReactNode } from "react";
 
 /** The workspace's count block; Sonido owns the size, the raised surface and the contrast. */

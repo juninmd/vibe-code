@@ -27,5 +27,12 @@
 .rw-login-error { margin: 0 0 16px; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--rw-red) 35%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--rw-red) 8%, transparent); color: var(--rw-red); }
 .rw-login-key .rw-login-error { margin: 9px 0 0; }
 .rw-login code { font: var(--rw-text-sm) var(--rw-mono); color: var(--rw-secondary); }
-.rw-login-retry { display: inline-flex; align-items: center; gap: 6px; margin-top: 16px; padding: 6px 2px; border: 0; background: none; color: var(--rw-secondary); }
+/* Server unreachable: one sentence, the raw error for whoever runs the server, and the one action. */
+.rw-login-offline { display: grid; gap: 8px; }
+.rw-login-offline p { margin: 0; }
+.rw-login-offline strong { font-weight: 600; }
+.rw-login-offline code { color: var(--rw-secondary); overflow-wrap: anywhere; }
+.rw-login-retry { display: inline-flex; align-items: center; justify-self: start; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--rw-red) 45%, transparent); border-radius: 8px; background: none; color: var(--rw-text); }
+.rw-login-retry:hover:not(:disabled) { background: color-mix(in srgb, var(--rw-red) 12%, transparent); }
+@media (pointer: coarse) { .rw-login-retry { min-height: 44px; } }
 @media (max-width: 420px) { .rw-login-card { padding: 26px 20px 22px; } }

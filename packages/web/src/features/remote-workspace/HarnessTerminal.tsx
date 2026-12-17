@@ -15,8 +15,8 @@ import {
   rawEntriesFromWsMessage,
   resolveDefaultTerminalMode,
 } from "./liveLogStream";
-import { ErrorNotice } from "./ManagementViews";
 import { ModelPicker } from "./ModelPicker";
+import { ErrorNotice } from "./settings/feedback";
 import { TerminalKeys } from "./TerminalKeys";
 import type { useRemoteWorkspace } from "./useRemoteWorkspace";
 
