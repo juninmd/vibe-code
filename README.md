@@ -5,10 +5,10 @@
 **Controle remoto para agentes de código autônomos.**<br/>
 Peça uma tarefa do celular, acompanhe o agente trabalhar e responda. Instalável como PWA.
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 [![Bun](https://img.shields.io/badge/Bun-1.3+-orange?style=flat-square&logo=bun)](https://bun.sh/)
 [![React](https://img.shields.io/badge/React-19-blue?style=flat-square&logo=react)](https://react.dev/)
-[![Hono](https://img.shields.io/badge/Hono-4.12-red?style=flat-square)](https://hono.dev/)
+[![Hono](https://img.shields.io/badge/Hono-5.0-red?style=flat-square)](https://hono.dev/)
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](#-license)
 
 **[A experiência](#-a-experiência)** · **[Quick Start](#-quick-start)** · **[Configuração](#-configuração)** · **[Desenvolvimento](#-desenvolvimento)** · **[Troubleshooting](#-troubleshooting)**
@@ -121,18 +121,19 @@ Prints reais de cada tela, no desktop (1440×900) e no celular (390×844).
 git clone https://github.com/juninmd/vibe-code.git
 cd vibe-code
 bun install
-bun run dev          # servidor (3000) + web (Vite)
+bun run dev          # servidor (3000) + web (Vite em 5173)
 ```
 
 > [!NOTE]
 > `bun install --frozen-lockfile` pode falhar se o `bun.lock` estiver fora de sincronia com os
 > `package.json`; use `bun install`.
 
-Abra **http://localhost:3000**. Em desenvolvimento a porta `3000` é a entrada única:
+Abra **http://localhost:5173** (Vite) ou **http://localhost:3000** com
+`VITE_DEV_URL=http://localhost:5173` definido no `.env` (como em `.env.example`). Sem
+`VITE_DEV_URL`, `/` na porta `3000` responde `404`:
 
-- `/` serve o frontend via Vite, usando `VITE_DEV_URL` (defina `VITE_DEV_URL=http://localhost:5173`,
-  como em `.env.example`; sem ela `/` responde `404`).
-- `/api/*` é a API e `/ws` o WebSocket.
+- Com `VITE_DEV_URL`, `/` serve o frontend via proxy do Vite na porta `3000`.
+- `/api/*` é a API e `/ws` o WebSocket em qualquer uma das portas.
 
 Para GitHub OAuth, use a mesma origem: `VIBE_CODE_PUBLIC_URL=http://localhost:3000` e callback
 `<VIBE_CODE_PUBLIC_URL>/api/auth/github/callback`. Em produção vale o domínio público.
@@ -148,7 +149,9 @@ Comandos úteis: `bun run dev:server`, `bun run dev:web`, `bun run build`, `bun 
 
 ### 🐳 Container
 
-A imagem inclui Bun, git, Claude Code e OpenCode. Skills (`~/.agents`) não vêm na imagem: monte um volume.
+A imagem inclui Bun, git, OpenCode, code-server e ferramentas de build/apoio (Node/pnpm, gh,
+glab, Rust, Go, uv, gitleaks, semgrep); o Claude Code não é instalado no container (instale a CLI
+no volume/ambiente se quiser usá-lo). Skills (`~/.agents`) não vêm na imagem: monte um volume.
 
 ```bash
 docker build -t vibe-code:local .
@@ -156,7 +159,7 @@ docker run --rm -p 3000:3000 -e ANTHROPIC_API_KEY \
   -v vibe-code-data:/data -v vibe-code-skills:/home/vibe/.agents vibe-code:local
 ```
 
-Healthcheck: `GET /api/health` · usuário `vibe` (uid 10001) · dados em `/data`.
+Healthchecks: `GET /health` (Docker) e `GET /api/health` (API com versão) · usuário `vibe` (uid 10001) · dados em `/data`.
 Em cluster, o runner `k8s` cria um pod por usuário (ver [docs/k8s-runner.md](docs/k8s-runner.md)).
 
 ---
@@ -219,6 +222,9 @@ POST /api/tasks/:id/messages (ou /launch)
 | Pacote | Papel |
 |---|---|
 | `packages/shared` | Tipos compartilhados (`Task`, `AgentRun`, protocolo WS) |
+| `packages/core` | Store/hooks de workspace, queries e tipos de domínio do cliente |
+| `packages/db-adapter` | Interface de adapter de banco (SQLite dev, PostgreSQL prod) |
+| `packages/db-sqlite` / `packages/db-postgres` | Implementações dos adapters de banco |
 | `packages/server` | Hono + Bun + SQLite: API com Zod, orquestrador, engines, terminais PTY, OAuth, MCPs, VS Code |
 | `packages/web` | React 19 + Vite + Tailwind 4: `features/remote-workspace/` é a interface padrão |
 
@@ -246,7 +252,7 @@ bun run lint         # biome check packages/
 ```
 
 - Commits em Conventional Commits (commitlint no hook `commit-msg`); lint e formato com Biome.
-- Testes de `packages/web/src/utils/*.test.ts` rodam com `bun test`, fora do Vitest.
+- Testes de `packages/web/src/**/*.test.ts(x)` rodam com Vitest (jsdom) e os de `packages/server` com `bun test`; ambos via `bun run test`.
 - Novo engine: siga `/new-engine <nome>` e implemente `AgentEngine` (`getVersion()` e stdin aberto).
 - Nova migração: `/add-migration <desc>` (SQLite, com rollback documentado).
 - Toda mudança para release entra no [CHANGELOG.md](CHANGELOG.md).
