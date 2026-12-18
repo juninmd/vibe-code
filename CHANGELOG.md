@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Segurança:** labels de repositório respeitam o workspace (listar, criar, editar e remover) e tasks só aceitam labels do próprio repositório.
 - Desempenho do web: só o CSS dos oito componentes do sonido em uso entra no bundle (CSS do primeiro carregamento 87,7 KB -> 28,9 KB gzip); terminal (xterm), Terminais e Gestão carregam sob demanda (JS para abrir o workspace 302,7 KB -> 201,3 KB gzip); a lista de sessões deixa de re-renderizar todas as linhas a cada mudança (seleção numa lista de 300: 32 ms -> 3 ms no jsdom).
 - Visual: lista, fila, diff e quadro no piso de 13px, sem rótulos em caixa alta espaçada e sem `!important`; botões finos com 44px em tela de toque; erro de servidor no login em uma frase com Tentar de novo ao lado; cor da barra do navegador igual ao fundo do workspace.
 
