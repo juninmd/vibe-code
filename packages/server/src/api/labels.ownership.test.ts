@@ -53,4 +53,68 @@ describe("task label access", () => {
     expect((await put("missing-task", "cookie-a")).status).toBe(404);
     db.close();
   });
+
+  it("scopes repo labels to the owning workspace and rejects cross-repo task labels", async () => {
+    const db = createDb(":memory:");
+    db.raw.prepare("INSERT INTO accounts (id) VALUES ('acc-a'), ('acc-b')").run();
+    db.workspaces.create({ id: "ws-a", name: "a", slug: "a", ownerAccountId: "acc-a" });
+    db.workspaces.create({ id: "ws-b", name: "b", slug: "b", ownerAccountId: "acc-b" });
+    const repoA = db.repos.create({ url: "https://github.com/o/a", workspaceId: "ws-a" });
+    const repoB = db.repos.create({ url: "https://github.com/o/b", workspaceId: "ws-b" });
+    const labelA = db.labels.create({ name: "bug", color: "#ff0000", repoId: repoA.id });
+    const labelB = db.labels.create({ name: "bug", color: "#00ff00", repoId: repoB.id });
+    const taskB = db.tasks.create({ title: "task", repoId: repoB.id });
+    for (const [cookie, account] of [
+      ["cookie-a", "acc-a"],
+      ["cookie-b", "acc-b"],
+    ]) {
+      db.raw
+        .prepare(
+          `INSERT INTO auth_sessions
+           (id, github_id, username, access_token, expires_at, account_id, provider)
+           VALUES (?, ?, ?, 'token', '9999-01-01T00:00:00.000Z', ?, 'github')`
+        )
+        .run(createHash("sha256").update(cookie).digest("hex"), account, account, account);
+    }
+    const app = new Hono();
+    app.route("/api/labels", createLabelsRouter(db));
+    const req = (cookie: string, path: string, init: RequestInit = {}) =>
+      app.request(`/api/labels${path}`, {
+        ...init,
+        headers: { Cookie: `vibe_session=${cookie}`, "Content-Type": "application/json" },
+      });
+
+    expect((await req("cookie-b", `?repoId=${repoA.id}`)).status).toBe(403);
+    expect(
+      (
+        await req("cookie-b", "", {
+          method: "POST",
+          body: JSON.stringify({ name: "pwn", color: "#000000", repoId: repoA.id }),
+        })
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await req("cookie-b", `/${labelA.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ name: "pwn" }),
+        })
+      ).status
+    ).toBe(403);
+    expect((await req("cookie-b", `/${labelA.id}`, { method: "DELETE" })).status).toBe(403);
+    expect((await req("cookie-a", `?repoId=${repoA.id}`)).status).toBe(200);
+    expect((await req("cookie-a", `/${labelA.id}`, { method: "DELETE" })).status).toBe(200);
+    expect(
+      (
+        await req("cookie-b", `/tasks/${taskB.id}`, {
+          method: "PUT",
+          body: JSON.stringify({ labelIds: [labelA.id] }),
+        })
+      ).status
+    ).toBe(404);
+    expect(
+      (await req("cookie-b", `/tasks/${taskB.id}/${labelB.id}`, { method: "POST" })).status
+    ).toBe(200);
+    db.close();
+  });
 });
