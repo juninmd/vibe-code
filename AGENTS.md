@@ -19,7 +19,7 @@ bun run test:e2e     # Playwright (boots an isolated server on :3123 and Vite on
 bun run lint         # biome check packages/
 ```
 
-Bun tests under `packages/web/src/utils/*.test.ts` are excluded from Vitest in `packages/web/vite.config.ts`; run them with `bun test`.
+Web tests under `packages/web/src/**/*.test.ts(x)` run with Vitest (jsdom); server tests run with `bun test`. Both run through `bun run test`.
 
 ## Map (read in this order)
 

@@ -125,13 +125,13 @@ export function AgentsSection({ workspace }: { workspace: Workspace }) {
               }}
             />
           </div>
-          <label>
-            Permissões do agente
+          <div className="rw-settings-field">
+            <span>Permissões do agente</span>
             <AccessModeSelect
               supervised={workspace.supervised}
               onChange={workspace.setSupervised}
             />
-          </label>
+          </div>
           <p className="rw-section-note">
             Vale para novas sessões do OpenCode; cada sessão pode mudar no compositor. Em pod ou
             local o comportamento é o mesmo.
